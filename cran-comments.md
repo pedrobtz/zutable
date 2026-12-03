@@ -36,7 +36,7 @@ Alongside it:
 
 * On R-devel: ASan and UBSan, valgrind memcheck, LTO, rchk, the compilers'
   static analysers, and CRAN's rcnst, rlibro and vnu checks.
-* The test suite under `gctorture2(step = 20)`, daily.
+* The test suite under `gctorture2(step = 100)`, daily.
 * Allocation-failure injection, in which each allocation after
   `library(zutable)` fails in turn.
 * The kernel's C tests without R, and a fixture package built against the

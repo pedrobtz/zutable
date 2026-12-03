@@ -132,7 +132,7 @@ in the full profile a Windows R-devel row, an Ubuntu R 4.2 row for the
 on Mondays 02:41 UTC), `native-checks.yaml` (sanitizers with ASan,
 valgrind, lto, rchk, analyzers, cran-special; valgrind reads
 `tools/valgrind.supp`, which suppresses only findings whose top frame is
-in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 2000 on pull requests, step 20 daily and on dispatch), `alloc-failure.yaml`
+in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 2000 on pull requests, step 100 daily and on dispatch), `alloc-failure.yaml`
 (weekly, through `tools/alloc-exercise.R`, which must reach every native
 routine; its floor is R with zutable attached, and crashes whose top frame
 is base R's regex or `gzfile()` are R's own, as are its errors that word
@@ -144,8 +144,8 @@ ICU time-zone comparisons install ICU and run),
 `ZT_TEST_QUICK` by `tools/ci/mutation-build.sh`, and the fuzz driver;
 a survivor is real only when no binary kills it) and `assurance.yml`
 (`ungated-jobs: fail`), plus r-lib's pkgdown workflow. Dispatch gctorture
-at step 20 on the branch (`gh workflow run gctorture.yaml --ref <branch>`)
-before merging a change to `PROTECT`s. Step 20 sets `ZUTABLE_GCTORTURE=true`,
+at step 100 on the branch (`gh workflow run gctorture.yaml --ref <branch>`)
+before merging a change to `PROTECT`s. The full run sets `ZUTABLE_GCTORTURE=true`,
 under which the pure-R typing sweep, the many-size sort sweeps, the
 kernel differentials and the million-row tests do less, and the DuckDB
 conformance tests (but the double parser's) are skipped
