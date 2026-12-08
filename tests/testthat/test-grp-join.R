@@ -169,3 +169,27 @@ test_that("refusals", {
                class = "zutable_syntax_error")
   expect_error(grp_match(1:3, letters), class = "zutable_type_error")
 })
+
+test_that("a Date or POSIXct key pairs only with its own class (#87)", {
+  d <- as.Date("1970-01-02")
+  t <- as.POSIXct(86400, origin = "1970-01-01", tz = "UTC")
+  expect_error(grp_match(d, 1), class = "zutable_type_error")
+  expect_error(grp_match(1, d), class = "zutable_type_error")
+  expect_error(grp_match(d, t), class = "zutable_type_error")
+  expect_error(grp_join(t, 86400), class = "zutable_type_error")
+  expect_error(grp_join(data.frame(k = d), data.frame(k = 1L)),
+               class = "zutable_type_error")
+  expect_identical(grp_match(d, c(d - 1, d)), 2L)
+  expect_identical(grp_match(t, as.POSIXct(c(0, 86400), origin = "1970-01-01",
+                                           tz = "Europe/Paris")), 2L)
+})
+
+test_that("decimal keys match and group by value, not by text (#88)", {
+  dec <- function(v) structure(v, scale = 2L, class = c("decimal", "vctrs_vctr"))
+  x <- dec(c("1.5", "-0.00", NA, "01.50", "10"))
+  y <- dec(c("0.00", "1.50", "10.00", NA))
+  expect_identical(grp_match(x, y), c(2L, 1L, 4L, 2L, 3L))
+  expect_identical(grp(x)$id, c(1L, 2L, 3L, 1L, 4L))
+  expect_identical(zt_decimal_key(dec(c("-0", "-01.10", "0.050", "7", "NaN"))),
+                   c("0", "-1.1", "0.05", "7", "NaN"))
+})

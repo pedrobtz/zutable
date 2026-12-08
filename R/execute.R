@@ -70,7 +70,13 @@ zt_execute_plan <- function(x, plan, call) {
 zt_duplicated_rows <- function(cols, n) {
   if (!length(cols) || !n) return(logical(n))
   duplicated(structure(lapply(cols, function(c) {
-    if (is.data.frame(c)) do.call(paste, c(unname(as.list(c)), sep = "\r")) else c
+    if (is.data.frame(c)) {
+      do.call(paste, c(unname(as.list(c)), sep = "\r"))
+    } else if (inherits(c, "decimal")) {
+      zt_decimal_key(c)
+    } else {
+      c
+    }
   }), names = names(cols), class = "data.frame", row.names = c(NA_integer_, -n)))
 }
 
@@ -135,6 +141,7 @@ zt_group_ids_ref <- function(keys, n) {
   for (k in keys) {
     v <- if (is.factor(k)) as.character(k) else k
     if (inherits(v, "POSIXct") || inherits(v, "Date")) v <- zt_strip(unclass(v))
+    if (inherits(v, "decimal")) v <- zt_decimal_key(v)
     ck <- match(v, unique(v))
     if (is.null(code)) {
       code <- ck

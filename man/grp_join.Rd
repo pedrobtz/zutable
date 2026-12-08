@@ -43,8 +43,9 @@ row of \code{x}, as \code{\link[base:match]{base::match()}} gives for one key, o
 \code{-0} matches \code{0}. Strings match when their text does, whatever their
 encoding; a factor matches by its labels, against a factor or a
 character key. Integer, logical and double keys match by value. A
-character key against a number, or an \code{integer64} key against anything
-but another, is a \code{zutable_type_error}.
+character key against a number, or an \code{integer64}, \code{Date} or \code{POSIXct}
+key against anything but another of its class, is a \code{zutable_type_error}.
+Decimal keys match by value, so \code{"1.5"} matches \code{"1.50"}.
 }
 \examples{
 grp_join(c("a", "b", "a"), c("b", "a", "a"))

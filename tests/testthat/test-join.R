@@ -217,3 +217,15 @@ test_that("join(on =) is spelled as the bracket is (#83)", {
   expect_error(join(x, y, on = c(k + 1)), class = "zutable_syntax_error")
   expect_error(join(x, y, on = "nope"), class = "zutable_schema_error")
 })
+
+test_that("decimal keys join by value in both executors (#88)", {
+  dec <- function(v) structure(v, scale = 2L, class = c("decimal", "vctrs_vctr"))
+  a <- zutable(k = dec(c("-0.00", "1.5", "2.00")), i = 1:3)
+  b <- zutable(k = dec(c("0.00", "1.50", "02.0")), v = 1:3)
+  for (ex in c("kernel", "reference")) {
+    withr::local_options(zutable.executor = ex)
+    got <- join(a, b, on = k)
+    expect_identical(got$i, 1:3, info = ex)
+    expect_identical(got$v, 1:3, info = ex)
+  }
+})
