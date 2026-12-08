@@ -151,7 +151,7 @@ the `Depends` floor (D64), `nosuggests` and `nold`; weekly on Mondays
 rchk, analyzers, cran-special; valgrind reads `tools/valgrind.supp`,
 which suppresses only findings whose top frame is in DuckDB, the test
 oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step
-2000 on pull requests, step 20 daily and on dispatch),
+2000 on pull requests, step 100 daily and on dispatch),
 `alloc-failure.yaml` (weekly, through `tools/alloc-exercise.R`, which
 must reach every native routine; its floor is R with zutable attached,
 and crashes whose top frame is base R’s regex or
@@ -166,10 +166,10 @@ test binaries, built with `ZT_TEST_QUICK` by
 `tools/ci/mutation-build.sh`, and the fuzz driver; a survivor is real
 only when no binary kills it) and `assurance.yml`
 (`ungated-jobs: fail`), plus r-lib’s pkgdown workflow. Dispatch
-gctorture at step 20 on the branch
+gctorture at step 100 on the branch
 (`gh workflow run gctorture.yaml --ref <branch>`) before merging a
-change to `PROTECT`s. Step 20 sets `ZUTABLE_GCTORTURE=true`, under which
-the pure-R typing sweep, the many-size sort sweeps, the kernel
+change to `PROTECT`s. The full run sets `ZUTABLE_GCTORTURE=true`, under
+which the pure-R typing sweep, the many-size sort sweeps, the kernel
 differentials and the million-row tests do less, and the DuckDB
 conformance tests (but the double parser’s) are skipped
 (`tests/testthat/helper-0-torture.R`): the whole suite outgrew the

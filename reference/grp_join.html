@@ -100,8 +100,9 @@ vector as long as <code>x</code>, <code>NA</code> where there is no match.</p>
 <code>-0</code> matches <code>0</code>. Strings match when their text does, whatever their
 encoding; a factor matches by its labels, against a factor or a
 character key. Integer, logical and double keys match by value. A
-character key against a number, or an <code>integer64</code> key against anything
-but another, is a <code>zutable_type_error</code>.</p>
+character key against a number, or an <code>integer64</code>, <code>Date</code> or <code>POSIXct</code>
+key against anything but another of its class, is a <code>zutable_type_error</code>.
+Decimal keys match by value, so <code>"1.5"</code> matches <code>"1.50"</code>.</p>
     </div>
 
     <div class="section level2">

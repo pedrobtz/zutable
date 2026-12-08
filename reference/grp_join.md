@@ -53,8 +53,10 @@ as long as `x`, `NA` where there is no match.
 `-0` matches `0`. Strings match when their text does, whatever their
 encoding; a factor matches by its labels, against a factor or a
 character key. Integer, logical and double keys match by value. A
-character key against a number, or an `integer64` key against anything
-but another, is a `zutable_type_error`.
+character key against a number, or an `integer64`, `Date` or `POSIXct`
+key against anything but another of its class, is a
+`zutable_type_error`. Decimal keys match by value, so `"1.5"` matches
+`"1.50"`.
 
 ## Examples
 
