@@ -1,3 +1,3 @@
-# zutable 0.1.0
+# zutable (development version)
 
 * Initial CRAN submission.
