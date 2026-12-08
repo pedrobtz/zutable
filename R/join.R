@@ -84,7 +84,9 @@ zt_parse_on <- function(e, x, y, call, env) {
     }
     as.call(c(as.name("."), lapply(v, as.name)))
   }
-  if (is.symbol(e) && grepl("^\\.\\..", as.character(e))) {
+  # Fixed matching, not a regex: base R's regex can fail to allocate (#48).
+  if (is.symbol(e) && startsWith(as.character(e), "..") &&
+        nchar(as.character(e)) > 2L) {
     var <- substring(as.character(e), 3L)
     v <- tryCatch(get(var, envir = env), error = function(err) {
       bad(sprintf("`on = %s` names a variable `%s`: %s", as.character(e), var,
@@ -170,6 +172,8 @@ zt_join_pairs <- function(x, y, keys, how, multiple, na_equal, call,
     b <- y[[keys$y[[k]]]]
     v <- if (is.factor(a)) {
       c(as.character(a), as.character(b))
+    } else if (inherits(a, "decimal")) {
+      c(zt_decimal_key(a), zt_decimal_key(b))
     } else if (inherits(a, "integer64")) {
       zt_int64_bits_key(c(zt_strip(unclass(a)), zt_strip(unclass(b))))
     } else {

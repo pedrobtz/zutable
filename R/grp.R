@@ -86,9 +86,31 @@ zt_native_keys <- function(keys) {
     if (is.factor(k)) return(as.integer(unclass(k)))
     if (is.raw(k)) return(as.integer(k))
     if (is.list(k)) return(k)
+    if (inherits(k, "decimal")) return(zt_decimal_key(k))
     attributes(k) <- NULL
     k
   })
+}
+
+# A decimal's text as a key that is equal exactly when the values are:
+# "1.5", "1.50" and "01.50" are one key, as are "0.00" and "-0.00" (#88).
+# Text that is not a finite number (NaN, Inf) stays as it is.
+zt_decimal_key <- function(x) {
+  v <- unclass(x)
+  attributes(v) <- NULL
+  ok <- !is.na(v) & grepl("^-?[0-9]+(\\.[0-9]+)?$", v, perl = TRUE)
+  s <- v[ok]
+  neg <- startsWith(s, "-")
+  s <- sub("^-", "", s, perl = TRUE)
+  dot <- regexpr(".", s, fixed = TRUE)
+  int <- ifelse(dot > 0L, substr(s, 1L, dot - 1L), s)
+  frac <- ifelse(dot > 0L, substr(s, dot + 1L, nchar(s)), "")
+  int <- sub("^0+", "", int, perl = TRUE)
+  frac <- sub("0+$", "", frac, perl = TRUE)
+  zero <- !nzchar(int) & !nzchar(frac)
+  v[ok] <- paste0(ifelse(neg & !zero, "-", ""), ifelse(nzchar(int), int, "0"),
+                  ifelse(nzchar(frac), ".", ""), frac)
+  v
 }
 
 # The key columns of grp()'s arguments: vectors, data frames and lists of

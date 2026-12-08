@@ -9,8 +9,9 @@
 #' `-0` matches `0`. Strings match when their text does, whatever their
 #' encoding; a factor matches by its labels, against a factor or a
 #' character key. Integer, logical and double keys match by value. A
-#' character key against a number, or an `integer64` key against anything
-#' but another, is a `zutable_type_error`.
+#' character key against a number, or an `integer64`, `Date` or `POSIXct`
+#' key against anything but another of its class, is a `zutable_type_error`.
+#' Decimal keys match by value, so `"1.5"` matches `"1.50"`.
 #'
 #' @param x,y Key vectors (integer, double, logical, character, factor,
 #'   `integer64`, or a list of raw vectors), or a data frame or list of
@@ -96,7 +97,8 @@ zt_join_select <- function(v, cols, side, call) {
 
 # Each pair of key columns to one native type (design-kernel 6.1):
 # factors by their labels, numbers by value (to double when the types
-# differ), strings, raw lists and integer64 only with their own kind.
+# differ), strings, raw lists, integer64, Date and POSIXct only with their
+# own kind (#87).
 zt_join_pair_keys <- function(xc, yc, call) {
   show <- xc
   i64 <- logical(length(xc))
@@ -110,7 +112,9 @@ zt_join_pair_keys <- function(xc, yc, call) {
     zt_check_text(b, sprintf("key %d of y", k), call)
     kind <- function(v) {
       if (is.character(v)) "character" else if (is.list(v)) "raw list" else
-        if (inherits(v, "integer64")) "integer64" else "number"
+        if (inherits(v, "integer64")) "integer64" else
+          if (inherits(v, "Date")) "Date" else
+            if (inherits(v, "POSIXct")) "POSIXct" else "number"
     }
     if (kind(a) != kind(b)) {
       zutable_abort("type", sprintf(

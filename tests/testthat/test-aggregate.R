@@ -99,3 +99,17 @@ test_that("the aggregate plan's schema describes the result", {
                                 "s float64", "f int32"))
   for (f in s$fields) expect_null(vector_problem(r[[f$name]], f$type))
 })
+
+test_that("decimal keys group and dedupe by value (#88)", {
+  dec <- function(v) structure(v, scale = 2L, class = c("decimal", "vctrs_vctr"))
+  z <- zutable(d = dec(c("0.00", "-0.00", "1.50", "1.5", NA, "01.50")), n = 1:6,
+               g = c(1L, 1L, 1L, 1L, 2L, 2L))
+  for (ex in c("kernel", "reference")) {
+    withr::local_options(zutable.executor = ex)
+    r <- z[, .(s = sum(n)), by = d]
+    expect_identical(zt_strip(r$d), c("0.00", "1.50", NA), info = ex)
+    expect_identical(r$s, c(3, 13, 5), info = ex)
+    expect_identical(z[, .(s = sum(n)), by = .(g, d)]$s, c(3, 7, 5, 6), info = ex)
+    expect_identical(nrow(z[, .(d), distinct = TRUE]), 3L, info = ex)
+  }
+})
