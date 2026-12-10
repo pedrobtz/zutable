@@ -1,9 +1,9 @@
-# zulean: roadmap
+# zuproof: roadmap
 
 Status: draft 2026-12-10. Implements [design.md](design.md).
 Target: v0.1.0, the first release: on r-universe first, then CRAN once
 `zutable` is there (see [Stage 10](#stage-10--v010-readiness)).
-Tracking: [v0.1.0 (#1)](https://github.com/pedrobtz/zulean/issues/1), with
+Tracking: [v0.1.0 (#1)](https://github.com/pedrobtz/zuproof/issues/1), with
 one sub-issue per stage.
 
 ## Stages
@@ -11,18 +11,18 @@ one sub-issue per stage.
 <!-- markdownlint-disable MD013 -->
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
-| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zulean/issues/2) | | |
-| 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zulean/issues/3) | | |
-| 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zulean/issues/4) | | |
-| 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zulean/issues/5) | | |
-| 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zulean/issues/6) | | |
-| 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zulean/issues/7) | | |
-| 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zulean/issues/8) | | |
-| 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zulean/issues/9) | | |
-| 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zulean/issues/10) | | |
-| 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zulean/issues/11) | | |
-| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zulean/issues/12) | | |
-| 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zulean/issues/13) | | |
+| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | | |
+| 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | | |
+| 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | | |
+| 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | | |
+| 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | | |
+| 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
+| 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
+| 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
+| 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | | |
+| 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | | |
+| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuproof/issues/12) | | |
+| 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuproof/issues/13) | | |
 <!-- markdownlint-enable MD013 -->
 
 Two kinds of test run throughout. **Golden tests** compare `zutable`'s
@@ -34,8 +34,8 @@ goldens and fails if they differ from the committed ones.
 
 ## Stage 0 — Package identity
 
-**Issue.** [#2](https://github.com/pedrobtz/zulean/issues/2), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#2](https://github.com/pedrobtz/zuproof/issues/2), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
@@ -78,8 +78,8 @@ on `zutable`, and the CI and assurance wiring every later stage builds on.
 
 ## Stage 1 — Spike: model core and golden harness
 
-**Issue.** [#3](https://github.com/pedrobtz/zulean/issues/3), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#3](https://github.com/pedrobtz/zuproof/issues/3), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
@@ -90,7 +90,7 @@ reason recorded in the design.
 
 **Work.**
 
-- `lean/`: a Lake project, library `Zulean`, with a pinned `lean-toolchain`
+- `lean/`: a Lake project, library `Zuproof`, with a pinned `lean-toolchain`
   and the dependencies D13 fixes (core and Plausible). Types `int32`, `string`
   and `bool`; `Table` as `List (Row s)`; `filter`, `project`, and `aggregate`
   with `sum` and `count`. `sum` of `int32` gives `float64` in `zutable`, so
@@ -131,8 +131,8 @@ reason recorded in the design.
 
 ## Stage 2 — Vocabulary model and the DuckDB oracle
 
-**Issue.** [#4](https://github.com/pedrobtz/zulean/issues/4), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#4](https://github.com/pedrobtz/zuproof/issues/4), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `full — first Suggests guard (duckdb): nosuggests must see the
 golden tests skip cleanly, and later stages extend these tests`.
@@ -175,8 +175,8 @@ both of `zutable`'s executors.
 
 ## Stage 3 — Plan translator
 
-**Issue.** [#5](https://github.com/pedrobtz/zulean/issues/5), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#5](https://github.com/pedrobtz/zuproof/issues/5), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
@@ -211,8 +211,8 @@ that compiles and computes what `zutable` computes.
 
 ## Stage 4 — Claims, automatic and tested tiers, the report
 
-**Issue.** [#6](https://github.com/pedrobtz/zulean/issues/6), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#6](https://github.com/pedrobtz/zuproof/issues/6), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `full — first code that runs lake as a subprocess: paths and
 process handling on macOS and Windows, checked by tools/ci/platform.sh legs
@@ -269,8 +269,8 @@ the report never shows a tested claim as proven.
 
 ## Stage 5 — User translations and axioms
 
-**Issue.** [#7](https://github.com/pedrobtz/zulean/issues/7), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#7](https://github.com/pedrobtz/zuproof/issues/7), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
@@ -314,8 +314,8 @@ proof rests on, as Lean reports them.
 
 ## Stage 6 — Joins, distinct, sort, limit, and same()
 
-**Issue.** [#8](https://github.com/pedrobtz/zulean/issues/8), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#8](https://github.com/pedrobtz/zuproof/issues/8), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
@@ -346,8 +346,8 @@ queries can be proven to give the same rows or the same total.
 
 ## Stage 7 — Risk example end to end
 
-**Issue.** [#9](https://github.com/pedrobtz/zulean/issues/9), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#9](https://github.com/pedrobtz/zuproof/issues/9), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
@@ -375,13 +375,13 @@ vignette runs what it can without a toolchain.
 - The tests exist and were seen to fail.
 - The vignette builds in `R CMD check`.
 
-**Design.** [§1](design.md#1-what-zulean-is) and
+**Design.** [§1](design.md#1-what-zuproof-is) and
 [§5.5](design.md#55-three-tiers-of-checking).
 
 ## Stage 8 — Assurance
 
-**Issue.** [#10](https://github.com/pedrobtz/zulean/issues/10), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#10](https://github.com/pedrobtz/zuproof/issues/10), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
@@ -408,8 +408,8 @@ vignette runs what it can without a toolchain.
 
 ## Stage 9 — Full CI
 
-**Issue.** [#11](https://github.com/pedrobtz/zulean/issues/11), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#11](https://github.com/pedrobtz/zuproof/issues/11), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `full`.
 
@@ -434,8 +434,8 @@ vignette runs what it can without a toolchain.
 
 ## Stage 10 — v0.1.0 readiness
 
-**Issue.** [#12](https://github.com/pedrobtz/zulean/issues/12), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#12](https://github.com/pedrobtz/zuproof/issues/12), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `full`.
 
@@ -448,7 +448,7 @@ vignette runs what it can without a toolchain.
 - `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
 - `Remotes:` removed if `zutable` is on CRAN by then; otherwise kept, and
   the release goes to r-universe only.
-- `Zulean` pinned at a tag the R package names (§5.8).
+- `Zuproof` pinned at a tag the R package names (§5.8).
 
 **Tests.**
 
@@ -463,8 +463,8 @@ vignette runs what it can without a toolchain.
 
 ## Stage 11 — Review
 
-**Issue.** [#13](https://github.com/pedrobtz/zulean/issues/13), sub-issue of
-[v0.1.0](https://github.com/pedrobtz/zulean/issues/1).
+**Issue.** [#13](https://github.com/pedrobtz/zuproof/issues/13), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `full`.
 

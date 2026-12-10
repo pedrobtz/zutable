@@ -15,7 +15,7 @@ this package. Cloud sessions do not load the plugin and run without them.
 
 ## What this is
 
-`zulean` translates a `zutable` query plan into Lean 4 and checks properties
+`zuproof` translates a `zutable` query plan into Lean 4 and checks properties
 the user claims about it there: proven automatically, tested on random tables
 with Plausible, or proven by hand. Its only input is a `zutable` plan, never
 arbitrary R; it is not a query engine (queries run in `zutable`) and not a
@@ -35,7 +35,7 @@ go/no-go spike.
 ## Versions and dependents
 
 The current version's parent issue is
-[#1](https://github.com/pedrobtz/zulean/issues/1) for `v0.1.0`. Sibling
+[#1](https://github.com/pedrobtz/zuproof/issues/1) for `v0.1.0`. Sibling
 packages that depend on this one: none. It depends on `zutable`, which is on
 neither CRAN nor r-universe yet (`Remotes:`), and Stage 3 needs it to export
 a plan accessor (request L0 in the design's §8), not yet filed.
@@ -47,9 +47,9 @@ Only the shared commands so far.
 ## Architecture
 
 To be written as stages land; see `.agents/design.md`. The scaffold set up a
-C layer (`src/zulean.c`, `useDynLib` in `R/zulean-package.R`), but the design
+C layer (`src/zuproof.c`, `useDynLib` in `R/zuproof-package.R`), but the design
 plans no `src/`: remove it unless a stage turns out to need native code. The
-Lean library `Zulean` will live under `lean/` (D6).
+Lean library `Zuproof` will live under `lean/` (D6).
 
 ## Invariants that are easy to break
 
@@ -58,7 +58,7 @@ Lean library `Zulean` will live under `lean/` (D6).
 - The package must install, and `lean_source()` must work, without `elan` or
   `lake` on the `PATH` (D9). Tests needing Lean skip without a toolchain.
 - The report never shows a tested claim as proven, and its axiom list comes
-  from Lean's `#print axioms`, not from `zulean`'s own bookkeeping (§5.5, §5.7).
+  from Lean's `#print axioms`, not from `zuproof`'s own bookkeeping (§5.5, §5.7).
 - `zutable`'s design document decides the semantics the Lean model follows
   (D4); a disagreement between model and executor is settled there, not by
   changing whichever side is easier.

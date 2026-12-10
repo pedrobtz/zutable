@@ -7,6 +7,6 @@
 # * https://testthat.r-lib.org/articles/special-files.html
 
 library(testthat)
-library(zulean)
+library(zuproof)
 
-test_check("zulean")
+test_check("zuproof")

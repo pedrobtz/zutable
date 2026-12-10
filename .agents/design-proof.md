@@ -1,14 +1,17 @@
-# RFC 0085: `zulean`, zutable queries checked in Lean
+# RFC 0085: `zuproof`, zutable queries checked in Lean
 
 Adopted from [RFC 0085](https://github.com/pedrobtz/packages/blob/7ffdac628a179b029bc0076c9dbadea2293ff05b/rfcs/not-started/0085-zulean-zutable-queries-checked-in-lean.md) on 2026-12-10. This file is the single source of truth for the design; the RFC is now a pointer here.
+The RFC called the package `zulean`; it was renamed `zuproof` the same day
+(D12).
 
 - **Status:** Accepted 2026-12-10: the maintainer confirmed D1 to D11
-  and decided Q1, Q5, Q6 and Q8 (D12 to D15). This RFC reverses the direction of RFC 0084
-  (`zulinq`): the query is written in R and checked in Lean, rather than
-  written in Lean and run in R. D11 records what that means for 0084.
+  and decided Q1, Q5, Q6 and Q8 (D12 to D15). This RFC reverses the
+  direction of RFC 0084 (`zulinq`): the query is written in R and
+  checked in Lean, rather than written in Lean and run in R. D11
+  records what that means for 0084.
 - **Date:** 2026-12-10.
-- **Packages:** `zulean`, which does not exist yet. Name availability on
-  CRAN and GitHub was **not** checked. `Imports: zutable (>= 0.1.0)`.
+- **Packages:** `zuproof`. The name was free on CRAN, GitHub and
+  r-universe on 2026-12-10. `Imports: zutable (>= 0.1.0)`.
   `Suggests: testthat (>= 3.2.0)`. No `src/`. The Lean side is the
   package's own Lean library under `lean/`, on Lean core and Batteries;
   Mathlib is Q5. MIT.
@@ -19,14 +22,14 @@ Adopted from [RFC 0085](https://github.com/pedrobtz/packages/blob/7ffdac628a179b
   on 2026-12-09 and 2026-12-10. Nothing has been built, and no Lean code
   in this RFC has been compiled.
 
-## 1. What zulean is
+## 1. What zuproof is
 
-`zulean` translates a `zutable` query into Lean 4 and checks properties
+`zuproof` translates a `zutable` query into Lean 4 and checks properties
 of it there.
 
 The R user writes the query as they would anyway, in `zutable`'s
 bracket. `zutable` has already turned each bracket into a typed plan
-over its closed vocabulary before reading any data. `zulean` reads that
+over its closed vocabulary before reading any data. `zuproof` reads that
 plan, writes a Lean definition that means the same thing under a Lean
 model of `zutable`'s semantics, and states the properties the user
 claims as Lean theorems. Lean then proves them, tests them on random
@@ -41,12 +44,12 @@ loss_by_desk <- function(positions) {
             by     = desk]
 }
 
-zulean::claim(loss_by_desk, "loss is never negative",
+zuproof::claim(loss_by_desk, "loss is never negative",
               all(is.na(loss) | loss >= 0))
-zulean::claim(loss_by_desk, "one row per desk",
+zuproof::claim(loss_by_desk, "one row per desk",
               !anyDuplicated(desk))
 
-zulean::check(loss_by_desk, schema = schema(positions))
+zuproof::check(loss_by_desk, schema = schema(positions))
 #> loss_by_desk
 #>   loss is never negative   proven
 #>   one row per desk         proven
@@ -108,26 +111,26 @@ here:
   monotone in an input column.
 - **Equivalence of two queries.** A query rewritten for speed, moved
   from SAS or SQL, or refactored by someone else must give the same
-  rows as the one it replaces, for every input. `zulean::same(q1, q2)`
+  rows as the one it replaces, for every input. `zuproof::same(q1, q2)`
   states that as one theorem, where such a migration is usually checked
   on a sample of historical data.
 - **Assurance for `zutable` itself.** The Lean model is an oracle for
   `zutable`'s executor and emitters whether or not anyone proves
   anything (§7). This is the first deliverable.
 
-### 1.4 What zulean is not
+### 1.4 What zuproof is not
 
 - Not a query engine. Queries run in `zutable`.
 - Not a translator of arbitrary R. Its input is a `zutable` plan.
 - Not a proof assistant front end. Proofs that the automatic tactics
-  cannot close are written in Lean, by a person, in a file `zulean`
+  cannot close are written in Lean, by a person, in a file `zuproof`
   generates the statement for.
 
 ## 2. Prior art
 
 - **Charon and Aeneas** (Rust to Lean), **Hax** (Rust to Lean and F\*),
   and **gnark-lean-extractor** (Go circuits to Lean) translate
-  everyday code into a prover. `zulean` is the same idea for R queries,
+  everyday code into a prover. `zuproof` is the same idea for R queries,
   with a far smaller source language.
 - **leanfran** goes both ways for Rust: it compiles Lean's IR to Rust
   that needs no Lean runtime, and it binds Rust functions to Lean
@@ -142,9 +145,9 @@ here:
   and Ricciotti and Cheney's formalisation handle NULLs.
 - **Query.jl** implements LINQ on Julia iterables with SQL as a pluggable
   backend (QuerySQLite.jl). It is the model for the LINQ-style verbs
-  this RFC asks `zutable` for (§8), not for `zulean`'s checking.
+  this RFC asks `zutable` for (§8), not for `zuproof`'s checking.
 - **Plausible** is Lean 4's property-based testing library, which
-  `zulean`'s second tier uses (§5.5).
+  `zuproof`'s second tier uses (§5.5).
 
 None of these checks queries written in R, or uses a typed query plan as
 the input to a prover.
@@ -170,10 +173,10 @@ code outside a plan.
 
 ## 4. Position in the `zu*` family
 
-- **`zutable`** (RFC 0074) is the only input. `zulean` reads its plans,
+- **`zutable`** (RFC 0074) is the only input. `zuproof` reads its plans,
   mirrors its semantics in Lean, and tests that mirror against its
   executor. It asks `zutable` for an exported plan accessor and three
-  LINQ-style operations (§8). `zutable` does not depend on `zulean`.
+  LINQ-style operations (§8). `zutable` does not depend on `zuproof`.
 - **RFC 0084 (`zulinq`)** is superseded (D11). Its analysis of where
   SQL, R and lean-linq disagree informs §6; its requests Z1 to Z4 to
   `zutable` (zutable#112 to #115) were about matching lean-linq's
@@ -188,7 +191,7 @@ code outside a plan.
 
 ### 5.1 The Lean model of zutable
 
-A Lean library, `Zulean`, shipped in the package repository under
+A Lean library, `Zuproof`, shipped in the package repository under
 `lean/`:
 
 - **Types.** One Lean type per `zutable` type: `int32` as `Int` with a
@@ -216,15 +219,15 @@ about, not to be fast.
 
 ### 5.2 From plan to Lean
 
-`zulean::lean_source(q, schema)` builds the query's plan from the
+`zuproof::lean_source(q, schema)` builds the query's plan from the
 schema alone, without data, as `zutable` does for `explain()`, and
 prints a Lean file:
 
 ```lean
--- generated by zulean from loss_by_desk; do not edit
+-- generated by zuproof from loss_by_desk; do not edit
 def loss_by_desk : Table positions_s → Table result_s :=
-  Zulean.filter (fun r => Zt.ne r.desk (some "XVA")) >>>
-  Zulean.aggregate (key := fun r => r.desk)
+  Zuproof.filter (fun r => Zt.ne r.desk (some "XVA")) >>>
+  Zuproof.aggregate (key := fun r => r.desk)
     (fun g => { loss := Zt.sum (g.map fun r =>
         Zt.pmax (Zt.sub r.pnl_stress r.pnl_base) (some 0)) })
 ```
@@ -235,9 +238,9 @@ the translation is a fold over the plan with a lookup per node.
 
 ### 5.3 Where the vocabulary's Lean names live
 
-In `zulean`, as a table keyed by `zutable`'s vocabulary names, checked
-in `zulean`'s tests to cover every entry. A `zutable` release that adds
-an entry fails that test until `zulean` models it. Moving the Lean name
+In `zuproof`, as a table keyed by `zutable`'s vocabulary names, checked
+in `zuproof`'s tests to cover every entry. A `zutable` release that adds
+an entry fails that test until `zuproof` models it. Moving the Lean name
 into `zt_vocab` itself, next to the SQL spelling, is Q3.
 
 ### 5.4 Claims
@@ -250,23 +253,23 @@ like the query does:
 | --- | --- |
 | `all(p)` | `∀ t, ∀ r ∈ q t, p r` |
 | `!anyDuplicated(k)` | `∀ t, ((q t).map k).Nodup` |
-| `zulean::same(q1, q2)` | `∀ t, q1 t = q2 t` |
-| `zulean::same_total(q1, q2, col)` | `∀ t, total col (q1 t) = total col (q2 t)` |
+| `zuproof::same(q1, q2)` | `∀ t, q1 t = q2 t` |
+| `zuproof::same_total(q1, q2, col)` | `∀ t, total col (q1 t) = total col (q2 t)` |
 
 `∀ t` ranges over every list of rows of the input schema, NOT NULL
 columns included. Claims about input assumptions, such as unique keys in
-the input, are hypotheses: `zulean::assume(q, !anyDuplicated(id))`.
+the input, are hypotheses: `zuproof::assume(q, !anyDuplicated(id))`.
 
 ### 5.5 Three tiers of checking
 
-1. **Automatic.** `zulean` tries a fixed tactic script on each theorem:
+1. **Automatic.** `zuproof` tries a fixed tactic script on each theorem:
    unfolding the model, then `simp`, `omega` and `decide`. Many row-level
    claims about `filter`, `select` and integer arithmetic close here.
 2. **Tested.** If no proof is found, Plausible tests the theorem on
    random tables, with `NA`s, empty groups, duplicate keys and ties. A
    counterexample is printed back as a small R data.frame.
 3. **Proven by hand.** The user, or a colleague who writes Lean, proves
-   the generated statement in `lean/Proofs/<query>.lean`. `zulean`
+   the generated statement in `lean/Proofs/<query>.lean`. `zuproof`
    regenerates statements, never proofs, and reports a proof that no
    longer matches its statement as broken.
 
@@ -285,22 +288,22 @@ The user can say how much Lean should know about it, at three levels:
    function computes it:
 
    ```r
-   zulean::lean_as(loss, "Risk.loss", type = float64(float64, float64))
+   zuproof::lean_as(loss, "Risk.loss", type = float64(float64, float64))
    ```
 
-   In Lean this is an `axiom` stating `R.loss = Risk.loss`. `zulean`
+   In Lean this is an `axiom` stating `R.loss = Risk.loss`. `zuproof`
    tests the claim on random inputs, running the R function and the Lean
    definition, and fails on a difference.
 3. **Derived.** If `f`'s body uses only vocabulary functions, as in
-   `function(x, y) pmax(y - x, 0)`, `zulean` translates it like a plan
+   `function(x, y) pmax(y - x, 0)`, `zuproof` translates it like a plan
    expression, with the same trust as the core.
 
 A package can declare its translations with a roxygen tag,
-`@lean Risk.loss`, read when `zulean` loads the package's claims.
+`@lean Risk.loss`, read when `zuproof` loads the package's claims.
 
 ### 5.7 The report and its axioms
 
-For every proven claim `zulean` runs Lean's `#print axioms` and lists
+For every proven claim `zuproof` runs Lean's `#print axioms` and lists
 every axiom beyond Lean's own (`propext`, `Classical.choice`,
 `Quot.sound`). Each level-2 translation and each D8 assumption is an
 axiom, so the report shows exactly what a proof rests on:
@@ -310,13 +313,13 @@ loss is never negative   proven
   axioms: Risk.loss_eq (tested on 10000 inputs)
 ```
 
-The list comes from Lean, not from `zulean`'s bookkeeping, so a reviewer
-can rerun `#print axioms` without trusting `zulean`.
+The list comes from Lean, not from `zuproof`'s bookkeeping, so a reviewer
+can rerun `#print axioms` without trusting `zuproof`.
 
 ### 5.8 Running Lean from R
 
-`zulean::check()` writes a Lake project into a cache directory with the
-generated sources and the user's proofs, depending on the `Zulean`
+`zuproof::check()` writes a Lake project into a cache directory with the
+generated sources and the user's proofs, depending on the `Zuproof`
 library at the version the R package pins, and runs `lake build`. It
 needs `elan` and `lake` on the `PATH`. Without them, `check()` stops
 with a message, and `lean_source()` still works. Toolchain management
@@ -331,7 +334,7 @@ from R is Q6.
   `float64` columns stop at tier 2 by default. A user may opt into
   proving them over real numbers: the model then reads `float64`
   operations as exact real arithmetic under an axiom,
-  `Zulean.float_as_real`, which the report lists (D8). That proves the
+  `Zuproof.float_as_real`, which the report lists (D8). That proves the
   formula, not the rounding.
 - **Integer overflow.** `zutable` errors on `int32` overflow. The model
   does the same, so a claim proven about a result also holds whenever
@@ -341,7 +344,7 @@ from R is Q6.
   NOT NULL, before planning. Claims hold for every input that passes,
   which is every input `zutable` accepts.
 - **Hypotheses.** A claim proven under `assume()` holds only where the
-  assumption does. `zulean` can emit a runtime check for each hypothesis
+  assumption does. `zuproof` can emit a runtime check for each hypothesis
   (Q4).
 
 ## 7. Validating the model against zutable
@@ -363,7 +366,7 @@ asks for, and it is useful to `zutable` before any user writes a claim.
 
 ## 8. Requests to zutable
 
-`zulean` 0.1.0 needs one of these; the rest make `zutable`'s queries
+`zuproof` 0.1.0 needs one of these; the rest make `zutable`'s queries
 LINQ-like enough to state the claims risk work needs. None is filed yet.
 
 - **L0, a plan accessor.** An exported `plan(x, schema)` returning the
@@ -398,7 +401,7 @@ The order of work, its stages and their exit criteria are in
 
 ## 11. Decisions
 
-- **D1.** Admit `zulean`, on §1.2: no tool checks R queries in a
+- **D1.** Admit `zuproof`, on §1.2: no tool checks R queries in a
   prover, and the model doubles as an oracle for `zutable`.
 - **D2.** Queries are written in R and checked in Lean, not the
   reverse.
@@ -407,10 +410,10 @@ The order of work, its stages and their exit criteria are in
 - **D4.** `zutable`'s design document defines the semantics the
   model follows. Where the model and the executor disagree, that
   document decides which is wrong.
-- **D5.** `zulean` has its own Lean model rather than building on
+- **D5.** `zuproof` has its own Lean model rather than building on
   lean-linq, whose semantics are SQL's and whose `Query.run` differs
   from `zutable` on NULL order, aggregates and integer arithmetic.
-- **D6.** The Lean library lives under `lean/` in the `zulean`
+- **D6.** The Lean library lives under `lean/` in the `zuproof`
   repository and is excluded from the R tarball. It may also be
   published on Reservoir.
 - **D7.** User translations have three levels, and level 2 is an
@@ -421,14 +424,17 @@ The order of work, its stages and their exit criteria are in
   exact reading is generic over an ordered field and instantiated at
   core's `Rat`; real numbers (and `sqrt`, `exp`, `log`, `^`) need the
   opt-in Mathlib package.
-- **D9.** A Lean toolchain is optional. Without it `zulean`
+- **D9.** A Lean toolchain is optional. Without it `zuproof`
   exports Lean sources and nothing else.
-- **D10.** The name is `zulean`, after the tool it drives, as
-  `zusat` and `zusmt` are. Q1 has the alternative.
+- **D10.** Superseded by D12. The RFC named the package `zulean`, after
+  the tool it drives, as `zusat` and `zusmt` are.
 - **D11.** RFC 0084 is superseded: `zulinq` is not built. Its §6
   analysis and its prior art stay as reference.
-- **D12 (Q1).** The name stays `zulean`.
-- **D13 (Q5).** `Zulean` depends on Lean core and Plausible, with
+- **D12 (Q1).** The package is `zuproof`, and its Lean library
+  `Zuproof`. The name says what the package gives rather than which
+  prover gives it, and leaves room for a second checker such as `zusmt`
+  (Q2). Renamed from `zulean` on 2026-12-10, before any stage began.
+- **D13 (Q5).** `Zuproof` depends on Lean core and Plausible, with
   Batteries added only for a lemma core lacks. Mathlib is a separate
   opt-in Lake package pinned to the same Lean tag, for real analysis and
   for hand proofs that want its tactics. Reason: core already has the
@@ -440,12 +446,12 @@ The order of work, its stages and their exit criteria are in
   `sum`, `mean` and comparisons. The spike (roadmap Stage 1) can reopen
   this if the automatic script closes too few claims without Mathlib.
 - **D14 (Q6).** `check()` looks for the toolchain in order: the option
-  `zulean.elan_home` or `ZULEAN_ELAN_HOME`, elan's `ELAN_HOME`,
+  `zuproof.elan_home` or `ZUPROOF_ELAN_HOME`, elan's `ELAN_HOME`,
   `Sys.which("lake")`, `~/.elan/bin` (often not on the `PATH` in GUI
   sessions), then the directory `install_elan()` manages. Not found: it
   stops with install instructions. `install_elan()`, called only by the
   user, downloads a pinned elan release (checksum in the package) into
-  `tools::R_user_dir("zulean", "cache")` with `--no-modify-path`, and
+  `tools::R_user_dir("zuproof", "cache")` with `--no-modify-path`, and
   `uninstall_elan()` removes it. Nothing installs from `check()`, tests
   or examples. `lake` runs with `ELAN_HOME` and `LAKE_CACHE_DIR` set
   through `Sys.setenv()` and restored on exit, since `system2(env = )`
@@ -459,7 +465,7 @@ The order of work, its stages and their exit criteria are in
   `zutable`. A claim means `isTRUE()` of the form on the result, and the
   Lean statement must say the same (`p r = some true`). So a claim also
   runs on real data, and a counterexample replays through `zutable`.
-  The outer `all()` and `any()` are `zulean`'s, not `zutable`'s
+  The outer `all()` and `any()` are `zuproof`'s, not `zutable`'s
   NA-dropping aggregates; aggregates inside `p` are refused;
   `anyDuplicated()` with a second argument is refused in favour of
   `all_unique()`.
@@ -471,7 +477,7 @@ The order of work, its stages and their exit criteria are in
   integer arithmetic, with no toolchain to install?
 - **Q3.** Should the Lean names of vocabulary entries live in
   `zutable`'s `zt_vocab`, next to the SQL spellings, or stay in
-  `zulean`?
+  `zuproof`?
 - **Q4.** Should `assume()` emit a runtime check into the query, so a
   hypothesis that fails on real data stops the computation?
 - **Q5.** Decided: D13.
@@ -496,6 +502,6 @@ The order of work, its stages and their exit criteria are in
 - Query.jl standalone commands:
   <https://www.queryverse.org/Query.jl/stable/standalonequerycommands/>
 - Plausible: <https://github.com/leanprover-community/plausible>
-- Not checked: name availability; whether Plausible and Batteries build
-  on the Lean version `zulean` would pin; how long `lake build` takes
+- Not checked: whether Plausible and Batteries build
+  on the Lean version `zuproof` would pin; how long `lake build` takes
   for a generated project.

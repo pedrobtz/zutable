@@ -1,4 +1,4 @@
-Package: zulean
+Package: zuproof
 Title: What the Package Does (One Line, Title Case)
 Version: 0.0.0.9000
 Authors@R: 
@@ -13,5 +13,5 @@ Suggests:
     rmarkdown,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
-URL: https://pedrobtz.github.io/zulean/
+URL: https://pedrobtz.github.io/zuproof/
 VignetteBuilder: knitr

@@ -1,9 +1,9 @@
 ---
-title: "Get started with zulean"
+title: "Get started with zuproof"
 description: "State properties of a zutable query in R and have Lean check them."
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Get started with zulean}
+  %\VignetteIndexEntry{Get started with zuproof}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -15,11 +15,11 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
 ```{r setup}
-library(zulean)
+library(zuproof)
 ```
 
 A query that aggregates risk is usually trusted because it gave the right
-answer on the data someone tried. zulean checks it for every input table
+answer on the data someone tried. zuproof checks it for every input table
 instead: it translates the query's `zutable` plan into Lean and checks the
 properties you claim there. Every section uses this one query:
 
@@ -103,4 +103,4 @@ check(loss_by_desk_r, schema = schema(positions))
 ## Where next
 
 Every function is documented in the
-[reference index](https://pedrobtz.github.io/zulean/reference/index.html).
+[reference index](https://pedrobtz.github.io/zuproof/reference/index.html).
