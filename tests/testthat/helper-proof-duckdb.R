@@ -15,15 +15,19 @@
 # in order of first appearance.
 
 # zutable's internal emitter, or a skip naming it when zutable has none.
-duck_emitter <- function() {
+duck_emitter <- function(name = "zt_sql_expr", ns = "zutable") {
   emit <- tryCatch(
-    utils::getFromNamespace("zt_sql_expr", "zutable"),
+    utils::getFromNamespace(name, ns),
     error = function(e) NULL
   )
   if (!is.function(emit)) {
-    testthat::skip(paste(
-      "zutable has no internal zt_sql_expr() any more; the DuckDB",
-      "comparison calls it until zutable exports an emitter (design §7)"
+    testthat::skip(sprintf(
+      paste(
+        "%s has no internal %s() any more; the DuckDB comparison calls it",
+        "until zutable exports an emitter (design §7)"
+      ),
+      ns,
+      name
     ))
   }
   emit
