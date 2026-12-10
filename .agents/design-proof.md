@@ -492,6 +492,13 @@ has the measurements.
   | Where | Cold | Warm (query edited) | No-op |
   | --- | --- | --- | --- |
   | Mac, Intel i5-8500B, macOS 15.7, R 4.6.2 | 5.3 s | 1.0 s | 0.2 s |
+  | CI, `ubuntu-latest`, R 4.6.2, first run | 2.6 s | 0.7 s | 0.2 s |
+  | CI, the same commit rerun | 3.6 s | 0.4 s | 0.1 s |
+
+  `lean.yaml` as a whole took 1m13s with no cache (the toolchain
+  downloaded, ZuProof, Plausible and the Lean tests built in 9 s) and
+  1m01s with a warm cache (`lake build` 0.2 s; most of the rest installs
+  R for the timing script).
 
   Cold is a first build with the toolchain already installed: it
   clones Plausible and compiles ZuProof. The toolchain itself is a
