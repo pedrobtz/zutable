@@ -131,14 +131,58 @@ vocab_args_match <- function(args, types) {
   all(want == types)
 }
 
+# The row of the name table for a call of the vocabulary entry `entry` on
+# arguments of types `types`: a list of entry, args and lean, or NULL when
+# the model has no definition for it.
+vocab_lean_match <- function(entry, types = character()) {
+  rows <- which(vocab_lean_table$entry == entry)
+  for (i in rows) {
+    if (vocab_args_match(vocab_lean_table$args[[i]], types)) {
+      return(as.list(vocab_lean_table[i, , drop = FALSE]))
+    }
+  }
+  NULL
+}
+
 # The Lean definition for a call of the vocabulary entry `entry` on
 # arguments of types `types`, or NA when the model has none.
 vocab_lean_name <- function(entry, types = character()) {
-  rows <- vocab_lean_table[vocab_lean_table$entry == entry, , drop = FALSE]
-  for (i in seq_len(nrow(rows))) {
-    if (vocab_args_match(rows$args[[i]], types)) {
-      return(rows$lean[[i]])
-    }
-  }
-  NA_character_
+  m <- vocab_lean_match(entry, types)
+  if (is.null(m)) NA_character_ else m$lean
 }
+
+# The entries of zt_vocab that are aggregates: their arguments are read on
+# a group's rows (zutable D52).
+vocab_aggregates <- c(
+  "count",
+  "count_distinct",
+  "sum",
+  "mean",
+  "min",
+  "max",
+  "first",
+  "last",
+  "any",
+  "all"
+)
+
+# The definitions whose int32 result zutable checks: out of range it raises
+# a value error, so the translator writes `ZuProof.Zt.int32Fail` of the
+# call into the step's checks (design §5.1, §5.2).
+vocab_int32_checked <- paste0(
+  "ZuProof.Zt.",
+  c("add", "sub", "mul", "dateDiff", "roundDigits")
+)
+
+# The conversions of `cast()` the model has (lean/ZuProof/Zt/Cast.lean), by
+# the type converted from; one from `string` can fail, and is checked.
+vocab_casts <- list(
+  bool = c("bool", "int32", "float64", "string"),
+  int32 = c("int32", "bool", "float64", "string"),
+  string = c("string", "bool", "int32", "float64", "date"),
+  date = c("date", "string")
+)
+
+# The units of `date_trunc()` on a date the model has, by their Lean
+# constructors (`ZuProof.Zt.DateUnit`).
+vocab_date_units <- c("year", "quarter", "month", "week", "day")
