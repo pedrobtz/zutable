@@ -49,6 +49,29 @@ table, as in SQL. -/
 def aggregateAll (f : List α → β) (t : Table α) : Table β :=
   [f t]
 
+/-- `select` with aggregates, `by` and `having`: the rows of `aggregate`
+whose groups pass `h`. `h` sees the group's result row and its input rows:
+a name outside an aggregate reads the result, an aggregate's arguments
+read the input rows (`zutable` D52, as amended by its #123). -/
+def aggregateHaving [BEq κ] (key : α → κ) (f : κ → List α → β)
+    (h : β → List α → Option Bool) (t : Table α) : Table β :=
+  (firstKeys (t.map key)).filterMap fun k =>
+    let g := group key t k
+    let o := f k g
+    if h o g == some true then some o else none
+
+/-- `select` with aggregates, `having` and no `by`: the one row of
+`aggregateAll`, kept when it passes `h`. -/
+def aggregateAllHaving (f : List α → β) (h : β → List α → Option Bool)
+    (t : Table α) : Table β :=
+  let o := f t
+  if h o t == some true then [o] else []
+
+/-- The groups of `aggregate`, each key with its rows, in the same order:
+what a step's checks evaluate an aggregate's group-level expressions on. -/
+def groups [BEq κ] (key : α → κ) (t : Table α) : List (κ × List α) :=
+  (firstKeys (t.map key)).map fun k => (k, group key t k)
+
 /-- A step's checks: `zutable` raises a value error when one row the step
 evaluates fails one (an `int32` result out of range, a `cast()` that cannot
 represent its value), and the step has no result. The model's steps compute
@@ -58,5 +81,8 @@ def guard (fails : α → Option Failure) (t : Table α) : Except Failure (Table
   match t.findSome? fails with
   | none => .ok t
   | some f => .error f
+
+/-- The first failure among a row's checks, if any. -/
+def firstFail (fs : List (Option Failure)) : Option Failure := fs.findSome? id
 
 end ZuProof
