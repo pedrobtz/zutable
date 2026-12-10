@@ -16,6 +16,8 @@ Roxygen: list(markdown = TRUE)
 Imports: 
     zutable (>= 0.1.0)
 Suggests: 
+    DBI,
+    duckdb,
     knitr,
     rmarkdown,
     testthat (>= 3.2.0),
