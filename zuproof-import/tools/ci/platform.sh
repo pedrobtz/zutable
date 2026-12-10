@@ -25,15 +25,28 @@ R CMD INSTALL .
 echo "::endgroup::"
 
 echo "::group::install_elan() on $os"
-# On failure, everything elan-init printed, not only the error's summary.
-Rscript -e '
+# On failure, everything elan-init printed, as bytes into a file the shell
+# prints, not only the error's summary.
+tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+init_log="${tmp//\\//}/elan-init.log"
+rm -f "$init_log"
+if ! ZUPROOF_INIT_LOG="$init_log" Rscript -e '
   tryCatch(
     zuproof::install_elan(),
     zuproof_install_error = function(e) {
-      writeLines(c("elan-init printed:", e$output))
+      out <- c(sprintf("status: %s", format(e$status)), e$output)
+      writeBin(charToRaw(paste(out, collapse = "\n")), Sys.getenv("ZUPROOF_INIT_LOG"))
       stop(e)
     }
-  )'
+  )'; then
+  if [ -f "$init_log" ]; then
+    echo "elan-init printed:"
+    cat -v "$init_log" | awk '!seen[$0]++'
+  else
+    echo "install_elan() stopped before elan-init's output was recorded"
+  fi
+  exit 1
+fi
 elan_home="$(Rscript -e 'cat(normalizePath(file.path(tools::R_user_dir("zuproof", "cache"), "elan"), winslash = "/"))')"
 echo "elan home: $elan_home"
 # It wrote under zuproof's cache only: elan's default home is untouched.
