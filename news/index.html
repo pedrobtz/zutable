@@ -43,6 +43,7 @@
 <ul><li>Initial CRAN submission.</li>
 <li>
 <code><a href="../reference/zt_plan.html">zt_plan()</a></code> returns the typed plan of a query, a function of its input tables, built from their schemas alone, as a documented list with a version (<a href="https://github.com/pedrobtz/zutable/issues/116" class="external-link">#116</a>).</li>
+<li>In <code>having</code>, an aggregate’s arguments read the group’s input rows and a name outside an aggregate reads the result, in both executors; an aggregate over a column only the result has is an error. An aggregate of a caller’s constant counts the group’s rows in the reference executor too (<a href="https://github.com/pedrobtz/zutable/issues/123" class="external-link">#123</a>, <a href="https://github.com/pedrobtz/zutable/issues/124" class="external-link">#124</a>).</li>
 </ul></div>
   </main></div>
 

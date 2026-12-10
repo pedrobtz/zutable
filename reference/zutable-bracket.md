@@ -62,8 +62,9 @@ data is read.
 
 - having:
 
-  A condition on the groups, naming result columns or aggregating input
-  ones.
+  A condition on the groups. A name outside an aggregate is a result
+  column; an aggregate's arguments read the group's input rows, so it
+  may not aggregate a column only the result has.
 
 - order:
 

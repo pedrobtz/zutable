@@ -118,8 +118,9 @@ order of first appearance, <code>by</code> columns first in the result.</p></dd>
 
 
 <dt id="arg-having">having<a class="anchor" aria-label="anchor" href="#arg-having"></a></dt>
-<dd><p>A condition on the groups, naming result columns or
-aggregating input ones.</p></dd>
+<dd><p>A condition on the groups. A name outside an aggregate is
+a result column; an aggregate's arguments read the group's input rows,
+so it may not aggregate a column only the result has.</p></dd>
 
 
 <dt id="arg-order">order<a class="anchor" aria-label="anchor" href="#arg-order"></a></dt>

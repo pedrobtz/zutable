@@ -151,9 +151,9 @@ come in order of first appearance.</p>
 <p>An expression is a list of <code>kind</code>, the fields of its kind, then <code>type</code>
 and <code>nullable</code>, those of its value:</p><ul><li><p><code>column</code>: the column <code>name</code> of the result of node <code>input</code>, an id.
 That node is the input of the node holding the expression, except
-that <code>having</code> reads a column of the aggregate's own result from the
-aggregate's node, and a <code>sort</code> reads a column a <code>project</code> left out
-from the project's input.</p></li>
+that <code>having</code> reads a column outside its aggregates' arguments from
+the aggregate's own result (the aggregate's node), and a <code>sort</code> reads
+a column a <code>project</code> left out from the project's input.</p></li>
 <li><p><code>literal</code>: the constant <code>value</code>, an R vector of the type. The set of
 <code>%in%</code> is one literal of several values.</p></li>
 <li><p><code>call</code>: the vocabulary function <code>fn</code>, by its name in <a href="vocabulary.html">vocabulary</a>

@@ -124,9 +124,9 @@ and `nullable`, those of its value:
 
 - `column`: the column `name` of the result of node `input`, an id. That
   node is the input of the node holding the expression, except that
-  `having` reads a column of the aggregate's own result from the
-  aggregate's node, and a `sort` reads a column a `project` left out
-  from the project's input.
+  `having` reads a column outside its aggregates' arguments from the
+  aggregate's own result (the aggregate's node), and a `sort` reads a
+  column a `project` left out from the project's input.
 
 - `literal`: the constant `value`, an R vector of the type. The set of
   `%in%` is one literal of several values.
