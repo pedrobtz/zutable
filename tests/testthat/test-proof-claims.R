@@ -1,0 +1,631 @@
+# Claims (design §5.4, D15), their tiers (§5.5) and the report (§5.7).
+# The tests marked Lean run check() and need a toolchain; the others do
+# not.
+
+# Recording ---------------------------------------------------------------
+
+test_that("claim() and assume() record by the query's name, a repeat replaces", {
+  withr::defer(claims_clear())
+  q <- function(x) x[, .(n = count()), by = g]
+  claim(q, "one row per g", !anyDuplicated(g))
+  claim(q, "n positive", all(n > 0L))
+  claim(q, "one row per g", all_unique(g))
+  assume(q, all(!is.na(g)))
+  assume(q, all(!is.na(g)))
+  got <- claims_of("q")
+  expect_identical(
+    vapply(got$claims, `[[`, "", "description"),
+    c("one row per g", "n positive")
+  )
+  expect_identical(got$claims[[1L]]$text, "all_unique(g)")
+  expect_identical(got$claims[[1L]]$form, "unique")
+  expect_identical(vapply(got$assumptions, `[[`, "", "text"), "all(!is.na(g))")
+  expect_identical(claims_of("other"), list(claims = list(), assumptions = list()))
+  # pkg::name is recorded under name.
+  cl <- claim(base::identity, "x", all(TRUE))
+  expect_identical(cl$query, "identity")
+  expect_output(print(cl), "claim about `identity`")
+})
+
+test_that("claim() and assume() refuse what is not a query, description or claim", {
+  withr::defer(claims_clear())
+  q <- function(x) x[v > 0L]
+  expect_error(claim(function(x) x, "d", all(v)), class = "zuproof_type_error")
+  expect_error(claim(q[[1]], "d", all(v)), class = "zuproof_type_error")
+  sum2 <- sum
+  expect_error(claim(sum2, "d", all(v)), class = "zuproof_type_error")
+  notq <- 1
+  expect_error(claim(notq, "d", all(v)), class = "zuproof_type_error")
+  expect_error(assume(notq, all(v)), class = "zuproof_type_error")
+  for (d in list(NA_character_, character(), "", 1, c("a", "b"), NULL, list("a"))) {
+    expect_error(claim(q, d, all(v > 0L)), class = "zuproof_type_error")
+  }
+  expect_identical(ls(claims_registry), character())
+})
+
+test_that("only the claim forms of D15 are accepted", {
+  withr::defer(claims_clear())
+  q <- function(x) x[v > 0L]
+  refused <- alist(
+    v > 0L,
+    sum(v),
+    all(v > 0L, f),
+    all(v > 0L, na.rm = TRUE),
+    any(),
+    !anyDuplicated(g, v),
+    !anyDuplicated(g, incomparables = NA),
+    !anyDuplicated(),
+    anyDuplicated(g),
+    anyDuplicated(g) == 0L,
+    all_unique(),
+    all_unique(a = g),
+    all(sum(v) > 0L),
+    any(count() > 1L),
+    !anyDuplicated(max(v)),
+    all_unique(g, mean(v)),
+    same(q, q),
+    NA,
+    TRUE
+  )
+  for (e in refused) {
+    expect_error(
+      eval(call("claim", quote(q), "d", e)),
+      class = "zuproof_claim_error",
+      label = deparse(e)
+    )
+    expect_error(
+      eval(call("assume", quote(q), e)),
+      class = "zuproof_claim_error",
+      label = deparse(e)
+    )
+  }
+  expect_identical(ls(claims_registry), character())
+  accepted <- alist(
+    all(v > 0L),
+    any(is.na(g)),
+    !anyDuplicated(g),
+    !anyDuplicated(upper(g)),
+    all_unique(g, v),
+    all_unique(g)
+  )
+  for (e in accepted) {
+    expect_no_error(eval(call("claim", quote(q), deparse(e), e)))
+  }
+})
+
+test_that("zutable types a claim's arguments: a condition is bool, keys not float64", {
+  s <- zutable::schema(g = string, v = int32, f = bool)
+  q <- function(x) x[, .(v, w = v / 2L, g)]
+  plan <- zutable::zt_plan(q, s)
+  tr <- lean_translate(plan, "q")
+  lean <- function(cl) claims_lean(q, s, plan, tr, list(cl), list())
+  expect_error(lean(test_claim(all(v))), class = "zuproof_claim_error")
+  expect_error(lean(test_claim(any(g))), class = "zuproof_claim_error")
+  expect_error(lean(test_claim(!anyDuplicated(w))), class = "zuproof_unsupported_error")
+  expect_error(lean(test_claim(all_unique(g, w))), class = "zuproof_unsupported_error")
+  # A column the result does not have is zutable's error.
+  expect_error(lean(test_claim(all(f))), class = "zutable_error")
+  # An aggregate past the syntactic check is refused on the plan: zutable
+  # plans it as an aggregate step.
+  cl <- test_claim(all(v > 0L))
+  cl$args <- list(quote(max(v) > 0L))
+  expect_error(lean(cl), class = "zuproof_claim_error")
+  # An assumption is typed on the input.
+  expect_error(
+    claims_lean(q, s, plan, tr, list(), list(test_claim(all(w > 0L)))),
+    class = "zutable_error"
+  )
+  expect_no_error(claims_lean(q, s, plan, tr, list(), list(test_claim(all(f)))))
+})
+
+test_that("check() refuses a query not passed by name, and bad tests or seed", {
+  withr::defer(claims_clear())
+  local_no_toolchain()
+  q <- function(x) x[v > 0L]
+  s <- zutable::schema(v = int32)
+  expect_error(check(function(x) x[v > 0L], s), class = "zuproof_type_error")
+  expect_error(check(q, 1), class = "zuproof_type_error")
+  bad <- list(
+    NA,
+    NA_integer_,
+    integer(),
+    "1",
+    TRUE,
+    1.5,
+    0,
+    -1,
+    Inf,
+    NaN,
+    .Machine$integer.max + 1,
+    c(1, 2),
+    factor(1),
+    list(1)
+  )
+  for (b in bad) {
+    expect_error(check(q, s, tests = b), class = "zuproof_type_error")
+  }
+  for (b in Filter(function(x) !identical(x, 0), bad)) {
+    expect_error(check(q, s, seed = b), class = "zuproof_type_error")
+  }
+  # The limits themselves pass the checks, and stop at the toolchain.
+  expect_error(check(q, s, tests = 1), class = "zuproof_toolchain_error")
+  expect_error(
+    check(q, s, tests = .Machine$integer.max, seed = .Machine$integer.max),
+    class = "zuproof_toolchain_error"
+  )
+  expect_error(check(q, s, seed = 0), class = "zuproof_toolchain_error")
+})
+
+test_that("check_whole() straddles its limits", {
+  max <- .Machine$integer.max
+  expect_identical(check_whole(1, "n", 1, NULL), 1L)
+  expect_error(check_whole(0, "n", 1, NULL), class = "zuproof_type_error")
+  expect_identical(check_whole(2L, "n", 1, NULL), 2L)
+  expect_identical(check_whole(0, "n", 0, NULL), 0L)
+  expect_error(check_whole(-1, "n", 0, NULL), class = "zuproof_type_error")
+  expect_identical(check_whole(max - 1, "n", 1, NULL), max - 1L)
+  expect_identical(check_whole(max, "n", 1, NULL), max)
+  expect_error(check_whole(max + 1, "n", 1, NULL), class = "zuproof_type_error")
+})
+
+# The Lean text -------------------------------------------------------------
+
+claims_text_fixture <- function() {
+  s <- zutable::schema(g = string, v = int32, f = not_null(bool))
+  q <- function(x) x[f, .(s = sum(v), n = count()), by = g]
+  plan <- zutable::zt_plan(q, s)
+  tr <- lean_translate(plan, "by_g")
+  claims <- list(
+    test_claim(!anyDuplicated(g), "one row per g", "by_g"),
+    test_claim(all(n >= 1L), "every group has a row", "by_g"),
+    test_claim(any(n + 1L > 2L), "some group has two rows", "by_g"),
+    test_claim(all_unique(g, n), "\u00e9t\u00e9 \"keys\" -/", "by_g")
+  )
+  lean <- claims_lean(q, s, plan, tr, claims, list(test_claim(all(!is.na(g)))))
+  check_files(tr, lean, "Qfixture", 123L, 4567L)
+}
+
+test_that("the claims' Lean files are as written", {
+  utf8_session()
+  files <- claims_text_fixture()
+  expect_identical(
+    names(files),
+    c(
+      "Query.lean",
+      "Claims.lean",
+      "Proof1.lean",
+      "Test1.lean",
+      "Proof2.lean",
+      "Test2.lean",
+      "Proof3.lean",
+      "Test3.lean",
+      "Proof4.lean",
+      "Test4.lean"
+    )
+  )
+  for (f in setdiff(names(files), "Query.lean")) {
+    expect_snapshot(cat(files[[f]]))
+  }
+})
+
+test_that("the claims' Lean files are the same in every locale and under any options()", {
+  utf8_session()
+  want <- claims_text_fixture()
+  withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+  expect_identical(claims_text_fixture(), want)
+  withr::local_collate("C")
+  suppressWarnings(withr::local_locale(c(LC_NUMERIC = "C", LC_COLLATE = "C")))
+  expect_identical(claims_text_fixture(), want)
+})
+
+# Claims evaluated in R --------------------------------------------------------
+
+test_that("claim_eval() is isTRUE() of base R's form on zutable's values", {
+  # The oracle: base R's all(), any() and anyDuplicated() on the columns,
+  # computed here by hand, on every core golden result.
+  for (path in golden_files("core")) {
+    g <- read_golden(path)
+    for (case in g$cases) {
+      if (is.null(case$expected) || !"g" %in% names(case$expected$types)) {
+        next
+      }
+      x <- golden_table(case$expected)
+      df <- as.data.frame(x)
+      label <- paste(g$plan, case$table)
+      expect_identical(
+        claim_eval(test_claim(!anyDuplicated(g)), x),
+        anyDuplicated(df$g) == 0L,
+        label = label
+      )
+      expect_identical(
+        claim_eval(test_claim(all(g == "a")), x),
+        isTRUE(all(df$g == "a")),
+        label = label
+      )
+      expect_identical(
+        claim_eval(test_claim(any(is.na(g))), x),
+        any(is.na(df$g)),
+        label = label
+      )
+      if ("v" %in% names(df)) {
+        expect_identical(
+          claim_eval(test_claim(all_unique(g, v)), x),
+          anyDuplicated(df[c("g", "v")]) == 0L,
+          label = label
+        )
+      }
+    }
+  }
+})
+
+test_that("claim_eval() is FALSE where zutable raises a value error", {
+  x <- zutable::as_zutable(
+    data.frame(v = c(1L, 2147483647L)),
+    zutable::schema(v = int32)
+  )
+  expect_false(claim_eval(test_claim(all(v + 1L > v)), x))
+  expect_false(claim_eval(test_claim(any(v + 1L > v)), x))
+  expect_true(claim_eval(test_claim(all(v - 1L < v)), x))
+  empty <- zutable::as_zutable(
+    data.frame(v = integer()),
+    zutable::schema(v = int32)
+  )
+  expect_true(claim_eval(test_claim(all(v > 0L)), empty))
+  expect_false(claim_eval(test_claim(any(v > 0L)), empty))
+  expect_true(claim_eval(test_claim(!anyDuplicated(v)), empty))
+})
+
+# Reading what Lean prints -------------------------------------------------
+
+test_that("rsource_read() reads every golden file as R's own parser does", {
+  # The oracle: eval(parse()) of the same text, which the golden tests read
+  # with; the reader accepts the same text, and nothing else.
+  paths <- c(
+    golden_path("writer.txt"),
+    golden_files("core"),
+    golden_files("vocab")
+  )
+  for (path in paths) {
+    text <- paste(readLines(path, encoding = "UTF-8"), collapse = "\n")
+    expect_identical(rsource_read(text), read_golden(path), label = basename(path))
+  }
+})
+
+test_that("rsource_read() reads the same under hostile options and locales", {
+  text <- paste(
+    readLines(golden_path("writer.txt"), encoding = "UTF-8"),
+    collapse = "\n"
+  )
+  want <- rsource_read(text)
+  withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+  suppressWarnings(withr::local_locale(c(LC_NUMERIC = "C", LC_COLLATE = "C")))
+  expect_identical(rsource_read(text), want)
+})
+
+test_that("rsource_read() refuses anything ZuProof.RSource does not write", {
+  refused <- c(
+    "system('touch x')",
+    "list(a = 1); list(b = 2)",
+    "",
+    "x <- 1",
+    "list(a = x)",
+    "list(a = get('x'))",
+    "structure(1, class = 'foo')",
+    "structure(1, names = 'Date')",
+    "c(1, )",
+    "integer(5)",
+    "-'a'",
+    "list(a = Sys.time())",
+    "c(1, 2)[1]",
+    "function() 1",
+    "(1)",
+    "list(a = 1 + 1)",
+    "list("
+  )
+  for (text in refused) {
+    expect_error(rsource_read(text), class = "zuproof_lean_error", label = text)
+  }
+  expect_identical(rsource_read("c(-Inf, NaN, -0x1p+3)"), c(-Inf, NaN, -8))
+  expect_identical(
+    rsource_read("structure(c(-1, NA_real_), class = \"Date\")"),
+    structure(c(-1, NA_real_), class = "Date")
+  )
+})
+
+# The marker lines of ZuProof.Sample.report, as Lean printed them.
+plausible_output <- function(table) {
+  c(
+    "#zuproof false 3 2",
+    "#zuproof var",
+    paste0("t1 := ", table[[1L]]),
+    table[-1L],
+    "#zuproof var",
+    "guard: true = true",
+    "#zuproof var",
+    "issue: true \u2192 false does not hold",
+    "#zuproof end"
+  )
+}
+
+test_that("check_read_test() reads Plausible's report and the counterexample", {
+  s <- zutable::schema(g = string, v = int32, f = not_null(bool))
+  tr <- lean_translate(zutable::zt_plan(function(x) x[f], s), "q")
+  table <- c(
+    "list(",
+    "  types = c(\"g\" = \"string\", \"v\" = \"int32\", \"f\" = \"bool\"),",
+    "  nullable = c(\"g\" = TRUE, \"v\" = TRUE, \"f\" = FALSE),",
+    "  columns = list(",
+    "    \"g\" = c(\"\\u{00e9}\", NA_character_),",
+    "    \"v\" = c(NA_integer_, -2L),",
+    "    \"f\" = c(TRUE, FALSE)",
+    "  )",
+    ")"
+  )
+  got <- check_read_test(c("noise", plausible_output(table)), 3L, tr)
+  expect_identical(got$status, "false")
+  expect_identical(
+    got$counterexample,
+    data.frame(
+      g = c("\u00e9", NA),
+      v = c(NA, -2L),
+      f = c(TRUE, FALSE),
+      stringsAsFactors = FALSE
+    )
+  )
+  expect_identical(check_read_test("#zuproof tested 3", 3L, tr)$status, "tested")
+  expect_identical(check_read_test("#zuproof gaveup 3 100", 3L, tr)$status, "unknown")
+  # Another claim's line, no line, an unfinished or misfit table: Lean did
+  # not say what zuproof asked.
+  expect_error(check_read_test("#zuproof tested 31", 3L, tr), class = "zuproof_lean_error")
+  expect_error(check_read_test("error: oops", 3L, tr), class = "zuproof_lean_error")
+  out <- plausible_output(table)
+  expect_error(
+    check_read_test(out[out != "#zuproof end"], 3L, tr),
+    class = "zuproof_lean_error"
+  )
+  other <- sub("\"v\" = \"int32\"", "\"v\" = \"string\"", table, fixed = TRUE)
+  expect_error(
+    check_read_test(plausible_output(other), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+  renamed <- gsub("\"v\"", "\"w\"", table, fixed = TRUE)
+  expect_error(
+    check_read_test(plausible_output(renamed), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+  short <- sub("NA_integer_, -2L", "NA_integer_", table, fixed = TRUE)
+  expect_error(
+    check_read_test(plausible_output(short), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+})
+
+# The report -------------------------------------------------------------------
+
+test_that("the report prints each claim's status, and a tested claim never as proven", {
+  ce <- data.frame(g = "a", v = NA_integer_, stringsAsFactors = FALSE)
+  report <- structure(
+    list(
+      query = "by_g",
+      status = c(a = "proven", b = "tested", c = "false", d = "unknown"),
+      claims = list(
+        list(description = "one row per g", claim = "!anyDuplicated(g)", status = "proven"),
+        list(description = "n positive", claim = "all(n > 0L)", status = "tested"),
+        list(
+          description = "v is never NA",
+          claim = "all(!is.na(v))",
+          status = "false",
+          counterexample = ce,
+          replay = list(violated = TRUE, error = NULL)
+        ),
+        list(description = "keys", claim = "all_unique(g, v)", status = "unknown"),
+        list(
+          description = "model bug",
+          claim = "all(v > 0L)",
+          status = "false",
+          counterexample = ce[0, ],
+          replay = list(violated = FALSE, error = NULL)
+        )
+      ),
+      assumptions = "all(!is.na(g))",
+      seed = 1L,
+      tests = 100L
+    ),
+    class = "zuproof_report"
+  )
+  expect_snapshot(print(report))
+  out <- utils::capture.output(print(report))
+  expect_identical(grep("proven", out, value = TRUE), "  one row per g   proven")
+  # Lean's axioms are read in Stage 5: nothing here claims to know them.
+  expect_false(any(grepl("axiom", out)))
+  empty <- report
+  empty$claims <- list()
+  expect_snapshot(print(empty))
+})
+
+# In Lean ---------------------------------------------------------------------
+
+test_that("known-true claims are proven by the automatic script (Lean)", {
+  local_check_env()
+  s <- zutable::schema(g = string, v = int32, f = not_null(bool))
+  by_g <- function(x) x[f, .(s = sum(v), n = count()), by = g]
+  claim(by_g, "one row per g", !anyDuplicated(g))
+  claim(by_g, "every group has a row", all(n >= 1L))
+  claim(by_g, "one row per g, as all_unique()", all_unique(g))
+  pos <- function(x) x[v > 0L, .(v, g)]
+  claim(pos, "v is positive", all(v > 0L))
+  total <- function(x) x[, .(n = count(), m = count())]
+  claim(total, "some row counts the table", any(n >= 0L))
+  claim(total, "n is m", all(n == m))
+  for (q in c("by_g", "pos", "total")) {
+    r <- eval(call("check", as.name(q), s, seed = 1L))
+    expect_identical(unname(r$status), rep("proven", length(r$status)), label = q)
+    # What lake was given: the theorem on disk states the claim, and lake
+    # built it; no test ran.
+    dir <- file.path(r$project, "Checks", lean_module(q))
+    for (i in seq_along(r$claims)) {
+      proof <- readLines(file.path(dir, sprintf("Proof%d.lean", i)), encoding = "UTF-8")
+      expect_true(any(grepl(sprintf("theorem claim%d_holds", i), proof, fixed = TRUE)))
+      statement <- strsplit(r$claims[[i]]$statement, "\n", fixed = TRUE)[[1L]]
+      expect_true(all(trimws(statement) %in% trimws(sub(" := by$", "", proof))))
+    }
+    args <- vapply(r$log, function(l) paste(l$args, collapse = " "), "")
+    expect_identical(
+      args,
+      c(
+        sprintf("build Checks.%s.Claims", lean_module(q)),
+        sprintf("build Checks.%s.Proof%d", lean_module(q), seq_along(r$claims))
+      )
+    )
+    expect_identical(vapply(r$log, `[[`, 0L, "status"), rep(0L, length(r$log)))
+  }
+})
+
+test_that("a known-false claim's counterexample, run through zutable, violates it (Lean)", {
+  local_check_env()
+  s <- zutable::schema(g = string, v = int32, f = not_null(bool))
+  by_g <- function(x) x[f, .(s = sum(v), n = count()), by = g]
+  claim(by_g, "every group has two rows", all(n >= 2L))
+  claim(by_g, "no group is b", all(g != "b"))
+  claim(by_g, "some group is a", any(g == "a"))
+  claim(by_g, "a group's count is unique", !anyDuplicated(n))
+  assume(by_g, all(!is.na(g)))
+  r <- check(by_g, s, seed = 20261211L)
+  expect_identical(unname(r$status), rep("false", 4L))
+  for (cl in r$claims) {
+    ce <- cl$counterexample
+    expect_s3_class(ce, "data.frame")
+    expect_identical(names(ce), c("g", "v", "f"))
+    expect_false(anyNA(ce$f))
+    expect_false(anyNA(ce$g))
+    # The round trip: zutable, run on the counterexample, gives a result on
+    # which the claim fails.
+    x <- zutable::as_zutable(ce, schema = s)
+    res <- by_g(x)
+    cls <- claims_of("by_g")$claims
+    k <- match(cl$description, vapply(cls, `[[`, "", "description"))
+    expect_false(claim_eval(cls[[k]], res), label = cl$description)
+    expect_identical(cl$replay, list(violated = TRUE, error = NULL))
+    # Shrunk: no row can go, so a reader that lost one would not have a
+    # counterexample.
+    for (i in seq_len(nrow(ce))) {
+      smaller <- zutable::as_zutable(ce[-i, , drop = FALSE], schema = s)
+      expect_true(claim_eval(cls[[k]], by_g(smaller)), label = cl$description)
+    }
+  }
+  expect_identical(r$assumptions, "all(!is.na(g))")
+  expect_output(print(r), "counterexample")
+})
+
+test_that("claims the script cannot close are tested, never proven (Lean)", {
+  local_check_env()
+  s <- zutable::schema(g = string, v = int32, f = bool)
+  # True, but each needs a lemma the script does not have: a group of a
+  # projected table is not empty; a square is positive.
+  regroup <- function(x) x[, .(w = v)][, .(n = count()), by = w]
+  claim(regroup, "every group has a row", all(n >= 1L))
+  square <- function(x) x[v > 0L, .(w = v * v)]
+  claim(square, "a square is positive", all(w > 0L))
+  for (q in c("regroup", "square")) {
+    r <- eval(call("check", as.name(q), s, tests = 50L, seed = 7L))
+    expect_identical(unname(r$status), "tested", label = q)
+    expect_identical(
+      vapply(r$log, function(l) l$args[[1L]], ""),
+      c("build", "build", "lean"),
+      label = q
+    )
+    expect_identical(r$log[[2L]]$status, 1L)
+    out <- utils::capture.output(print(r))
+    expect_false(any(grepl("proven$", out)))
+    expect_match(out[[2L]], "tested: no counterexample in 50 random tables")
+  }
+})
+
+test_that("assumptions no random table meets leave a claim unknown (Lean)", {
+  local_check_env()
+  s <- zutable::schema(g = string, v = int32, f = bool)
+  maxes <- function(x) x[, .(v = max(v)), by = g]
+  claim(maxes, "one row per g and v", all_unique(g, v))
+  # The generators never draw 100, and an empty table has no row with it.
+  assume(maxes, any(v == 100L))
+  r <- check(maxes, s, tests = 20L, seed = 3L)
+  expect_identical(unname(r$status), "unknown")
+})
+
+test_that("D15: R's isTRUE() and Lean's decide agree on every golden result (Lean)", {
+  dir <- lean_built()
+  specs <- list(
+    list(
+      set = "core",
+      plan = "filter_f",
+      claims = alist(
+        all(f),
+        any(v > 0L),
+        !anyDuplicated(g),
+        all_unique(g, v),
+        all(is.na(v) | v >= 0L),
+        any(is.na(g))
+      )
+    ),
+    list(
+      set = "core",
+      plan = "project_v_key",
+      claims = alist(
+        !anyDuplicated(key),
+        all_unique(v, key),
+        all(v + 1L > v),
+        any(v * 2L > 0L),
+        all(v - 1L < v)
+      )
+    ),
+    list(
+      set = "core",
+      plan = "sum_count_by_g",
+      claims = alist(!anyDuplicated(g), all(n >= 2L), any(n > 1L), all_unique(g, n))
+    ),
+    list(
+      set = "core",
+      plan = "count_by_f",
+      claims = alist(any(f), all(n >= 1L), !anyDuplicated(f))
+    ),
+    list(
+      set = "core",
+      plan = "sum_count_all",
+      claims = alist(any(n == 0L), all(n >= 0L), !anyDuplicated(n))
+    ),
+    list(
+      set = "vocab",
+      plan = "date_arith",
+      claims = alist(!anyDuplicated(p), all(p == q), any(n > 0L), all_unique(p, m))
+    ),
+    list(
+      set = "vocab",
+      plan = "concat",
+      claims = alist(
+        !anyDuplicated(r2),
+        all(nchar(r3) >= 1L),
+        any(starts_with(r3, "a"))
+      )
+    ),
+    list(
+      set = "vocab",
+      plan = "keys",
+      claims = alist(all_unique(y, b), all(b == b2 | is.na(b)), any(n > 1L))
+    ),
+    list(
+      set = "vocab",
+      plan = "eq",
+      claims = alist(any(rs), all(is.na(rb) | rb | !rb), all_unique(rb, ri, rs, rd))
+    )
+  )
+  got <- claims_decided(dir, specs)
+  expect(
+    identical(got$status, 0L),
+    paste(c("Lean failed:", utils::tail(got$output, 40L)), collapse = "\n")
+  )
+  expect_identical(names(got$lean), names(got$r))
+  expect_identical(got$lean, got$r)
+  # Both outcomes occur, so the comparison could tell them apart.
+  expect_true(any(got$r) && !all(got$r))
+  expect_gt(length(got$r), 200L)
+})
