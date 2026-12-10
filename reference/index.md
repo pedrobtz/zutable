@@ -36,6 +36,8 @@
   [`cast`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
   [`case`](https://pedrobtz.github.io/zutable/reference/vocabulary.md) :
   The expression vocabulary
+- [`zt_plan()`](https://pedrobtz.github.io/zutable/reference/zt_plan.md)
+  : The typed plan of a query
 - [`` `[`( ``*`<zutable>`*`)`](https://pedrobtz.github.io/zutable/reference/zutable-bracket.md)
   : Query a zutable with SQL's clauses
 - [`` `$<-`( ``*`<zutable>`*`)`](https://pedrobtz.github.io/zutable/reference/zutable-indexing.md)
