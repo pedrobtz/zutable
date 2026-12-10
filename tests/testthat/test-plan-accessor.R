@@ -120,6 +120,22 @@ test_that("having reads the aggregate's result and its input", {
                                        inp$schemas$pos)$nodes[[2]]))
 })
 
+test_that("in having, a name inside an aggregate reads the input, outside the result (#123)", {
+  inp <- plan_inputs()
+  p <- zt_plan(function(x) x[, .(qty = sum(qty)), by = desk,
+                            having = qty > 1 & max(qty) > 5 & count(desk) > 1L],
+               inp$schemas$pos)
+  h <- p$nodes[[2]]$having
+  bare <- h$args[[1]]$args[[1]]$args[[1]]
+  inside <- h$args[[1]]$args[[2]]$args[[1]]$args[[1]]
+  key <- h$args[[2]]$args[[1]]$args[[1]]
+  expect_identical(bare[c("name", "input")], list(name = "qty", input = 2L))
+  expect_identical(bare$type$id, "float64")
+  expect_identical(inside[c("name", "input")], list(name = "qty", input = 1L))
+  expect_identical(inside$type$id, "int32")
+  expect_identical(key[c("name", "input")], list(name = "desk", input = 1L))
+})
+
 test_that("a join node records join()'s arguments, and an input read twice is one node", {
   inp <- plan_inputs()
   p <- zt_plan(function(x) join(x, x[px > 2], on = id, suffix = c("", ".r"), how = "left",

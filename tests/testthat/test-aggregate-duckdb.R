@@ -45,3 +45,62 @@ test_that("aggregate queries agree with DuckDB", {
     }
   }
 })
+
+test_that("having agrees with DuckDB: aggregates read the input (#123, #124)", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  skip_conformance_under_torture()
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  withr::local_seed(123)
+  df <- bracket_frame(400L)
+  z <- as_zutable(df)
+  duckdb::duckdb_register(con, "t", df)
+  one <- 1
+  cases <- list(
+    list(quote(z[, .(px = sum(px)), by = g, having = max(px) > 4]),
+         "SELECT g, sum(px) px FROM t GROUP BY g HAVING max(px) > 4"),
+    list(quote(z[, .(px = sum(px)), by = g, having = sum(px) > 0]),
+         "SELECT g, sum(px) px FROM t GROUP BY g HAVING sum(px) > 0"),
+    list(quote(z[, .(px = sum(px)), by = g, having = sum(px * 1) > 0]),
+         "SELECT g, sum(px) px FROM t GROUP BY g HAVING sum(px * 1) > 0"),
+    list(quote(z[, .(px = sum(px)), by = g, having = sum(coalesce(px, 0)) > 0]),
+         "SELECT g, sum(px) px FROM t GROUP BY g HAVING sum(coalesce(px, 0)) > 0"),
+    list(quote(z[, .(px = sum(px)), by = g, having = px > 0 & sum(px + k) > 0]),
+         "SELECT g, sum(px) px FROM t GROUP BY g HAVING sum(px) > 0 AND sum(px + k) > 0"),
+    list(quote(z[, .(px = sum(px)), by = g, having = count(px) > 60L]),
+         "SELECT g, sum(px) px FROM t GROUP BY g HAVING count(px) > 60"),
+    list(quote(z[, .(k = mean(px)), by = g, having = count(k) > 50L & mean(k) > 1]),
+         "SELECT g, avg(px) k FROM t GROUP BY g HAVING count(k) > 50 AND avg(k) > 1"),
+    list(quote(z[, .(s = sum(px)), by = g, having = count(g) > 60L]),
+         "SELECT g, sum(px) s FROM t GROUP BY g HAVING count(g) > 60"),
+    list(quote(z[, .(m = mean(px), n = count()), by = .(g, flag),
+                 having = mean(px) > 0 & n > 5L & max(k) == 7L]),
+         paste("SELECT g, flag, avg(px) m, CAST(count(*) AS INTEGER) n FROM t",
+               "GROUP BY g, flag HAVING avg(px) > 0 AND count(*) > 5 AND max(k) = 7")),
+    list(quote(z[px > 100, .(px = sum(px)), having = count(px) == 0L]),
+         "SELECT sum(px) px FROM t WHERE px > 100 HAVING count(px) = 0"),
+    list(quote(z[, .(c = count(one)), by = g]),
+         "SELECT g, CAST(count(1) AS INTEGER) c FROM t GROUP BY g")
+  )
+  for (case in cases) {
+    for (ex in c("kernel", "reference")) {
+      got <- sorted_frame(with_executor(ex, eval(case[[1L]])))
+      want <- DBI::dbGetQuery(con, case[[2L]])
+      names(want) <- names(got)
+      want <- sorted_frame(want)
+      info <- paste(ex, deparse(case[[1L]]))
+      expect_identical(nrow(got), nrow(want), info = info)
+      for (nm in names(got)) {
+        if (is.double(got[[nm]])) {
+          expect_equal(got[[nm]], as.double(want[[nm]]), tolerance = 1e-12, info = info)
+        } else {
+          expect_identical(got[[nm]], want[[nm]], info = info)
+        }
+      }
+    }
+  }
+  # DuckDB refuses an aggregate over an alias the table lacks, as zutable does.
+  expect_error(DBI::dbGetQuery(con, "SELECT g, sum(px) s FROM t GROUP BY g HAVING max(s) > 0"))
+  expect_error(z[, .(s = sum(px)), by = g, having = max(s) > 0], class = "zutable_type_error")
+})

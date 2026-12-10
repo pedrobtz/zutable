@@ -79,6 +79,8 @@ test_that("refusals in aggregate queries", {
   expect_error(z[, .(y = x + sum(x)), by = g], class = "zutable_type_error")
   expect_error(z[, .(n = count()), by = g, having = x > 1], class = "zutable_type_error")
   expect_error(z[, .(n = count()), by = g, having = count()], class = "zutable_type_error")
+  expect_error(z[, .(n = count()), by = g, having = over(sum(x), by = g) > 1],
+               class = "zutable_syntax_error")
   expect_error(z[, .(g = count()), by = g], class = "zutable_schema_error")
   expect_error(z[, .(n = count()), by = .(g, g)], class = "zutable_schema_error")
   expect_error(z[, .(n = count()), by = nope], class = "zutable_syntax_error")
@@ -111,5 +113,49 @@ test_that("decimal keys group and dedupe by value (#88)", {
     expect_identical(r$s, c(3, 13, 5), info = ex)
     expect_identical(z[, .(s = sum(n)), by = .(g, d)]$s, c(3, 7, 5, 6), info = ex)
     expect_identical(nrow(z[, .(d), distinct = TRUE]), 3L, info = ex)
+  }
+})
+
+test_that("an aggregate in having reads the input, a bare name the result (#123)", {
+  x <- zutable(g = c("a", "a", "b"), v = c(1, 5, 2), w = c(10, 20, 30))
+  for (ex in c("kernel", "reference")) {
+    # max() over the input v (5 and 2), not over the result v (6 and 2).
+    r <- with_executor(ex, x[, .(v = sum(v)), by = g, having = max(v) > 5.5])
+    expect_identical(nrow(r), 0L, info = ex)
+    # A bare v is the result's; count(g) counts the group's rows of key g.
+    r <- with_executor(ex, x[, .(v = sum(v)), by = g, having = v > 5.5 & count(g) > 1L])
+    expect_identical(plain(r), data.frame(g = "a", v = 6), info = ex)
+    r <- with_executor(ex, x[, .(v = sum(v)), by = g, having = sum(v + w) > 35])
+    expect_identical(r$g, "a", info = ex)
+    r <- with_executor(ex, x[, .(v = sum(v)), by = g, having = count(v) == 2L])
+    expect_identical(r$g, "a", info = ex)
+  }
+})
+
+test_that("an aggregate in having over a result-only column is refused (#123)", {
+  x <- zutable(g = c("a", "a", "b"), v = c(1, 5, 2))
+  expect_error(x[, .(s = sum(v)), by = g, having = max(s) > 5],
+               class = "zutable_type_error")
+  expect_error(x[, .(s = sum(v)), by = g, having = sum(s + 1) > 5],
+               class = "zutable_type_error")
+  expect_error(x[, .(n = count()), by = .(k = g), having = count(k) > 1L],
+               class = "zutable_type_error")
+  expect_snapshot(x[, .(s = sum(v)), by = g, having = max(s) > 5], error = TRUE)
+  # ..s forces the caller's s, a constant repeated over the group's rows.
+  s <- 7
+  for (ex in c("kernel", "reference")) {
+    r <- with_executor(ex, x[, .(s = sum(v)), by = g, having = count(..s) > 1L])
+    expect_identical(r$g, "a", info = ex)
+  }
+})
+
+test_that("an aggregate of a caller constant counts the group's rows (#124)", {
+  x <- zutable(g = c("a", "a", "b"), v = c(1, 5, 2))
+  n <- 1
+  for (ex in c("kernel", "reference")) {
+    r <- with_executor(ex, x[, .(c = count(n)), by = g])
+    expect_identical(plain(r), data.frame(g = c("a", "b"), c = c(2L, 1L)), info = ex)
+    r <- with_executor(ex, x[v > 10, .(c = count(n))])
+    expect_identical(r$c, 0L, info = ex)
   }
 })
