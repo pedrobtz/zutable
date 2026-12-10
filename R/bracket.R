@@ -187,6 +187,13 @@ zt_is_clause <- function(e, cols) {
 # The value forms of §5.5, as Stage 2 gave them. `aware` is FALSE inside
 # base R, where one position selects columns.
 zt_value_bracket <- function(x, i, j, n_args, call, aware) {
+  if (!is.null(zt_state$planning)) {
+    # A value form is not a query, and plan() records none (D65).
+    zutable_abort("syntax", paste(
+      "plan() takes a query made of brackets and join() over its inputs;",
+      "a value form such as x[1:2, ], or a base function that uses one, is not one"
+    ), call = call)
+  }
   rows <- NULL
   cols <- NULL
   if (n_args <= 2L) {
