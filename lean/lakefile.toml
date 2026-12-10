@@ -1,0 +1,32 @@
+# The ZuProof Lean library (design D6, D12): the Lean model of zutable's
+# semantics, its golden-case generator and its Lean tests. Excluded from the
+# R tarball (`^lean$` in .Rbuildignore).
+name = "zuproof"
+version = "0.1.0"
+defaultTargets = ["ZuProof", "gen_golden", "Test"]
+testDriver = "Test"
+
+# D13: Lean core and Plausible, at the tag lean-toolchain pins.
+[[require]]
+name = "plausible"
+git = "https://github.com/leanprover-community/plausible"
+rev = "v4.36.0"
+
+# The model: what a generated project depends on.
+[[lean_lib]]
+name = "ZuProof"
+
+# The test plans and the golden writer: test code, not part of the model.
+[[lean_lib]]
+name = "Golden"
+globs = ["Golden.+"]
+
+# Writes tests/testthat/golden/ (tools/golden.sh).
+[[lean_exe]]
+name = "gen_golden"
+root = "GenGolden"
+
+# Lean tests: they pass when they build (`lake test`).
+[[lean_lib]]
+name = "Test"
+globs = ["Test.+"]
