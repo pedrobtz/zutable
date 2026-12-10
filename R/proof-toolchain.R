@@ -395,8 +395,13 @@ elan_install <- function(
       "install",
       paste(
         c(
-          "elan-init failed; nothing was installed:",
-          utils::tail(res$output, 20L)
+          sprintf(
+            "elan-init failed (status %s); nothing was installed:",
+            format(res$status)
+          ),
+          # The last lines, each once: elan repeats its warnings, and a
+          # condition message is cut at warning.length.
+          rev(utils::head(unique(rev(res$output)), 10L))
         ),
         collapse = "\n"
       ),
