@@ -12,7 +12,8 @@ The RFC called the package `zulean`; it was renamed `zuproof` the same day
 - **Date:** 2026-12-10.
 - **Packages:** `zuproof`. The name was free on CRAN, GitHub and
   r-universe on 2026-12-10. `Imports: zutable (>= 0.1.0)`.
-  `Suggests: testthat (>= 3.2.0)`. No `src/`. The Lean side is the
+  `Suggests: testthat (>= 3.2.0)`, and `duckdb` and `DBI` for the
+  DuckDB oracle of §7 (2026-12-10, Stage 2). No `src/`. The Lean side is the
   package's own Lean library under `lean/`, on Lean core and Batteries;
   Mathlib is Q5. MIT.
 - **Source:** `pedrobtz/zutable` at `0b43c1c` (2026-12-08) was read:
@@ -201,7 +202,20 @@ A Lean library, `ZuProof`, shipped in the package repository under
   `Option`, and a NOT NULL column's schema entry carries a proof that it
   is never `none`. The `int32` range is symmetric,
   `-2147483647 .. 2147483647`, because R's `NA_integer_` takes `-2^31`
-  (2026-12-10, Stage 1).
+  (2026-12-10, Stage 1). `date` is `ZuProof.Date`, a structure holding
+  its days, not `Int`, so a vocabulary function tells a date from an
+  `int32` (2026-12-10, Stage 2).
+- **Errors.** `int32` arithmetic in the model is exact, and a `cast()`
+  that cannot represent its value gives `none` as a placeholder. The
+  value errors `zutable` raises instead are checks of their own:
+  `Zt.int32Fail` and `Zt.castFail` give a row's `Failure`, and
+  `ZuProof.guard` gives a step `Except Failure` its table, with no result
+  when any row it evaluates fails. `zutable` evaluates every argument of a
+  call for every row (`ifelse`, `case` and `coalesce` included), so a
+  step's checks cover every sub-expression on every input row of the step.
+  Keeping the checks apart keeps the steps and the vocabulary pure for
+  proofs: a claim proven about the exact model holds wherever `zutable`
+  returns a result (§6). Decided 2026-12-10, Stage 2.
 - **Tables.** A table of schema `s` is a `List (Row s)`. Order is part
   of the value, because `zutable` defines row order for every operation
   (D22). `Row s` is a Lean structure with one `Option` field per column,
@@ -217,7 +231,20 @@ A Lean library, `ZuProof`, shipped in the package repository under
   `mean` of integers giving `float64` (`zutable` §7.2).
 - **Vocabulary.** One Lean definition per entry of `zt_vocab`, named by
   the entry, with its NA rule (D46): a missing operand gives a missing
-  result unless the entry says otherwise.
+  result unless the entry says otherwise. Since 2026-12-10 (Stage 2), every
+  entry with a signature on `bool`, `int32`, `string` and `date`, all 52
+  of them, in `ZuProof.Zt` and its modules `Arith`, `Compare`, `String`,
+  `Date`, `Aggregate` and `Cast`. One definition serves an entry on every
+  type where Lean's classes allow (`Zt.eq`, `Zt.min`, `Zt.first`); `cast`
+  is `Zt.cast` with one `Zt.Cast` instance per conversion; an entry whose
+  signatures differ in kind has one definition each (`+` is `Zt.add`,
+  `Zt.dateAdd` and `Zt.intAddDate`). `float64` results (`/`, `^`, `sqrt`,
+  `exp`, `log`, `sum` and `mean` of `int32`) are Lean's `Float`, computed
+  by the C library as R does; proving claims about them waits for D8 and
+  Mathlib. `upper()` and `lower()` map ASCII letters only, the part
+  `zutable` D45 fixes; the goldens use ASCII for them. `between()` is the
+  three-valued `x >= lo & x <= hi`, as both executors and SQL's `BETWEEN`
+  compute it.
 
 The model is a specification, not an engine: it is written to be read
 next to `zutable`'s design document and to be easy to prove things
@@ -242,12 +269,35 @@ The syntax is illustrative; Stage 2 fixes it. Each plan node maps to
 one model function and each vocabulary call to one `Zt` definition, so
 the translation is a fold over the plan with a lookup per node.
 
+Fixed for vocabulary calls on 2026-12-10 (Stage 2), as
+`lean/Golden/Vocab.lean` writes them: `Zt.<name>` applied to `Option`
+arguments; a literal is `some v`; a variadic call (`coalesce`, `concat`)
+takes a list; `%in%` takes its constants as a list; `case` takes a list
+of (condition, value) pairs and the default; `date_trunc` takes its unit
+as a `Zt.DateUnit`, and a translator refuses any other; `cast` names its
+target type by the expected type. A step with checks is
+`guard (fun r => firstFail [...]) t` before the step. The syntax of the
+steps themselves is Stage 3's.
+
 ### 5.3 Where the vocabulary's Lean names live
 
 In `zuproof`, as a table keyed by `zutable`'s vocabulary names, checked
 in `zuproof`'s tests to cover every entry. A `zutable` release that adds
 an entry fails that test until `zuproof` models it. Moving the Lean name
 into `zt_vocab` itself, next to the SQL spelling, is Q3.
+
+Built 2026-12-10 (Stage 2): `vocab_lean_table` in `R/vocabulary.R`, one
+row per entry and signature in scope, with `vocab_lean_name(entry,
+types)` to look a call up. `zutable` does not export `zt_vocab`, so
+`tests/testthat/test-vocab-table.R` reads the vocabulary from its
+`?vocabulary` help page, which `zutable` generates from `zt_vocab` (its
+§7.1), through `tools::Rd_db("zutable")[["vocabulary.Rd"]]`; no `:::`.
+The page has two limits. A type variable is written `T` without the types
+it ranges over, so a `T` signature counts as in scope and the model's `T`
+is one of the four types. `%in%`, `case` and `cast` are listed without
+signatures, so their rows have args `"*"`. The test also checks each row's
+Lean name against the goldens, which record the names the Lean compiler
+resolved.
 
 ### 5.4 Claims
 
@@ -349,7 +399,11 @@ from R is Q6.
 - **Integer overflow.** `zutable` errors on `int32` overflow. The model
   does the same, so a claim proven about a result also holds whenever
   `zutable` returns one; inputs that overflow have no result to claim
-  about.
+  about. The model's arithmetic is exact and the overflow a separate check
+  per step (§5.1), so a claim proven about the exact query is sound where
+  `zutable` returns a result. A claim that holds only because overflowing
+  inputs have no result, such as a sum below `2^31`, needs the step's
+  checks as a hypothesis (2026-12-10, Stage 2).
 - **Inputs outside the schema.** `zutable` enforces schemas, including
   NOT NULL, before planning. Claims hold for every input that passes,
   which is every input `zutable` accepts.
@@ -380,7 +434,42 @@ The model is executable, so it is also an oracle:
   relative to the larger of 1 and the expected value; `NA`, `NaN` and
   the infinities equal only themselves (2026-12-10, Stage 1).
 - Every vocabulary entry has at least one golden case, so a new entry
-  without a model fails.
+  without a model fails (`tests/testthat/test-vocab-table.R`, Stage 2).
+- The vocabulary goldens (`golden/vocab/`, Stage 2) run each plan on an
+  empty table, an all-`NA` row, a grid that pairs every value of each
+  column's domain with every value of its sibling's, and seeded random
+  tables. A plan that can fail also runs on one-row tables at the edge,
+  the `int32` limit at `limit - 1`, `limit` and `limit + 1` at both ends.
+  Where the model has no result, the case records the failure, and the
+  test expects `zutable_value_error`, or an error on DuckDB.
+- 2026-12-10: the DuckDB comparison calls zutable's internal emitter from
+  the tests, by the maintainer's choice, until zutable exports an entry
+  point; a zutable refactor can break it. `zt_sql_expr()` is reached with
+  `utils::getFromNamespace()` in `tests/testthat/helper-duckdb.R` only, and
+  the tests skip naming the function if `zutable` no longer has it. The
+  emitter spells expressions; the helper puts them into one `SELECT` per
+  step of the plan record, with `GROUP BY` for `by` and the input row's
+  position for `zutable`'s row order (D22).
+- Disagreements found, each decided against `zutable` by its design (D4),
+  filed there, and left out of the comparison by
+  `tests/testthat/helper-golden-known.R`. A test of its own skips naming
+  each issue while the disagreement lasts and fails once it is fixed
+  (2026-12-10, Stage 2):
+  - [zutable#117](https://github.com/pedrobtz/zutable/issues/117):
+    `abs()` of an `int32` returns its argument, in both executors;
+  - [zutable#118](https://github.com/pedrobtz/zutable/issues/118):
+    `round(x, digits)` of an `int32` ignores `digits`, in both;
+  - [zutable#119](https://github.com/pedrobtz/zutable/issues/119):
+    `cast(bool, string)` of no values gives a logical vector, local;
+  - [zutable#120](https://github.com/pedrobtz/zutable/issues/120): an
+    `int32` result of `-2^31` is `NA` on DuckDB, not an overflow error;
+  - [zutable#121](https://github.com/pedrobtz/zutable/issues/121): DuckDB's
+    `cast()` from text accepts what the local executor refuses, and the
+    reverse for `bool` with spaces.
+
+  Where `zutable`'s design document is silent on a detail (which texts
+  `cast()` reads), the local executor, the reference `zutable` builds
+  every operator on first, is the semantics the model follows.
 
 This is the "oracle, not coverage" check `zutable`'s assurance standard
 asks for, and it is useful to `zutable` before any user writes a claim.

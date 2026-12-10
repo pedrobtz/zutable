@@ -1,0 +1,79 @@
+# The helpers that decide what the golden tests compare: a wrong one would
+# turn a disagreement into a pass or a skip.
+
+test_that("duck_emitter() skips naming the function when zutable lacks it", {
+  cnd <- tryCatch(duck_emitter("no_such_emitter"), skip = function(e) e)
+  expect_s3_class(cnd, "skip")
+  expect_match(conditionMessage(cnd), "no_such_emitter()", fixed = TRUE)
+  expect_identical(duck_emitter("paste", ns = "base"), paste)
+})
+
+test_that("golden_columns() leaves out only what a known issue covers", {
+  grid <- golden_case("vocab", "math", "grid")
+  all <- names(grid$expected$types)
+  expect_identical(
+    golden_columns("vocab", "math", grid, "local"),
+    setdiff(all, "a")
+  )
+  # Another plan, another engine than the issue's, a case it does not name.
+  nchar_grid <- golden_case("vocab", "nchar", "grid")
+  expect_identical(golden_columns("vocab", "nchar", nchar_grid, "local"), "r")
+  # `logic` has a column `a` too, which only `math`'s issue names.
+  logic <- golden_case("vocab", "logic", "grid")
+  expect_identical(golden_columns("vocab", "logic", logic, "local"), c("a", "o", "n"))
+  cast <- golden_case("vocab", "cast_bool", "empty")
+  expect_null(golden_columns("vocab", "cast_bool", cast, "local"))
+  expect_identical(
+    golden_columns("vocab", "cast_bool", cast, "duckdb"),
+    names(cast$expected$types)
+  )
+  cast_grid <- golden_case("vocab", "cast_bool", "grid")
+  expect_identical(
+    golden_columns("vocab", "cast_bool", cast_grid, "local"),
+    names(cast_grid$expected$types)
+  )
+})
+
+test_that("every known issue names plans and cases the goldens have", {
+  for (k in golden_known) {
+    for (plan in k$plans) {
+      g <- read_golden(golden_path(k$set, paste0(plan, ".txt")))
+      tables <- vapply(g$cases, `[[`, "", "table")
+      expect_true(all(k$tables %in% tables), label = paste(k$issue, plan))
+      for (case in g$cases) {
+        if (!is.null(case$expected)) {
+          expect_true(
+            all(k$columns %in% names(case$expected$types)),
+            label = paste(k$issue, plan)
+          )
+        }
+      }
+    }
+    expect_true(all(k$engines %in% c("local", "duckdb")), label = k$issue)
+  }
+})
+
+test_that("golden_outcome_diff() fails a result where the model has none", {
+  case <- golden_case("vocab", "add", "max_plus_1")
+  expect_match(
+    golden_outcome_diff("local", list(result = "x"), case),
+    "no result"
+  )
+  expect_match(
+    golden_outcome_diff("local", list(error = "simpleError"), case),
+    "zutable_value_error"
+  )
+  expect_identical(
+    golden_outcome_diff("local", list(error = "zutable_value_error"), case),
+    character()
+  )
+  expect_identical(
+    golden_outcome_diff("duckdb", list(error = "Conversion Error"), case),
+    character()
+  )
+  ok <- golden_case("vocab", "add", "max")
+  expect_match(
+    golden_outcome_diff("duckdb", list(error = "boom"), ok),
+    "raised boom"
+  )
+})

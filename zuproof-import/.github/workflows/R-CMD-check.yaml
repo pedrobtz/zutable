@@ -31,6 +31,16 @@ jobs:
       # schedule, on a manual dispatch, and on a pull request labelled
       # `full-ci`.
       profile: auto
+      # duckdb and the other Suggests as binaries on the R-devel Linux legs,
+      # which build them from source otherwise: duckdb alone takes about 45
+      # minutes there (tools/ci-binaries.R; r-actions README, "pre-install").
+      pre-install: Rscript tools/ci-binaries.R
+      # Full profile only. nosuggests: the DuckDB tests (Suggests: duckdb,
+      # DBI) must skip cleanly without them (roadmap Stage 2). nold: the
+      # golden reader parses doubles from text, and the goldens compare
+      # float64 with a tolerance.
+      nosuggests: true
+      nold: true
       # r-actions' default runners, plus Windows on R-devel: CRAN checks
       # Windows on R-devel and nothing else in CI does (the containers are
       # Linux). Runs in the full profile only.
