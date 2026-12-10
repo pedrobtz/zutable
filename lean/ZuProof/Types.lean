@@ -2,8 +2,8 @@
 # zutable's types in the model
 
 `zutable`'s design document (its §4.1, §7.2) decides what each type means;
-this file follows it (design D4). Stage 1 covers `int32`, `float64`,
-`string` and `bool`.
+this file follows it (design D4): `int32`, `float64`, `string`, `bool` and
+`date`.
 
 - `int32` is `Int`. R's `NA_integer_` takes the bit pattern of `-2^31`, so
   `zutable`'s `int32` holds `-2147483647 .. 2147483647`, symmetric.
@@ -11,6 +11,9 @@ this file follows it (design D4). Stage 1 covers `int32`, `float64`,
   tolerance (design §7).
 - `string` is `String`, compared by bytes (`zutable` D45).
 - `bool` is `Bool`.
+- `date` is `Date`, days since 1970-01-01 in the proleptic Gregorian
+  calendar, as R's `Date` and DuckDB's `DATE` count them. A type of its
+  own, not `Int`, so a vocabulary function can tell a date from an `int32`.
 
 Every column value is an `Option`: `none` is `NA` (design §5.1).
 -/
@@ -23,6 +26,7 @@ inductive Ty where
   | float64
   | string
   | bool
+  | date
   deriving Repr, DecidableEq, Inhabited
 
 /-- `zutable`'s name for the type, as its schema prints it. -/
@@ -31,11 +35,40 @@ def Ty.name : Ty → String
   | .float64 => "float64"
   | .string => "string"
   | .bool => "bool"
+  | .date => "date"
 
 /-- The largest `int32` value `zutable` holds. -/
 def int32Max : Int := 2147483647
 
 /-- The smallest: `-2^31` is R's `NA_integer_`, so the range is symmetric. -/
 def int32Min : Int := -2147483647
+
+/-- A value `zutable`'s `int32` holds. -/
+def inInt32 (v : Int) : Bool := int32Min ≤ v && v ≤ int32Max
+
+/-- A date: days since 1970-01-01. -/
+structure Date where
+  days : Int
+  deriving Repr, DecidableEq, Inhabited, Hashable
+
+instance : LT Date := ⟨fun a b => a.days < b.days⟩
+instance : LE Date := ⟨fun a b => a.days ≤ b.days⟩
+instance (a b : Date) : Decidable (a < b) := inferInstanceAs (Decidable (a.days < b.days))
+instance (a b : Date) : Decidable (a ≤ b) := inferInstanceAs (Decidable (a.days ≤ b.days))
+
+/-- Why `zutable` gives a step no result: it raises `zutable_value_error`.
+The model computes exact values and checks each step for these (design
+§5.1, §6). -/
+inductive Failure where
+  /-- An `int32` result outside `int32Min .. int32Max`. -/
+  | int32Overflow
+  /-- A `cast()` whose value the target type cannot represent. -/
+  | cast
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The failure's name, as the golden files write it. -/
+def Failure.name : Failure → String
+  | .int32Overflow => "int32_overflow"
+  | .cast => "cast"
 
 end ZuProof

@@ -1,3 +1,5 @@
+import ZuProof.Types
+
 /-!
 # Tables and plan steps
 
@@ -46,5 +48,15 @@ def aggregate [BEq κ] (key : α → κ) (f : κ → List α → β) (t : Table 
 table, as in SQL. -/
 def aggregateAll (f : List α → β) (t : Table α) : Table β :=
   [f t]
+
+/-- A step's checks: `zutable` raises a value error when one row the step
+evaluates fails one (an `int32` result out of range, a `cast()` that cannot
+represent its value), and the step has no result. The model's steps compute
+exact values, so the checks are separate: `fails r` is the first failure on
+row `r`, if any (design §5.1, §6). -/
+def guard (fails : α → Option Failure) (t : Table α) : Except Failure (Table α) :=
+  match t.findSome? fails with
+  | none => .ok t
+  | some f => .error f
 
 end ZuProof
