@@ -11,7 +11,7 @@ one sub-issue per stage.
 <!-- markdownlint-disable MD013 -->
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
-| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | | |
+| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | [#15](https://github.com/pedrobtz/zuproof/pull/15) | 2026-12-10 |
 | 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | | |
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | | |
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | | |
@@ -72,6 +72,19 @@ on `zutable`, and the CI and assurance wiring every later stage builds on.
 - Every check of the quick profile finishes in under five minutes on the
   pull request.
 - `DESCRIPTION` has no scaffold placeholder text.
+
+**Deviations.**
+
+- The test runner's shuffle and seed live in `tests/testthat.R`, not in
+  `tools/ci-run-tests.R`: r-actions' `coverage.yml` and `R CMD check` run the
+  installed `tests/testthat.R` and have no input for another runner, so one
+  copy keeps the order replayed locally the order CI ran. `tools/ci-run-tests.R`
+  sets the working directory and sources it; coverage is switched on by
+  `coverage.yml`, not by the runner.
+- `.agents/assurance.md`: the Kinds prose no longer puts non-kind words in
+  backticks, which the check reads as kinds.
+- `Imports: zutable` is used through `@importFrom zutable is_zutable`, so the
+  dependency is not an unused-import NOTE before Stage 3 uses it.
 
 **Design.** [§3](design.md#3-scope), [D6](design.md#11-decisions) and
 [D9](design.md#11-decisions).
@@ -185,8 +198,9 @@ that compiles and computes what `zutable` computes.
 
 **Work.**
 
-- Prerequisite: request L0, a plan accessor, filed in and merged into
-  `zutable`. The stage starts when it is on `zutable`'s default branch.
+- Prerequisite: request L0, a plan accessor, filed as
+  [pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116) and
+  merged into `zutable`. The stage starts when it is on `zutable`'s default branch.
 - The translator: a fold over the plan with one model function per node
   and one `Zt` name per vocabulary call; `lean_source()` (§5.2).
 - Golden plans from Stages 1 and 2 now translated, not written by hand.

@@ -2,9 +2,6 @@
 "_PACKAGE"
 
 ## usethis namespace: start
-#' @useDynLib zuproof, .registration = TRUE
+#' @importFrom zutable is_zutable
 ## usethis namespace: end
-
-## mockable bindings: start
-## mockable bindings: end
 NULL

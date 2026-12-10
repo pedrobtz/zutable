@@ -367,12 +367,14 @@ asks for, and it is useful to `zutable` before any user writes a claim.
 ## 8. Requests to zutable
 
 `zuproof` 0.1.0 needs one of these; the rest make `zutable`'s queries
-LINQ-like enough to state the claims risk work needs. None is filed yet.
+LINQ-like enough to state the claims risk work needs. L0 is filed as
+[pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116); the
+rest are unfiled.
 
 - **L0, a plan accessor.** An exported `plan(x, schema)` returning the
   typed plan as a documented, versioned list, for a query given as a
   function of its inputs. Today the plan is the internal `"plan"`
-  attribute, kept as metadata. Needed for Stage 2.
+  attribute, kept as metadata. Needed for roadmap Stage 3.
 - **L1, a list aggregate.** `list(x)` as an aggregate, giving a typed
   `list(T)` column per group, as DuckDB's `list()` and Spark's
   `collect_list`. This is LINQ's `GroupBy` with groups kept.
