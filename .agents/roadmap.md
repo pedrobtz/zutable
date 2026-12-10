@@ -970,7 +970,7 @@ CRAN review.
 
 **Design.** None.
 
-**Added 2026-12-10.** `plan()`, an accessor for the typed plan of a query
+**Added 2026-12-10.** `zt_plan()`, an accessor for the typed plan of a query
 ([#116](https://github.com/pedrobtz/zutable/issues/116), design D65), went
 into 0.1.0 by the maintainer's choice, for `zuproof`. It changes the
 release candidate, so the critical and CRAN reviews are run again on it.

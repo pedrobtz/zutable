@@ -1,4 +1,4 @@
-# The plan accessor (design D65). plan() calls a query, a function of its
+# The plan accessor (design D65). zt_plan() calls a query, a function of its
 # input tables, on tables of no rows that carry an `input` record, with
 # zt_state$planning set: the bracket then plans each statement and skips its
 # execution, and join() records itself (it keeps no record otherwise). The
@@ -8,20 +8,20 @@
 
 #' The typed plan of a query
 #'
-#' `plan()` returns the plan of a query as a list: its steps in order, each
+#' `zt_plan()` returns the plan of a query as a list: its steps in order, each
 #' with the typed expressions it evaluates, by their names in the
 #' [vocabulary], and the schema of its result. The plan is built from the
 #' schemas of the query's inputs alone, before any data exists, so it is
 #' the plan the query has on every table of those schemas. The list is a
 #' copy in a documented shape with a version, so that a program reading it
 #' can refuse a shape it does not know. [explain()] prints the plan that
-#' made a table; `plan()` returns the plan a query will have.
+#' made a table; `zt_plan()` returns the plan a query will have.
 #'
 #' @section The query:
 #' A query is a function whose arguments are its input tables, made of
 #' brackets and [join()]: `function(x) x[a > 1, .(a, b)]`, or
 #' `function(x, y) join(x, y, on = id)[, .(id, total = px * qty)]`.
-#' `plan()` calls it once, with a table of no rows for each input, and
+#' `zt_plan()` calls it once, with a table of no rows for each input, and
 #' records what it does. No clause is evaluated: each is typed and
 #' planned, and an `r()` expression is not run.
 #'
@@ -120,7 +120,7 @@
 #' @export
 #' @examples
 #' q <- function(x) x[px > 10, .(id, notional = px * qty), order = desc(notional)]
-#' p <- plan(q, schema(id = not_null(int32), px = float64, qty = int32))
+#' p <- zt_plan(q, schema(id = not_null(int32), px = float64, qty = int32))
 #' p$version
 #' vapply(p$nodes, function(n) n$kind, "")
 #' p$nodes[[3]]$exprs$notional$fn
@@ -128,26 +128,26 @@
 #' orders <- schema(id = int32, customer = int32)
 #' people <- schema(customer_id = int32, name = string)
 #' q2 <- function(o, p) join(o, p, on = .(customer == customer_id))[, .(id, name)]
-#' p2 <- plan(q2, list(o = orders, p = people))
+#' p2 <- zt_plan(q2, list(o = orders, p = people))
 #' p2$nodes[[3]][c("kind", "inputs", "on", "how")]
-plan <- function(x, schema) {
+zt_plan <- function(x, schema) {
   call <- sys.call()
   if (!is.function(x) || is.primitive(x)) {
     zutable_abort("type", paste(
-      "plan() takes a query, a function of its input tables, as in",
-      "plan(function(x) x[a > 1], schema(a = int32))"
+      "zt_plan() takes a query, a function of its input tables, as in",
+      "zt_plan(function(x) x[a > 1], schema(a = int32))"
     ), call = call)
   }
   args <- names(formals(x))
   if (!length(args) || "..." %in% args) {
     zutable_abort("syntax", paste(
-      "the query passed to plan() takes each input table as a named",
+      "the query passed to zt_plan() takes each input table as a named",
       "argument, as in function(x, y), and not `...`"
     ), call = call)
   }
   if (missing(schema)) {
     zutable_abort("syntax", paste(
-      "plan() needs the schema of each input: plan(query, schema(...)), or",
+      "zt_plan() needs the schema of each input: zt_plan(query, schema(...)), or",
       "a list of schemas named by the query's arguments"
     ), call = call)
   }
@@ -190,7 +190,7 @@ zt_plan_schemas <- function(schema, args, call) {
 
 # Call the query `f` on `tables` (named by its arguments), each tagged as an
 # input, and copy the record of its result. `execute = FALSE` skips each
-# bracket's execution, which plan() asks for; the tests run it on data
+# bracket's execution, which zt_plan() asks for; the tests run it on data
 # with `execute = TRUE`, the differential oracle of the shape.
 zt_plan_trace <- function(f, tables, execute, call) {
   for (nm in names(tables)) {
@@ -207,13 +207,13 @@ zt_plan_trace <- function(f, tables, execute, call) {
   zt_plan_export(out, call)
 }
 
-# Whether a bracket's execution is skipped (plan() on schemas alone).
+# Whether a bracket's execution is skipped (zt_plan() on schemas alone).
 zt_planning_only <- function() {
   p <- zt_state$planning
   !is.null(p) && !isTRUE(p$execute)
 }
 
-# A bracket's result under plan(): no rows, its schema and its record.
+# A bracket's result under zt_plan(): no rows, its schema and its record.
 zt_planned_result <- function(plan) {
   s <- plan$schema
   out <- new_zutable(lapply(s$fields, function(f) zt_empty(f$type, 0L)), s, 0L)
@@ -221,7 +221,7 @@ zt_planned_result <- function(plan) {
   out
 }
 
-# join() under plan(): the record of a join of x's record and y's.
+# join() under zt_plan(): the record of a join of x's record and y's.
 zt_join_record <- function(out, x, y, keys, how, multiple, na_equal, suffix) {
   s <- attr(out, "schema", exact = TRUE)
   attr(out, "plan") <- list(
@@ -242,7 +242,7 @@ zt_plan_version <- 1L
 zt_plan_export <- function(out, call) {
   refuse <- function(why) {
     zutable_abort("syntax", paste(
-      "plan() takes a query made of brackets and join() over its inputs;",
+      "zt_plan() takes a query made of brackets and join() over its inputs;",
       why
     ), call = call)
   }
@@ -310,7 +310,7 @@ zt_export_record <- function(rec, acc, refuse) {
       }
       zt_export_record(src$parent, acc, refuse)
     },
-    refuse("its record is not one plan() knows")
+    refuse("its record is not one zt_plan() knows")
   )
   # A column a project leaves out can still be a sort key of its bracket:
   # it is read from the project's input.
@@ -345,7 +345,7 @@ zt_export_record <- function(rec, acc, refuse) {
       },
       limit = list(kind = "limit", n = st$n),
       update = refuse("it updates a table with `:=`"),
-      refuse(sprintf("its step `%s` is not one plan() knows", st$op))
+      refuse(sprintf("its step `%s` is not one zt_plan() knows", st$op))
     )
     head <- list(kind = node$kind, inputs = cur, schema = schema)
     cur <- zt_export_add(acc, c(head, node[-1L]))
@@ -381,7 +381,7 @@ zt_export_fields <- function(fields) {
   out
 }
 
-# A type as a plain list, its parameters named as ?plan documents them.
+# A type as a plain list, its parameters named as ?zt_plan documents them.
 zt_export_type <- function(t) {
   if (is.null(t)) return(NULL)
   switch(t$id,

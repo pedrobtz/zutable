@@ -188,9 +188,9 @@ zt_is_clause <- function(e, cols) {
 # base R, where one position selects columns.
 zt_value_bracket <- function(x, i, j, n_args, call, aware) {
   if (!is.null(zt_state$planning)) {
-    # A value form is not a query, and plan() records none (D65).
+    # A value form is not a query, and zt_plan() records none (D65).
     zutable_abort("syntax", paste(
-      "plan() takes a query made of brackets and join() over its inputs;",
+      "zt_plan() takes a query made of brackets and join() over its inputs;",
       "a value form such as x[1:2, ], or a base function that uses one, is not one"
     ), call = call)
   }

@@ -15,9 +15,9 @@ base_type_is <- function(v, id) {
   )
 }
 
-# --- plan() (D65) -------------------------------------------------------------
+# --- zt_plan() (D65) -------------------------------------------------------------
 
-# A schema() in the shape ?plan documents, built from the package's own
+# A schema() in the shape ?zt_plan documents, built from the package's own
 # objects apart from zt_export_schema(): name, type and nullability, the
 # type's parameters as the type object holds them.
 plain_type <- function(t) {
@@ -37,7 +37,7 @@ plain_fields <- function(fields) {
 plain_schema <- function(s) plain_fields(s$fields)
 
 # The record of a result run on data, its root source (an anonymous table)
-# read as the input `name`, so that it can be copied as plan() copies one.
+# read as the input `name`, so that it can be copied as zt_plan() copies one.
 record_from_input <- function(rec, name) {
   if (is.null(rec$source$parent)) {
     rec$source <- list(kind = "input", name = name, schema = rec$source$schema)
@@ -64,7 +64,7 @@ plan_exprs_of <- function(p) {
   out
 }
 
-# The shape ?plan documents, checked on a plan: each node's id is its
+# The shape ?zt_plan documents, checked on a plan: each node's id is its
 # position, it reads only nodes before it, and every expression has a type
 # and nullability. Every column reference names a node that has the column
 # with that type: the node's input, or, for `having`, the aggregate itself,
@@ -200,7 +200,7 @@ plan_queries <- function() {
 plan_of <- function(q, inp) {
   schemas <- inp$schemas[q$args]
   names(schemas) <- names(q$args)
-  plan(q$f, schemas)
+  zt_plan(q$f, schemas)
 }
 
 run_on <- function(f, q, inp) do.call(f, unname(inp$tables[q$args]))

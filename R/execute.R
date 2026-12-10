@@ -13,7 +13,7 @@ zt_recycle_n <- function(v, n) {
 zt_take_rows <- function(cols, idx) lapply(cols, zt_take, idx = idx)
 
 zt_execute <- function(x, plan, call) {
-  # plan() reads no data: the plan is the result (D65).
+  # zt_plan() reads no data: the plan is the result (D65).
   if (zt_planning_only()) return(zt_planned_result(plan))
   zt_with_eval_call(call, zt_execute_plan(x, plan, call))
 }
