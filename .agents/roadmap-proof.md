@@ -14,7 +14,7 @@ one sub-issue per stage.
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | [#15](https://github.com/pedrobtz/zuproof/pull/15) | 2026-12-10 |
 | 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | [#16](https://github.com/pedrobtz/zuproof/pull/16) | 2026-12-10 |
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | [#17](https://github.com/pedrobtz/zuproof/pull/17) | 2026-12-10 |
-| 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | | |
+| 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | [#18](https://github.com/pedrobtz/zuproof/pull/18) | 2026-12-10 |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | | |
 | 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
