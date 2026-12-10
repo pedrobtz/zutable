@@ -1,6 +1,7 @@
 # The golden test plans on zutable, written by hand until Stage 3 has a
-# translator. lean/Golden/Core.lean has the same plans on the Lean model;
-# test-golden-core.R checks each plan's R text equals the golden's `query`.
+# translator. lean/Golden/Core.lean and lean/Golden/Vocab.lean have the same
+# plans on the Lean model; test-golden-core.R and test-golden-vocab.R check
+# each plan's R text equals the golden's `query`.
 golden_plans <- list(
   core = list(
     filter_f = function(x) x[where = f],
@@ -12,5 +13,161 @@ golden_plans <- list(
     count_by_f = function(x) x[, .(n = count()), by = f],
     sum_by_v = function(x) x[, .(s = sum(v)), by = v],
     filter_sum_count_by_g = function(x) x[f, .(s = sum(v), n = count()), by = g]
+  ),
+  vocab = list(
+    add = function(x) x[, .(r = i + j)],
+    sub = function(x) x[, .(r = i - j)],
+    mul = function(x) x[, .(r = i * j)],
+    neg = function(x) x[, .(r = -i)],
+    date_arith = function(x) x[, .(p = d + i, q = i + d, m = d - i, n = d - e)],
+    div = function(x) x[, .(r = i / j)],
+    int_div = function(x) x[, .(r = i %/% j)],
+    mod = function(x) x[, .(r = i %% j)],
+    pow = function(x) x[, .(r = i^j)],
+    math = function(x) {
+      x[, .(
+        a = abs(i),
+        sq = sqrt(i),
+        ex = exp(i),
+        lg = log(i),
+        fl = floor(i),
+        ce = ceiling(i)
+      )]
+    },
+    round = function(x) x[, .(r1 = round(i), r2 = round(i, j))],
+    eq = function(x) x[, .(rb = b == c, ri = i == j, rs = s == t, rd = d == e)],
+    ne = function(x) x[, .(rb = b != c, ri = i != j, rs = s != t, rd = d != e)],
+    lt = function(x) x[, .(rb = b < c, ri = i < j, rs = s < t, rd = d < e)],
+    le = function(x) x[, .(rb = b <= c, ri = i <= j, rs = s <= t, rd = d <= e)],
+    gt = function(x) x[, .(rb = b > c, ri = i > j, rs = s > t, rd = d > e)],
+    ge = function(x) x[, .(rb = b >= c, ri = i >= j, rs = s >= t, rd = d >= e)],
+    between = function(x) {
+      x[, .(
+        rb = between(b, c, TRUE),
+        ri = between(i, -3L, j),
+        rs = between(s, "B", t),
+        rd = between(d, e, d)
+      )]
+    },
+    logic = function(x) x[, .(a = b & c, o = b | c, n = !b)],
+    is_na = function(x) {
+      x[, .(rb = is.na(b), ri = is.na(i), rs = is.na(s), rd = is.na(d))]
+    },
+    coalesce = function(x) {
+      x[, .(
+        rb = coalesce(b, c),
+        ri = coalesce(i, j),
+        rs = coalesce(s, t, "z"),
+        rd = coalesce(d, e)
+      )]
+    },
+    ifelse = function(x) {
+      x[, .(
+        rb = ifelse(b, c, b),
+        ri = ifelse(b, i, j),
+        rs = ifelse(c, s, t),
+        rd = ifelse(b, d, e)
+      )]
+    },
+    `in` = function(x) {
+      x[, .(ri = i %in% c(1L, 5L, -7L), rs = s %in% c("a", "", "NA"))]
+    },
+    case = function(x) {
+      x[, .(
+        rs = case(i > 1L ~ "big", b ~ "b", .default = "small"),
+        ri = case(b ~ i, c ~ j, .default = 0L)
+      )]
+    },
+    nchar = function(x) x[, .(r = nchar(s))],
+    upper_lower = function(x) x[, .(u = upper(s), l = lower(s))],
+    substr = function(x) x[, .(r = substr(s, i, j))],
+    concat = function(x) x[, .(r2 = concat(s, t), r3 = concat(s, "-", t))],
+    trim = function(x) x[, .(r = trim(s))],
+    like = function(x) x[, .(r = like(s, t))],
+    starts_with = function(x) x[, .(r = starts_with(s, t))],
+    date_parts = function(x) x[, .(y = year(d), m = month(d), dd = day(d))],
+    date_trunc = function(x) {
+      x[, .(
+        y = date_trunc("year", d),
+        q = date_trunc("quarter", d),
+        m = date_trunc("month", d),
+        w = date_trunc("week", d),
+        dd = date_trunc("day", d)
+      )]
+    },
+    cast_bool = function(x) {
+      x[, .(
+        rb = cast(b, bool),
+        ri = cast(b, int32),
+        rf = cast(b, float64),
+        rs = cast(b, string)
+      )]
+    },
+    cast_int32 = function(x) {
+      x[, .(
+        ri = cast(i, int32),
+        rb = cast(i, bool),
+        rf = cast(i, float64),
+        rs = cast(i, string)
+      )]
+    },
+    cast_date = function(x) {
+      x[, .(rd = cast(d, date), rs = cast(d, string), rt = cast(s, string))]
+    },
+    cast_string_bool = function(x) x[, .(r = cast(s, bool))],
+    cast_string_int32 = function(x) x[, .(r = cast(s, int32))],
+    cast_string_float64 = function(x) x[, .(r = cast(s, float64))],
+    cast_string_date = function(x) x[, .(r = cast(s, date))],
+    count = function(x) {
+      x[,
+        .(
+          n = count(),
+          nb = count(c),
+          ni = count(i),
+          ns = count(s),
+          nd = count(d)
+        ),
+        by = b
+      ]
+    },
+    count_distinct = function(x) {
+      x[,
+        .(
+          nb = count_distinct(c),
+          ni = count_distinct(i),
+          ns = count_distinct(s),
+          nd = count_distinct(d)
+        ),
+        by = b
+      ]
+    },
+    sum_mean = function(x) x[, .(sm = sum(i), mn = mean(i)), by = b],
+    min = function(x) {
+      x[, .(rb = min(c), ri = min(i), rs = min(s), rd = min(d)), by = b]
+    },
+    max = function(x) {
+      x[, .(rb = max(c), ri = max(i), rs = max(s), rd = max(d)), by = b]
+    },
+    first = function(x) {
+      x[, .(rb = first(c), ri = first(i), rs = first(s), rd = first(d)), by = b]
+    },
+    last = function(x) {
+      x[, .(rb = last(c), ri = last(i), rs = last(s), rd = last(d)), by = b]
+    },
+    any_all = function(x) x[, .(an = any(c), al = all(c)), by = b],
+    aggregate_all = function(x) {
+      x[, .(
+        n = count(),
+        sm = sum(i),
+        mn = mean(i),
+        lo = min(s),
+        hi = max(d),
+        fi = first(i),
+        la = last(s),
+        an = any(c),
+        al = all(c),
+        nd = count_distinct(s)
+      )]
+    }
   )
 )

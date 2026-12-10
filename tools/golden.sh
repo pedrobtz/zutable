@@ -10,7 +10,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 golden="$root/tests/testthat/golden"
-rm -f "$golden"/core/*.txt "$golden"/writer.txt
+rm -f "$golden"/core/*.txt "$golden"/vocab/*.txt "$golden"/writer.txt
 cd "$root/lean"
 lake build gen_golden
 lake exe gen_golden "$golden"
