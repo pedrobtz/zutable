@@ -35,9 +35,10 @@ go/no-go spike.
 ## Versions and dependents
 
 The current version's parent issue is
-[#1](https://github.com/pedrobtz/zulean/issues/1) for `v0.1.0`. Sibling packages that depend on this
-one: none. It depends on `zutable`, and Stage 2 needs `zutable` to export a
-plan accessor (request L0 in the design's §8), not yet filed.
+[#1](https://github.com/pedrobtz/zulean/issues/1) for `v0.1.0`. Sibling
+packages that depend on this one: none. It depends on `zutable`, which is on
+neither CRAN nor r-universe yet (`Remotes:`), and Stage 3 needs it to export
+a plan accessor (request L0 in the design's §8), not yet filed.
 
 ## Commands
 
