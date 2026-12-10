@@ -1,7 +1,9 @@
-# The Lean side of the package (roadmap Stage 1, design §7 and §9): builds
-# the ZuProof library under lean/ with its Lean tests, regenerates the
-# goldens and fails if they differ from the committed ones, and times
-# `lake build` of a one-query project from R (tools/lake-timing.R).
+# The Lean side of the package (roadmap Stages 1 to 3, design §7 and §9):
+# builds the ZuProof library under lean/ with its Lean tests, regenerates
+# the translated golden plans and the goldens and fails if they differ from
+# the committed ones, runs the translator's Lean tests
+# (tests/testthat/test-translate-lean.R), and times `lake build` of a
+# one-query project from R (tools/lake-timing.R).
 #
 # Gated by r-actions' changes.yml, as the shared ci.md rules ask of a
 # package's own workflow: skipped on documentation-only changes and by the
@@ -83,16 +85,36 @@ jobs:
         working-directory: lean
         run: lake test
 
-      - name: Goldens are fresh
-        run: |
-          tools/golden.sh
-          git status --porcelain -- tests/testthat/golden
-          git diff --exit-code -- tests/testthat/golden
-          test -z "$(git status --porcelain -- tests/testthat/golden)"
-
+      # R, for the translator: tools/golden.sh writes lean/Golden/Gen/
+      # with it, and the translator's Lean tests run from testthat.
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          dependencies: '"hard"'
+          extra-packages: any::pkgload, any::testthat, any::withr
+
+      # The translated golden plans (lean/Golden/Gen/) and the goldens the
+      # model computes from them.
+      - name: Goldens are fresh
+        run: |
+          tools/golden.sh
+          git status --porcelain -- lean/Golden/Gen tests/testthat/golden
+          git diff --exit-code -- lean/Golden/Gen tests/testthat/golden
+          test -z "$(git status --porcelain -- lean/Golden/Gen tests/testthat/golden)"
+
+      # The translator end to end (design §5.2): lean_source() of every
+      # golden plan compiles, and runs on the golden inputs as zutable does.
+      # ZUPROOF_LEAN_REQUIRED turns the tests' skip without Lean into a
+      # failure, so the step cannot pass by skipping.
+      - name: Translated plans run in Lean
+        env:
+          ZUPROOF_LEAN_REQUIRED: "true"
+        run: >-
+          Rscript -e 'testthat::test_local(filter = "translate-lean",
+          stop_on_failure = TRUE)'
 
       - name: Time lake build from R
         run: Rscript tools/lake-timing.R --reps 3
