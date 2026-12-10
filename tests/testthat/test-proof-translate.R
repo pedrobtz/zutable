@@ -4,6 +4,8 @@
 # test-translate-lean.R compiles and runs what they write.
 
 test_that("the Lean source of the fixed plans", {
+  # Printed as UTF-8, whatever the session's locale: «» stay themselves.
+  utf8_session()
   for (name in names(translate_plans())) {
     expect_snapshot(translate_source(name))
   }

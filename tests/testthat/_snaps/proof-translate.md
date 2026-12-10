@@ -607,13 +607,13 @@
       /-- Node 1: a row of the input `x`. -/
       structure Row1 where
         mk ::
-        <U+00AB>def<U+00BB> : Option Int
-        <U+00AB>a b<U+00BB> : Option String
-        <U+00AB>rec''<U+00BB> : Option Bool
-        <U+00AB>rec'<U+00BB> : Option Int
-        <U+00AB>mk'<U+00BB> : Option Int
-        <U+00AB>x.y<U+00BB> : Option Int
-        <U+00AB>_u<U+00BB> : Option Int
+        «def» : Option Int
+        «a b» : Option String
+        «rec''» : Option Bool
+        «rec'» : Option Int
+        «mk'» : Option Int
+        «x.y» : Option Int
+        «_u» : Option Int
         deriving Repr, BEq
       
       instance : ZuProof.Row Row1 where
@@ -625,7 +625,7 @@
           { name := "mk", ty := .int32, nullable := true },
           { name := "x.y", ty := .int32, nullable := true },
           { name := "_u", ty := .int32, nullable := true }]
-        cells r := [.int32 r.<U+00AB>def<U+00BB>, .string r.<U+00AB>a b<U+00BB>, .bool r.<U+00AB>rec''<U+00BB>, .int32 r.<U+00AB>rec'<U+00BB>, .int32 r.<U+00AB>mk'<U+00BB>, .int32 r.<U+00AB>x.y<U+00BB>, .int32 r.<U+00AB>_u<U+00BB>]
+        cells r := [.int32 r.«def», .string r.«a b», .bool r.«rec''», .int32 r.«rec'», .int32 r.«mk'», .int32 r.«x.y», .int32 r.«_u»]
         ofCells
           | [.int32 c1, .string c2, .bool c3, .int32 c4, .int32 c5, .int32 c6, .int32 c7] => some (Row1.mk c1 c2 c3 c4 c5 c6 c7)
           | _ => none
@@ -633,13 +633,13 @@
       /-- Node 3: a row of a `select`. -/
       structure Row3 where
         mk ::
-        <U+00AB>def<U+00BB> : Option Int
-        <U+00AB>a b<U+00BB> : Option String
-        <U+00AB>rec''<U+00BB> : Option Bool
-        <U+00AB>rec'<U+00BB> : Option Int
-        <U+00AB>mk'<U+00BB> : Option Int
-        <U+00AB>x.y<U+00BB> : Option Int
-        <U+00AB>_u<U+00BB> : Option Int
+        «def» : Option Int
+        «a b» : Option String
+        «rec''» : Option Bool
+        «rec'» : Option Int
+        «mk'» : Option Int
+        «x.y» : Option Int
+        «_u» : Option Int
         deriving Repr, BEq
       
       instance : ZuProof.Row Row3 where
@@ -651,25 +651,25 @@
           { name := "mk", ty := .int32, nullable := true },
           { name := "x.y", ty := .int32, nullable := true },
           { name := "_u", ty := .int32, nullable := true }]
-        cells r := [.int32 r.<U+00AB>def<U+00BB>, .string r.<U+00AB>a b<U+00BB>, .bool r.<U+00AB>rec''<U+00BB>, .int32 r.<U+00AB>rec'<U+00BB>, .int32 r.<U+00AB>mk'<U+00BB>, .int32 r.<U+00AB>x.y<U+00BB>, .int32 r.<U+00AB>_u<U+00BB>]
+        cells r := [.int32 r.«def», .string r.«a b», .bool r.«rec''», .int32 r.«rec'», .int32 r.«mk'», .int32 r.«x.y», .int32 r.«_u»]
         ofCells
           | [.int32 c1, .string c2, .bool c3, .int32 c4, .int32 c5, .int32 c6, .int32 c7] => some (Row3.mk c1 c2 c3 c4 c5 c6 c7)
           | _ => none
       
       /-- Node 2: `where`, the rows whose predicate is TRUE. -/
       @[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row1 :=
-        ZuProof.filter (fun (r : Row1) => (ZuProof.Zt.gt r.<U+00AB>def<U+00BB> (some 0 : Option Int))) t
+        ZuProof.filter (fun (r : Row1) => (ZuProof.Zt.gt r.«def» (some 0 : Option Int))) t
       
       /-- Node 3: `select`, one row per input row. -/
       @[zuproof] def step3 (t : ZuProof.Table Row1) : ZuProof.Table Row3 :=
         ZuProof.project (fun (r : Row1) => ({
-            <U+00AB>def<U+00BB> := r.<U+00AB>def<U+00BB>,
-            <U+00AB>a b<U+00BB> := r.<U+00AB>a b<U+00BB>,
-            <U+00AB>rec''<U+00BB> := r.<U+00AB>rec''<U+00BB>,
-            <U+00AB>rec'<U+00BB> := r.<U+00AB>rec'<U+00BB>,
-            <U+00AB>mk'<U+00BB> := r.<U+00AB>mk'<U+00BB>,
-            <U+00AB>x.y<U+00BB> := r.<U+00AB>x.y<U+00BB>,
-            <U+00AB>_u<U+00BB> := r.<U+00AB>_u<U+00BB>
+            «def» := r.«def»,
+            «a b» := r.«a b»,
+            «rec''» := r.«rec''»,
+            «rec'» := r.«rec'»,
+            «mk'» := r.«mk'»,
+            «x.y» := r.«x.y»,
+            «_u» := r.«_u»
           } : Row3)) t
       
       /-- The query's exact result: its steps in order. -/

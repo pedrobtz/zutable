@@ -160,17 +160,6 @@ lean_harness_read <- function(output) {
   out
 }
 
-# A UTF-8 character type for the calling test, or a skip.
-utf8_session <- function(env = parent.frame()) {
-  for (l in c("C.UTF-8", "en_US.UTF-8")) {
-    withr::local_locale(c(LC_CTYPE = l), .local_envir = env)
-    if (isTRUE(l10n_info()[["UTF-8"]])) {
-      return(invisible(l))
-    }
-  }
-  testthat::skip("no UTF-8 locale")
-}
-
 # Runs `plans` (named queries of one input of schema `schema`) through
 # lean_harness() on the cases cases_of(name) gives, and compares each
 # case's result with zutable's: the number of cases compared.

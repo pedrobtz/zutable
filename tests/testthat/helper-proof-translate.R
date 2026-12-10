@@ -122,3 +122,20 @@ translate_source <- function(name) {
   assign(name, p$q, envir = env)
   eval(call("lean_source", as.name(name), p$schema), env)
 }
+
+# A UTF-8 character type for the calling test, or a skip: the session's
+# own when it has one, else C.UTF-8 or en_US.UTF-8 until the calling test
+# ends. The Lean source is UTF-8, and prints as itself only there; a
+# column name beyond ASCII is a symbol only there.
+utf8_session <- function(env = parent.frame()) {
+  if (isTRUE(l10n_info()[["UTF-8"]])) {
+    return(invisible(TRUE))
+  }
+  for (l in c("C.UTF-8", "en_US.UTF-8")) {
+    suppressWarnings(withr::local_locale(c(LC_CTYPE = l), .local_envir = env))
+    if (isTRUE(l10n_info()[["UTF-8"]])) {
+      return(invisible(TRUE))
+    }
+  }
+  testthat::skip("no UTF-8 locale")
+}
