@@ -1,7 +1,8 @@
-# The golden test plans on zutable, written by hand until Stage 3 has a
-# translator. lean/Golden/Core.lean and lean/Golden/Vocab.lean have the same
-# plans on the Lean model; test-golden-core.R and test-golden-vocab.R check
-# each plan's R text equals the golden's `query`.
+# The golden test plans, written once, on zutable. tools/golden-plans.R
+# translates them with zuproof's translator into lean/Golden/Gen/, which the
+# golden generator runs on the model; test-golden-core.R and
+# test-golden-vocab.R check each plan's R text equals the golden's `query`,
+# and run the plan in zutable. A new plan goes here, then tools/golden.sh.
 golden_plans <- list(
   core = list(
     filter_f = function(x) x[where = f],
@@ -168,6 +169,20 @@ golden_plans <- list(
         al = all(c),
         nd = count_distinct(s)
       )]
-    }
+    },
+    # having (zutable D52, as amended by its #123): the bare `i` is the
+    # result's count, the `i` inside max() the input's.
+    having = function(x) {
+      x[, .(i = count()), by = b, having = i > 2L & max(i) > 5L]
+    },
+    having_all = function(x) x[, .(n = count()), having = n > 2L],
+    # A group-level int32 check: a group of two rows or more overflows.
+    group_overflow = function(x) x[, .(m = count() * 1073741824L), by = b],
+    # Several steps: filter, project, filter, aggregate.
+    chain = function(x) {
+      x[c, .(b, w = i * 2L)][w > 0L, .(n = count(), hi = max(w)), by = b]
+    },
+    # Two keys, one an expression, and a key read outside an aggregate.
+    keys = function(x) x[, .(n = count(), b2 = b), by = .(y = year(d), b)]
   )
 )

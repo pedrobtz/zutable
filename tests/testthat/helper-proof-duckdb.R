@@ -8,8 +8,10 @@
 # naming the function. Only the tests use it, never R/.
 #
 # zt_sql_expr() spells one typed expression of a plan. The plan record
-# (zutable's "plan" attribute, D51) gives the steps; duck_sql() puts the
-# emitted expressions into one SELECT per step, keeping each input row's
+# (zutable's "plan" attribute, D51) gives the steps, and the record of the
+# bracket a bracket reads; duck_sql() puts the emitted expressions into one
+# SELECT per step, having's in a column of the aggregate's SELECT that a
+# WHERE then tests, keeping each input row's
 # position in ".zt_row", which zutable's first() and last() order by and
 # which gives the result zutable's row order (D22): input order, and groups
 # in order of first appearance.
@@ -54,9 +56,47 @@ duck_connect <- function(env = parent.frame()) {
 
 duck_ident <- function(x) paste0('"', gsub('"', '""', x, fixed = TRUE), '"')
 
-# The SQL of a plan record over the table "x", one subquery per step.
+# The SQL of a plan record over the table "x", one subquery per step, after
+# those of the record it reads (a bracket on a bracket's result).
 duck_sql <- function(rec, emit) {
-  from <- 'SELECT * FROM "x"'
+  sprintf(
+    'SELECT %s FROM (%s) AS q ORDER BY ".zt_row"',
+    paste(duck_ident(names(rec$schema)), collapse = ", "),
+    duck_from(rec, emit)
+  )
+}
+
+# having's expression with each name it reads from the result, outside an
+# aggregate, replaced by the result column's expression (zutable D52, as
+# amended by its #123), so it can be emitted in the step's SELECT.
+duck_having <- function(node, step, inside = FALSE) {
+  if (
+    identical(node$kind, "col") &&
+      !inside &&
+      node$name %in% names(step$schema)
+  ) {
+    return(
+      if (node$name %in% names(step$by)) {
+        step$by[[node$name]]
+      } else {
+        step$exprs[[node$name]]
+      }
+    )
+  }
+  if (identical(node$kind, "call")) {
+    inside <- inside || node$fn %in% vocab_aggregates
+    node$args <- lapply(node$args, duck_having, step = step, inside = inside)
+  }
+  node
+}
+
+duck_from <- function(rec, emit) {
+  parent <- rec$source$parent
+  from <- if (identical(rec$source$kind, "table") && !is.null(parent)) {
+    duck_from(parent, emit)
+  } else {
+    'SELECT * FROM "x"'
+  }
   for (step in rec$steps) {
     cols <- names(step$schema)
     from <- switch(
@@ -81,9 +121,6 @@ duck_sql <- function(rec, emit) {
         from
       ),
       aggregate = {
-        if (!is.null(step$having)) {
-          stop("duck_sql() has no `having`", call. = FALSE)
-        }
         exprs <- vapply(
           cols,
           function(n) {
@@ -92,7 +129,13 @@ duck_sql <- function(rec, emit) {
           },
           ""
         )
-        if (length(step$by)) {
+        if (!is.null(step$having)) {
+          exprs <- c(
+            exprs,
+            paste(emit(duck_having(step$having, step)), 'AS ".zt_keep"')
+          )
+        }
+        sql <- if (length(step$by)) {
           keys <- vapply(step$by, emit, "")
           sprintf(
             'SELECT %s, min(".zt_row") AS ".zt_row" FROM (%s) AS q GROUP BY %s',
@@ -107,15 +150,16 @@ duck_sql <- function(rec, emit) {
             from
           )
         }
+        if (is.null(step$having)) {
+          sql
+        } else {
+          sprintf('SELECT * FROM (%s) AS q WHERE ".zt_keep"', sql)
+        }
       },
       stop("duck_sql() has no step ", step$op, call. = FALSE)
     )
   }
-  sprintf(
-    'SELECT %s FROM (%s) AS q ORDER BY ".zt_row"',
-    paste(duck_ident(names(rec$schema)), collapse = ", "),
-    from
-  )
+  from
 }
 
 # The plan record of `plan` on a golden input's schema: the plan is made

@@ -2,12 +2,12 @@ import ZuProof
 import Golden.Write
 
 /-!
-# Stage 1 test plans
+# The inputs of the Stage 1 test plans
 
-Each plan is written twice by hand until Stage 3 has a translator: here,
-on the model, and in `tests/testthat/helper-golden-plans.R`, on `zutable`.
-`query` is the R text of the `zutable` side; the R test checks the two
-name the same query.
+The plans themselves are written once, in R, in
+`tests/testthat/helper-golden-plans.R`, and translated by `zuproof`'s
+translator into `Golden/Gen/Core.lean` (`tools/golden-plans.R`); the
+translation is what the goldens run.
 
 Every plan reads one table `x(g string, v int32, f bool)`, and runs on
 every input of `inputs`: empty, single-row, all-`NA`, duplicate keys, ties,
@@ -17,7 +17,8 @@ the extreme `int32` values, awkward strings, and seeded random tables.
 namespace Golden.Core
 open ZuProof
 
-/-- The input of every Stage 1 plan. -/
+/-- The input of every Stage 1 plan, with the columns of the schema
+`tools/golden-plans.R` gives the translator. -/
 structure X where
   g : Option String
   v : Option Int
@@ -28,115 +29,6 @@ instance : Row X where
   columns := [{ name := "g", ty := .string }, { name := "v", ty := .int32 },
               { name := "f", ty := .bool }]
   cells r := [.string r.g, .int32 r.v, .bool r.f]
-
-/-- `x[, .(v, key = g)]`. -/
-structure VKey where
-  v : Option Int
-  key : Option String
-  deriving Repr, BEq
-
-instance : Row VKey where
-  columns := [{ name := "v", ty := .int32 }, { name := "key", ty := .string }]
-  cells r := [.int32 r.v, .string r.key]
-
-/-- `by = g` with `s = sum(v)` and `n = count()`. -/
-structure GSN where
-  g : Option String
-  s : Option Float
-  n : Option Int
-
-instance : Row GSN where
-  columns := [{ name := "g", ty := .string }, { name := "s", ty := .float64 },
-              { name := "n", ty := .int32, nullable := false }]
-  cells r := [.string r.g, .float64 r.s, .int32 r.n]
-
-/-- No `by`, `s = sum(v)` and `n = count()`. -/
-structure SN where
-  s : Option Float
-  n : Option Int
-
-instance : Row SN where
-  columns := [{ name := "s", ty := .float64 },
-              { name := "n", ty := .int32, nullable := false }]
-  cells r := [.float64 r.s, .int32 r.n]
-
-/-- `by = f` with `n = count()`. -/
-structure FN where
-  f : Option Bool
-  n : Option Int
-
-instance : Row FN where
-  columns := [{ name := "f", ty := .bool },
-              { name := "n", ty := .int32, nullable := false }]
-  cells r := [.bool r.f, .int32 r.n]
-
-/-- `by = v` with `s = sum(v)`. -/
-structure VS where
-  v : Option Int
-  s : Option Float
-
-instance : Row VS where
-  columns := [{ name := "v", ty := .int32 }, { name := "s", ty := .float64 }]
-  cells r := [.int32 r.v, .float64 r.s]
-
-/-! ## The plans, on the model -/
-
-/-- `x[where = f]` -/
-def filterF : Table X → Table X :=
-  filter (fun r => r.f)
-
-/-- `x[v >= 1L]` -/
-def filterGe : Table X → Table X :=
-  filter (fun r => Zt.ge r.v (some 1))
-
-/-- `x[g == "a"]` -/
-def filterEq : Table X → Table X :=
-  filter (fun r => Zt.eq r.g (some "a"))
-
-/-- `x[, .(v, key = g)]` -/
-def projectVKey : Table X → Table VKey :=
-  project (fun r => { v := r.v, key := r.g })
-
-/-- `x[, .(s = sum(v), n = count()), by = g]` -/
-def sumCountByG : Table X → Table GSN :=
-  aggregate (fun r => r.g) fun k grp =>
-    { g := k, s := Zt.sumInt32 (grp.map (·.v)), n := Zt.count grp }
-
-/-- `x[, .(s = sum(v), n = count())]` -/
-def sumCountAll : Table X → Table SN :=
-  aggregateAll fun grp => { s := Zt.sumInt32 (grp.map (·.v)), n := Zt.count grp }
-
-/-- `x[, .(n = count()), by = f]` -/
-def countByF : Table X → Table FN :=
-  aggregate (fun r => r.f) fun k grp => { f := k, n := Zt.count grp }
-
-/-- `x[, .(s = sum(v)), by = v]` -/
-def sumByV : Table X → Table VS :=
-  aggregate (fun r => r.v) fun k grp => { v := k, s := Zt.sumInt32 (grp.map (·.v)) }
-
-/-- `x[f, .(s = sum(v), n = count()), by = g]`: `where`, then `by`. -/
-def filterSumCountByG : Table X → Table GSN :=
-  sumCountByG ∘ filterF
-
-/-- A plan as the generator runs it: its name, its `zutable` query, and
-the model's result, ready to print. -/
-structure Plan where
-  name : String
-  query : String
-  run : Table X → GTable
-
-def plans : List Plan := [
-  ⟨"filter_f", "x[where = f]", encode ∘ filterF⟩,
-  ⟨"filter_ge", "x[v >= 1L]", encode ∘ filterGe⟩,
-  ⟨"filter_eq", "x[g == \"a\"]", encode ∘ filterEq⟩,
-  ⟨"project_v_key", "x[, .(v, key = g)]", encode ∘ projectVKey⟩,
-  ⟨"sum_count_by_g", "x[, .(s = sum(v), n = count()), by = g]", encode ∘ sumCountByG⟩,
-  ⟨"sum_count_all", "x[, .(s = sum(v), n = count())]", encode ∘ sumCountAll⟩,
-  ⟨"count_by_f", "x[, .(n = count()), by = f]", encode ∘ countByF⟩,
-  ⟨"sum_by_v", "x[, .(s = sum(v)), by = v]", encode ∘ sumByV⟩,
-  ⟨"filter_sum_count_by_g", "x[f, .(s = sum(v), n = count()), by = g]",
-    encode ∘ filterSumCountByG⟩
-]
 
 /-! ## The inputs -/
 
@@ -204,5 +96,8 @@ def randomInputs (k : Nat := 4) : List (String × Table X) := Id.run do
   return out.toList
 
 def inputs : List (String × Table X) := fixedInputs ++ randomInputs
+
+/-- The inputs as the translated plans read them. -/
+def inputTables : List (String × GTable) := inputs.map fun (n, t) => (n, encode t)
 
 end Golden.Core

@@ -1,0 +1,141 @@
+# The fixed plans whose Lean source test-translate.R keeps as snapshots, and
+# test-translate-lean.R compiles and runs: each step and each form of
+# expression the translator writes, once. Each is a query and the schema of
+# its input `x`.
+translate_schemas <- function() {
+  list(
+    core = zutable::schema(
+      g = string,
+      v = int32,
+      f = bool
+    ),
+    vocab = zutable::schema(
+      b = bool,
+      c = bool,
+      i = int32,
+      j = int32,
+      s = string,
+      t = string,
+      d = date,
+      e = date
+    ),
+    # Column names that are Lean keywords, not identifiers, and names
+    # Lean reserves in a structure.
+    names = zutable::schema(
+      def = int32,
+      `a b` = string,
+      rec = bool,
+      `rec'` = int32,
+      mk = int32,
+      `x.y` = int32,
+      `_u` = int32
+    )
+  )
+}
+
+translate_plans <- function() {
+  s <- translate_schemas()
+  list(
+    # where and select.
+    filter_project = list(
+      q = function(x) x[v >= 1L & f, .(v, key = g)],
+      schema = s$core
+    ),
+    # The design's sketch (§5.2): where, then aggregates by a key.
+    aggregate_by = list(
+      q = function(x) x[f, .(s = sum(v), n = count()), by = g],
+      schema = s$core
+    ),
+    # having (zutable D52, as amended by its #123): the bare `v` is the
+    # result's count, the `v` inside max() the input's.
+    having = list(
+      q = function(x) {
+        x[, .(v = count()), by = g, having = v > 1L & max(v) > 0L]
+      },
+      schema = s$core
+    ),
+    # No by: one row, kept or not by having.
+    aggregate_all = list(
+      q = function(x) x[, .(n = count(), m = max(v)), having = n > 0L],
+      schema = s$core
+    ),
+    # The checks of each step: int32 results and cast() from text on rows,
+    # and an int32 result on groups, by two keys.
+    checks = list(
+      q = function(x) {
+        x[, .(w = v * 2L, k = cast(g, int32), f)][,
+          .(m = count() * 2L, hi = max(w)),
+          by = .(k, f)
+        ]
+      },
+      schema = s$core
+    ),
+    # The vocabulary's special forms.
+    forms = list(
+      q = function(x) {
+        x[, .(
+          ca = case(i > 1L ~ "big", b ~ "b", .default = "small"),
+          inn = s %in% c("a", "NA"),
+          co = coalesce(s, t, "z"),
+          cc = concat(s, "-", t),
+          dt = date_trunc("quarter", d),
+          cs = cast(i, string),
+          bt = between(d, e, d),
+          ie = ifelse(b, i, j)
+        )]
+      },
+      schema = s$vocab
+    ),
+    # A constant of each type, at its edges.
+    literals = list(
+      q = function(x) {
+        x[, .(
+          imax = 2147483647L,
+          imin = -2147483647L,
+          i8 = 123456789L,
+          ina = NA_integer_,
+          str = "q\"\\\n\t\u00e9",
+          dt = as.Date("1969-12-31"),
+          nz = -0,
+          inf = -Inf,
+          dbl = 0.1,
+          big = 123456789.25,
+          yes = TRUE,
+          b
+        )]
+      },
+      schema = s$vocab
+    ),
+    # Column names Lean cannot take as they are.
+    names = list(
+      q = function(x) x[def > 0L, .(def, `a b`, rec, `rec'`, mk, `x.y`, `_u`)],
+      schema = s$names
+    )
+  )
+}
+
+# The Lean source of the plan `name` of translate_plans(), through
+# lean_source() called with the query bound to that name.
+translate_source <- function(name) {
+  p <- translate_plans()[[name]]
+  env <- new.env()
+  assign(name, p$q, envir = env)
+  eval(call("lean_source", as.name(name), p$schema), env)
+}
+
+# A UTF-8 character type for the calling test, or a skip: the session's
+# own when it has one, else C.UTF-8 or en_US.UTF-8 until the calling test
+# ends. The Lean source is UTF-8, and prints as itself only there; a
+# column name beyond ASCII is a symbol only there.
+utf8_session <- function(env = parent.frame()) {
+  if (isTRUE(l10n_info()[["UTF-8"]])) {
+    return(invisible(TRUE))
+  }
+  for (l in c("C.UTF-8", "en_US.UTF-8")) {
+    suppressWarnings(withr::local_locale(c(LC_CTYPE = l), .local_envir = env))
+    if (isTRUE(l10n_info()[["UTF-8"]])) {
+      return(invisible(TRUE))
+    }
+  }
+  testthat::skip("no UTF-8 locale")
+}

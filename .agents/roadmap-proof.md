@@ -14,7 +14,7 @@ one sub-issue per stage.
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | [#15](https://github.com/pedrobtz/zuproof/pull/15) | 2026-12-10 |
 | 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | [#16](https://github.com/pedrobtz/zuproof/pull/16) | 2026-12-10 |
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | [#17](https://github.com/pedrobtz/zuproof/pull/17) | 2026-12-10 |
-| 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | | |
+| 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | [#18](https://github.com/pedrobtz/zuproof/pull/18) | 2026-12-10 |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | | |
 | 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
@@ -237,7 +237,9 @@ that compiles and computes what `zutable` computes.
 
 - Prerequisite: request L0, a plan accessor, filed as
   [pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116) and
-  merged into `zutable`. The stage starts when it is on `zutable`'s default branch.
+  merged into `zutable`. The stage starts when it is on `zutable`'s default
+  branch. Met 2026-12-10: `zutable::zt_plan(x, schema)`, `zutable` D65,
+  merged by its PR #122.
 - The translator: a fold over the plan with one model function per node
   and one `Zt` name per vocabulary call; `lean_source()` (§5.2).
 - Golden plans from Stages 1 and 2 now translated, not written by hand.
@@ -256,6 +258,27 @@ that compiles and computes what `zutable` computes.
 
 - The three tests exist and compare against the oracles named.
 - `lean_source()` runs with no toolchain installed (D9).
+
+**Deviations.**
+
+- `having` is translated, as the brief for this stage asked, which the
+  Work list did not name: `ZuProof.aggregateHaving` and
+  `aggregateAllHaving` in the model, following `zutable` D52 as amended
+  for its #123 (PR #125), with goldens `having`, `having_all`,
+  `group_overflow`, `chain` and `keys`. The DuckDB test helper composes
+  chained brackets and `having` (design §7).
+- Refused besides the nodes of Stage 6: windows and `r()` expressions,
+  `date_trunc()` units the model lacks, and `upper()` and `lower()` of a
+  constant beyond ASCII, the Stage 2 open points (design §5.2).
+- The golden generator's plans are the translator's output
+  (`lean/Golden/Gen/`, written by `tools/golden-plans.R`); the hand-written
+  Lean plans and row structures of Stages 1 and 2 are gone, and
+  `lean/Test/Spike.lean` states its claims about the translated plans.
+  `lean.yaml` sets up R for it and runs `test-translate-lean.R` with a
+  missing toolchain made a failure.
+- `zutable` folds `sum()` of a constant at plan time (`sum(1L)` is `1L`),
+  filed as [zutable#126](https://github.com/pedrobtz/zutable/issues/126);
+  the translator follows the plan (design §5.2).
 
 **Design.** [§5.2](design.md#52-from-plan-to-lean) and
 [§8 L0](design.md#8-requests-to-zutable).
@@ -558,6 +581,6 @@ vignette runs what it can without a toolchain.
 ## Blocking open questions
 
 None. Q1, Q5, Q6 and Q8 were decided on 2026-12-10 as
-[D12 to D15](design.md#11-decisions). Stage 3 waits on a dependency rather
-than a question: request [L0](design.md#8-requests-to-zutable) must be
-merged in `zutable`.
+[D12 to D15](design.md#11-decisions). Stage 3 waited on a dependency rather
+than a question, request [L0](design.md#8-requests-to-zutable), merged in
+`zutable` on 2026-12-10.
