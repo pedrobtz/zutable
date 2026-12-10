@@ -208,6 +208,13 @@ both of `zutable`'s executors.
   `zutable`'s `?vocabulary` page through `tools::Rd_db()` (design §5.3).
 - Every one of the 52 entries has a signature in scope, so all are
   modelled, `sqrt`, `exp`, `log`, `^`, `/` and `mean` with Lean's `Float`.
+- CI: the R-CMD-check caller gains `pre-install: Rscript
+  tools/ci-binaries.R`, binaries of duckdb and the other Suggests from
+  cran.r-universe.dev on the R-devel Linux legs, where duckdb alone would
+  build from source for about 45 minutes; `clang23` went from 5m14s on the
+  Stage 1 pull request to 2m21s. `nosuggests: true` and `nold: true` turn
+  on the two legs the full profile skipped until now; `nosuggests` is this
+  stage's reason for `full`.
 - Five disagreements were found and filed in `zutable` (#117 to #121);
   their cases are skipped, naming the issue, by a test that fails once
   the issue is fixed (design §7).
