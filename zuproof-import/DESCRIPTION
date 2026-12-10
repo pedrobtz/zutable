@@ -1,17 +1,27 @@
 Package: zuproof
-Title: What the Package Does (One Line, Title Case)
+Title: Check Properties of 'zutable' Queries with 'Lean'
 Version: 0.0.0.9000
 Authors@R: 
-    person("First", "Last", , "first.last@example.com", role = c("aut", "cre"))
-Description: What the package does (one paragraph).
+    person("Pedro", "Baltazar", , "pedrobtz@gmail.com", role = c("aut", "cre", "cph"))
+Description: Translates a 'zutable' query plan into 'Lean' 4 and checks the
+    properties a user claims about it there. Each claim is proven
+    automatically, tested on random tables with 'Plausible', or proven by
+    hand, and the report states which, with the axioms each proof rests on.
+    The only input is a 'zutable' plan. Without a 'Lean' toolchain the
+    package still writes the 'Lean' source.
 License: MIT + file LICENSE
 Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
+Imports: 
+    zutable (>= 0.1.0)
 Suggests: 
     knitr,
     rmarkdown,
-    testthat (>= 3.0.0)
+    testthat (>= 3.2.0),
+    withr
+Remotes: 
+    pedrobtz/zutable
 Config/testthat/edition: 3
 URL: https://pedrobtz.github.io/zuproof/
 VignetteBuilder: knitr
