@@ -336,6 +336,28 @@ the report never shows a tested claim as proven.
   test fails when the counterexample reader drops a row.
 - A full-profile run, platform legs included, is green on the pull request.
 
+**Deviations.**
+
+- The writer of tables as R source moved from `Golden.Write` into the
+  library, `ZuProof.RSource`, since `check()` prints counterexamples with
+  it; `Golden.Write` re-exports it and the goldens are unchanged.
+  `ZuProof` now imports Plausible (`ZuProof.Sample`, the random tables),
+  so `lean_source()` keeps seven more of its tokens out of Lean names.
+- Tier 2 tests a claim on `run`, the result `zutable` gives, and tier 1
+  proves it on `query`; inputs that do not meet the hypotheses are
+  discarded, and a check where Plausible gives up on them reports
+  `unknown`, a fourth status (design §5.5).
+- Until Stage 10 pins a release tag, `check()`'s project requires
+  `ZuProof` from `main`, or from a local copy of `lean/` named by the
+  option `zuproof.lean_path` or `ZUPROOF_LEAN_PATH`, which the tests and
+  CI use (design §5.8).
+- Claims on `float64` columns are refused with the rest of the `float64`
+  vocabulary until Stage 5 (D8), so the vignette's claims are about
+  `desk`; `install_elan()` also installs the pinned Lean toolchain, so the
+  first `check()` downloads no more (design D14).
+- The platform legs run on macOS and Windows; Linux runs the same Lean
+  tests in `lean.yaml` on every pull request.
+
 **Design.** [§5.4](design.md#54-claims),
 [§5.5](design.md#55-three-tiers-of-checking),
 [§5.7](design.md#57-the-report-and-its-axioms) and
