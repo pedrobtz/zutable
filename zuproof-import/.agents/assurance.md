@@ -10,11 +10,12 @@ columns as they are.
 
 `spec` `emits`
 
-`spec`: the Lean model implements `zutable`'s documented semantics.
-`emits`: the package writes Lean source and Lake projects that Lean reads.
-No `src/`, so not `compiled`; no object outlives a call, so not
-`lifecycle`. The output of Lean it parses (`#print axioms`, counterexamples)
-comes from the user's own toolchain, and has an oracle row below.
+spec: the Lean model implements zutable's documented semantics.
+emits: the package writes Lean source and Lake projects that Lean reads.
+There is no C layer, so it is not compiled; no object outlives a call, so
+it has no lifecycle. The output of Lean it parses (the axiom listing and
+counterexamples) comes from the user's own toolchain, and has an oracle
+row below.
 
 ## Boundaries
 
