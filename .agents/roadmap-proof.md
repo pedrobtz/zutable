@@ -138,6 +138,19 @@ reason recorded in the design.
 - The design records go or no-go and the cold and warm `lake build` times,
   and confirms or reopens D13.
 
+**Deviations.**
+
+- The goldens are R source (`tests/testthat/golden/**/*.txt`, one `list()`
+  expression each, read with `parse()`), not JSON: base R reads them, so
+  the golden tests run in every `R CMD check` leg, `noSuggests` included,
+  with no new dependency (2026-12-10; design §7).
+- The generator also writes `tests/testthat/golden/writer.txt`, values whose
+  R spelling the suite knows, so the writer has an oracle of its own.
+- The automatic script gained a `grind` step and takes the query's
+  definitions to unfold, `zuproof_auto [q]` (2026-12-10; design §5.5).
+- `lean.yaml` also runs the timing script, so the measurement is repeated
+  in CI.
+
 **Design.** [§5.1](design.md#51-the-lean-model-of-zutable),
 [§7](design.md#7-validating-the-model-against-zutable) and
 [§10 step 1](design.md#10-roadmap) of design.md.
