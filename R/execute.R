@@ -196,18 +196,39 @@ zt_run_aggregate <- function(st, cols, n) {
   }
   m <- length(groups)
   if (!is.null(st$having)) {
+    # Each aggregate over the group's input rows, the rest over the
+    # group's result row (D52, #123).
+    hv <- zt_lift_aggregates(st$having)
     keep <- logical(m)
     for (i in seq_len(m)) {
       rows <- groups[[i]]
-      scope <- c(lapply(out, zt_take, idx = i),
-                 zt_take_rows(cols, rows)[setdiff(names(cols), names(out))])
-      keep[[i]] <- isTRUE(zt_eval(st$having, scope, length(rows))[1L])
+      grp <- zt_take_rows(cols, rows)
+      scope <- lapply(out, zt_take, idx = i)
+      for (nm in names(hv$aggs)) scope[[nm]] <- zt_eval(hv$aggs[[nm]], grp, length(rows))
+      keep[[i]] <- isTRUE(zt_eval(hv$node, scope, 1L)[1L])
     }
     out <- zt_take_rows(out, which(keep))
     m <- sum(keep)
   }
   names(out) <- names(st$schema)
   list(cols = out, n = m)
+}
+
+# A node with each aggregate call replaced by a column `.zt_having<i>`,
+# and those calls, named so: list(node, aggs).
+zt_lift_aggregates <- function(node) {
+  aggs <- list()
+  lift <- function(nd) {
+    if (identical(nd$kind, "call") && identical(zt_vocab[[nd$fn]]$kind, "aggregate")) {
+      nm <- paste0(".zt_having", length(aggs) + 1L)
+      aggs[[nm]] <<- nd
+      return(zt_node("col", name = nm, type = nd$type, nullable = TRUE, aggregate = FALSE))
+    }
+    if (!is.null(nd$args)) nd$args <- lapply(nd$args, lift)
+    nd
+  }
+  node <- lift(node)
+  list(node = node, aggs = aggs)
 }
 
 # --- aggregates through the kernel's grp_reduce() (Stage 14) ------------------

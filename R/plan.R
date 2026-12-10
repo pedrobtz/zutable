@@ -203,7 +203,13 @@ zt_plan_aggregate <- function(by, sel, having, input, env, call) {
   hv <- NULL
   if (!is.null(having)) {
     scope <- new_schema(c(out$fields, input$fields[setdiff(names(input), names(out))]))
-    hv <- zt_translate(having, scope, env, call)
+    # Names outside an aggregate read the result, whose columns win; an
+    # aggregate's arguments read the group's input rows (D52, #123).
+    hv <- zt_translate(having, scope, env, call, agg_schema = input)
+    if (zt_has_window(hv)) {
+      zutable_abort("syntax", "over() is for a query without `by` or aggregates",
+                    call = call)
+    }
     if (!identical(hv$type$id, "bool")) {
       zutable_abort("type", sprintf("`having` must be a condition (bool); it is %s",
                                     zt_format_type(hv)), call = call)
@@ -217,6 +223,12 @@ zt_plan_aggregate <- function(by, sel, having, input, env, call) {
     }
   }
   zt_step("aggregate", out, by = by, exprs = exprs, having = hv)
+}
+
+# Whether a node holds an over() anywhere.
+zt_has_window <- function(node) {
+  if (identical(node$kind, "window")) return(TRUE)
+  any(vapply(node$args, zt_has_window, NA))
 }
 
 # Columns a node mentions outside any aggregate, other than the keys (a

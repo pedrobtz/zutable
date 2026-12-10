@@ -42,8 +42,9 @@
 #' @param by Groups: a column, `.(a, b)`, `.(name = expression)` or a
 #'   character vector of column names. `NA` is a group, and groups come in
 #'   order of first appearance, `by` columns first in the result.
-#' @param having A condition on the groups, naming result columns or
-#'   aggregating input ones.
+#' @param having A condition on the groups. A name outside an aggregate is
+#'   a result column; an aggregate's arguments read the group's input rows,
+#'   so it may not aggregate a column only the result has.
 #' @param update An update: `col := value` or a block of them; see
 #'   [zutable-update].
 #' @param order Sort keys.

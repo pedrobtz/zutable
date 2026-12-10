@@ -34,10 +34,30 @@ zt_lit_node <- function(value, type = NULL, adaptable = TRUE) {
 # are columns; any other name is a caller variable whose value enters as a
 # constant, and a sub-expression that mentions no column is evaluated once
 # in the caller's frame (§5.4). `..name` forces the caller's variable.
-zt_translate <- function(expr, schema, env, call = NULL) {
+# `agg_schema`, for `having`, is the schema an aggregate's arguments read
+# (the input's), where a name only `schema` has is refused (D52, #123).
+zt_translate <- function(expr, schema, env, call = NULL, agg_schema = NULL) {
   ctx <- list(schema = schema, env = env, call = call,
-              columns = names(schema))
+              columns = names(schema), agg_schema = agg_schema)
   zt_tr(expr, ctx)
+}
+
+# The context of an aggregate's arguments in `having`: the group's input
+# rows. A name of the result that the input lacks cannot be aggregated.
+zt_agg_ctx <- function(ctx, fn, args) {
+  result_only <- setdiff(ctx$columns, names(ctx$agg_schema))
+  for (nm in result_only) {
+    if (any(vapply(args, function(a) zt_mentions_column(a, nm), NA))) {
+      zutable_abort("type", sprintf(paste(
+        "in `having`, an aggregate reads the input's columns; `%s` is a",
+        "column of the result only, so `%s()` cannot aggregate it"
+      ), nm, fn), call = ctx$call)
+    }
+  }
+  ctx$schema <- ctx$agg_schema
+  ctx$columns <- names(ctx$agg_schema)
+  ctx$agg_schema <- NULL
+  ctx
 }
 
 zt_tr <- function(expr, ctx) {
@@ -85,6 +105,9 @@ zt_tr <- function(expr, ctx) {
   args <- as.list(expr)[-1L]
   if (!is.null(names(args)) && any(nzchar(names(args)))) {
     args <- zt_match_named(entry, args, ctx)
+  }
+  if (entry$kind == "aggregate" && !is.null(ctx$agg_schema)) {
+    ctx <- zt_agg_ctx(ctx, entry$name, args)
   }
   nodes <- lapply(args, zt_tr, ctx = ctx)
   zt_type_call(entry, nodes, ctx)
@@ -332,6 +355,9 @@ zt_eval <- function(node, cols, n) {
       }
       entry <- zt_vocab[[node$fn]]
       vals <- lapply(node$args, zt_eval, cols = cols, n = n)
+      # An aggregate reads its group's n rows: a constant is repeated over
+      # them, as SQL has it (#124).
+      if (identical(entry$kind, "aggregate")) vals <- lapply(vals, zt_recycle_n, n = n)
       types <- lapply(node$args, function(a) a$type)
       out <- entry$impl(vals, types, node$type, n)
       out

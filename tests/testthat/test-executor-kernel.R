@@ -220,3 +220,41 @@ test_that("every aggregate of the vocabulary agrees, kernel and reference (Stage
     expect_identical(plain(u), plain(r), info = paste("rows", n))
   }
 })
+
+test_that("having resolves names alike, kernel and reference (#123, #124)", {
+  withr::local_seed(123)
+  df <- bracket_frame(400L)
+  z <- as_zutable(df)
+  one <- 1
+  queries <- list(
+    # An aggregate over a name the result shadows reads the input.
+    function() z[, .(px = sum(px)), by = g, having = max(px) > 4],
+    function() z[, .(px = sum(px)), by = g, having = sum(px) > 0],
+    function() z[, .(px = sum(px)), by = g, having = sum(px * 1) > 0],
+    function() z[, .(px = sum(px)), by = g, having = sum(coalesce(px, 0)) > 0],
+    function() z[, .(px = sum(px)), by = g, having = px > 0 & sum(px + k) > 0],
+    function() z[, .(px = sum(px)), by = g, having = count(px) > 60L],
+    function() z[, .(k = mean(px)), by = g, having = count(k) > 50L & mean(k) > 1],
+    # A key is a result column outside an aggregate and the input's inside.
+    function() z[, .(s = sum(px)), by = g, having = count(g) > 60L],
+    function() z[, .(m = mean(px), n = count()), by = .(g, flag),
+                 having = mean(px) > 0 & n > 5L & max(k) == 7L],
+    # NA groups, no rows, and a summary over no rows.
+    function() z[, .(px = max(px)), by = k, having = is.na(k) | count(k) > 80L],
+    function() z[px > 100, .(px = sum(px)), by = g, having = max(px) > 0],
+    function() z[px > 100, .(px = sum(px)), having = count(px) == 0L],
+    # A constant is repeated over the group's rows (#124), ..name forces it.
+    function() z[, .(c = count(one)), by = g],
+    function() z[, .(s = sum(px)), by = g, having = count(..one) > 60L]
+  )
+  for (i in seq_along(queries)) {
+    expect_identical(plain(with_executor("kernel", queries[[i]]())),
+                     plain(with_executor("reference", queries[[i]]())), info = i)
+  }
+  for (ex in c("kernel", "reference")) {
+    expect_error(with_executor(ex, z[, .(s = sum(px)), by = g, having = max(s) > 0]),
+                 class = "zutable_type_error")
+    expect_error(with_executor(ex, z[, .(n = count()), by = .(h = g), having = count(h) > 1L]),
+                 class = "zutable_type_error")
+  }
+})
