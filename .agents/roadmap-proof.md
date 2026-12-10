@@ -1,4 +1,512 @@
-# zulean roadmap
+# zuproof: roadmap
 
-The stages to v0.1.0, each with its exit criteria. Each stage is tracked
-as a sub-issue of the repository's v0.1.0 issue.
+Status: draft 2026-12-10. Implements [design.md](design.md).
+Target: v0.1.0, the first release: on r-universe first, then CRAN once
+`zutable` is there (see [Stage 10](#stage-10--v010-readiness)).
+Tracking: [v0.1.0 (#1)](https://github.com/pedrobtz/zuproof/issues/1), with
+one sub-issue per stage.
+
+## Stages
+
+<!-- markdownlint-disable MD013 -->
+| Stage | Title | CI | Issue | Pull request | Done |
+| --- | --- | --- | --- | --- | --- |
+| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | | |
+| 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | | |
+| 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | | |
+| 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | | |
+| 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | | |
+| 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
+| 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
+| 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
+| 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | | |
+| 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | | |
+| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuproof/issues/12) | | |
+| 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuproof/issues/13) | | |
+<!-- markdownlint-enable MD013 -->
+
+Two kinds of test run throughout. **Golden tests** compare `zutable`'s
+results with rows the Lean model computed. The rows are committed under
+`tests/testthat/golden/`, so these tests run in every `R CMD check` leg
+without Lean. **Lean tests** need a toolchain and skip without one. They
+run in the package's own `lean.yaml` workflow, which also regenerates the
+goldens and fails if they differ from the committed ones.
+
+## Stage 0 — Package identity
+
+**Issue.** [#2](https://github.com/pedrobtz/zuproof/issues/2), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** A pure-R package skeleton with its real identity, its dependency
+on `zutable`, and the CI and assurance wiring every later stage builds on.
+
+**Work.**
+
+- `DESCRIPTION`: real Title, Description and `Authors@R` (`aut`, `cre`,
+  `cph`); `Imports: zutable (>= 0.1.0)` with `Remotes: pedrobtz/zutable`,
+  since `zutable` is on neither CRAN nor r-universe yet; `testthat (>= 3.2.0)`.
+- Remove the scaffold's C layer (`src/`, `useDynLib`): the design plans no
+  `src/`, so the package is not `compiled`.
+- `.Rbuildignore`: add `^lean$` (D6) and `^tools$`.
+- `R-CMD-check` caller: add the `{"os": "windows-latest", "r": "devel"}`
+  runner row.
+- `assurance.yml` caller with `ungated-jobs: fail`; `.agents/assurance.md`
+  as drafted with this roadmap.
+- Test runner: `tools/ci-run-tests.R`, which runs the suite shuffled, prints
+  its seed and runs with coverage on; the workflows call it.
+- A skip helper `skip_if_no_lean()` in `tests/testthat/helper-lean.R`.
+
+**Tests.**
+
+- Suite order independence: the shuffled runner with a printed seed, in
+  `tools/ci-run-tests.R`.
+- `skip_if_no_lean()`: skips with `PATH` emptied (`withr::local_envvar`),
+  in `tests/testthat/test-helper-lean.R`.
+
+**Exit criteria.**
+
+- `R CMD check` passes on the quick r-actions profile, with no `src/`.
+- `assurance.yml` passes on the pull request.
+- Every check of the quick profile finishes in under five minutes on the
+  pull request.
+- `DESCRIPTION` has no scaffold placeholder text.
+
+**Design.** [§3](design.md#3-scope), [D6](design.md#11-decisions) and
+[D9](design.md#11-decisions).
+
+## Stage 1 — Spike: model core and golden harness
+
+**Issue.** [#3](https://github.com/pedrobtz/zuproof/issues/3), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** Decide go or no-go. Either a minimal Lean model agrees with
+`zutable` on golden tables, one claim is proven by the automatic script and
+`lake build` from R is fast enough, or the package stops here with the
+reason recorded in the design.
+
+**Work.**
+
+- `lean/`: a Lake project `zuproof`, library `ZuProof` (D12), with a pinned
+  `lean-toolchain` and the dependencies D13 fixes (core and Plausible). Types
+  `int32`, `string` and `bool`; `Table` as `List (Row s)`; `filter`,
+  `project`, and `aggregate` with `sum` and `count`. `sum` of `int32` gives
+  `float64` in `zutable`, so `float64` is in the model from here, as `Float`,
+  compared with a tolerance (§7).
+- **The golden harness, before the code it checks:** a Lean executable
+  `lean/GenGolden.lean` that evaluates a fixed set of test plans on
+  generated tables (`NA`, empty, single-row, duplicate keys, ties) and
+  writes inputs and expected rows to `tests/testthat/golden/` as JSON, with
+  the seed and Lean version in each file. Test plans are written by hand on
+  both sides until Stage 3 has a translator.
+- `tools/golden.sh`: regenerates the goldens.
+- `.github/workflows/lean.yaml`, gated by `changes` per the shared CI
+  rules: installs elan, caches `.lake`, runs `lake build`, regenerates the
+  goldens and fails on a diff, then runs the Lean tests.
+- A timing script that runs `lake build` of a one-query project from R,
+  cold and warm. Its numbers go into the design next to D13.
+
+**Tests.**
+
+- Model vs `zutable`'s local executor on every golden case (reference
+  implementation, row for row), in `tests/testthat/test-golden-core.R`.
+- Goldens fresh: regenerated equal to committed, in `lean.yaml`.
+- One known-true claim proven by the automatic script, and one known-false
+  claim not proven, in `lean/Test/Spike.lean`.
+
+**Exit criteria.**
+
+- The golden comparison passes in the quick `R CMD check`, and fails when
+  one committed expected row is edited by hand.
+- `lean.yaml` is green and finishes in under five minutes with a warm cache.
+- The design records go or no-go and the cold and warm `lake build` times,
+  and confirms or reopens D13.
+
+**Design.** [§5.1](design.md#51-the-lean-model-of-zutable),
+[§7](design.md#7-validating-the-model-against-zutable) and
+[§10 step 1](design.md#10-roadmap) of design.md.
+
+## Stage 2 — Vocabulary model and the DuckDB oracle
+
+**Issue.** [#4](https://github.com/pedrobtz/zuproof/issues/4), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `full — first Suggests guard (duckdb): nosuggests must see the
+golden tests skip cleanly, and later stages extend these tests`.
+
+**Goal.** Every `zt_vocab` entry on `bool`, `int32`, `string` and `date`
+has a Lean definition with its NA rule, a golden case, and agreement with
+both of `zutable`'s executors.
+
+**Work.**
+
+- `date` in the model; one `Zt` definition per vocabulary entry in scope,
+  with its NA rule (D46 in `zutable`).
+- The vocabulary name table of §5.3, in `R/`.
+- Goldens for every entry, including `int32` overflow at the range ends.
+- The DuckDB comparison: the same golden plans through `zutable`'s SQL
+  emitter on `duckdb` (`Suggests`), skipped without it.
+
+**Tests.**
+
+- Each in-scope vocabulary entry: the model vs the local executor, in
+  `tests/testthat/test-golden-vocab.R`.
+- Each in-scope vocabulary entry: the model vs the DuckDB emitter, in
+  `tests/testthat/test-golden-duckdb.R`.
+- Name table coverage: every `zt_vocab` entry on the four types is mapped,
+  in `tests/testthat/test-vocab-table.R`.
+- The `int32` range limit: overflow errors at `±2147483647 ± 1`, the same in
+  the model and in `zutable`, in `tests/testthat/test-golden-vocab.R`.
+
+**Exit criteria.**
+
+- The four tests exist, compare against the oracles named, and fail when
+  one model definition is altered.
+- A disagreement found between the model and `zutable` is filed in
+  `zutable` or fixed in the model, decided by `zutable`'s design (D4).
+- A full-profile run is green on the pull request.
+
+**Design.** [§5.1](design.md#51-the-lean-model-of-zutable),
+[§5.3](design.md#53-where-the-vocabularys-lean-names-live) and
+[§7](design.md#7-validating-the-model-against-zutable).
+
+## Stage 3 — Plan translator
+
+**Issue.** [#5](https://github.com/pedrobtz/zuproof/issues/5), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** `lean_source()` turns a `zutable` query into a Lean definition
+that compiles and computes what `zutable` computes.
+
+**Work.**
+
+- Prerequisite: request L0, a plan accessor, filed in and merged into
+  `zutable`. The stage starts when it is on `zutable`'s default branch.
+- The translator: a fold over the plan with one model function per node
+  and one `Zt` name per vocabulary call; `lean_source()` (§5.2).
+- Golden plans from Stages 1 and 2 now translated, not written by hand.
+
+**Tests.**
+
+- Translation snapshots of a fixed set of plans, in
+  `tests/testthat/test-translate.R`.
+- Generated source compiles, and evaluates on golden inputs to what
+  `zutable` returns (bytes the other side received), in
+  `tests/testthat/test-translate-lean.R` (Lean test).
+- A plan with a node outside the model is refused with a classed error
+  naming the node, in `tests/testthat/test-translate.R`.
+
+**Exit criteria.**
+
+- The three tests exist and compare against the oracles named.
+- `lean_source()` runs with no toolchain installed (D9).
+
+**Design.** [§5.2](design.md#52-from-plan-to-lean) and
+[§8 L0](design.md#8-requests-to-zutable).
+
+## Stage 4 — Claims, automatic and tested tiers, the report
+
+**Issue.** [#6](https://github.com/pedrobtz/zuproof/issues/6), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `full — first code that runs lake as a subprocess: paths and
+process handling on macOS and Windows, checked by tools/ci/platform.sh legs
+that install elan; every later stage runs through it`.
+
+**Goal.** `claim()`, `assume()` and `check()` work for row-level, key and
+total claims, through tier 1 (automatic script) and tier 2 (Plausible), and
+the report never shows a tested claim as proven.
+
+**Work.**
+
+- `claim()`, `assume()`, `check()`; claim translation (§5.4) in the forms
+  D15 fixes.
+- The Lake project writer in the cache directory; toolchain lookup,
+  `install_elan()` and `uninstall_elan()` as D14 fixes (§5.8).
+- The tactic script; Plausible with `NA`, empty groups, duplicate keys and
+  ties; counterexamples read back as R data frames.
+- The report (§5.7, without user axioms yet).
+- `tools/ci/platform.sh` with one step per OS that installs elan and runs
+  the Lean tests, under `platforms.yml`, full profile only.
+
+**Tests.**
+
+- Known-true claims reach "proven", in `tests/testthat/test-claims.R`.
+- Known-false claims: the counterexample, run through `zutable`, violates
+  the claim (round trip), in `tests/testthat/test-claims.R`.
+- Claims the script cannot close reach "tested", never "proven", in
+  `tests/testthat/test-claims.R`.
+- `check()` without a toolchain stops with a classed error, while
+  `lean_source()` works, in `tests/testthat/test-toolchain.R`.
+- Toolchain lookup order: each source in D14 found with the ones before it
+  absent, in `tests/testthat/test-toolchain.R`.
+- `install_elan()`: refuses a download whose checksum differs, writes only
+  under `R_user_dir()` (redirected to `tempdir()` in tests), and
+  `uninstall_elan()` leaves nothing behind, in
+  `tests/testthat/test-install.R` with a local fixture, no network.
+- D15 claim forms: each claim evaluated by `isTRUE()` in R on golden
+  results agrees with Lean's `decide` on the same rows; `anyDuplicated()`
+  with two arguments and aggregates inside `p` are refused, in
+  `tests/testthat/test-claims.R`.
+- Cache directory paths with spaces and non-ASCII characters, in
+  `tests/testthat/test-toolchain.R` (on the platform legs).
+
+**Exit criteria.**
+
+- The tests exist, compare against the oracles named, and the round-trip
+  test fails when the counterexample reader drops a row.
+- A full-profile run, platform legs included, is green on the pull request.
+
+**Design.** [§5.4](design.md#54-claims),
+[§5.5](design.md#55-three-tiers-of-checking),
+[§5.7](design.md#57-the-report-and-its-axioms) and
+[§5.8](design.md#58-running-lean-from-r).
+
+## Stage 5 — User translations and axioms
+
+**Issue.** [#7](https://github.com/pedrobtz/zuproof/issues/7), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** `r()` nodes work at all three levels of §5.6, `float64` claims
+can be proven under D8's assumption, and the report lists the axioms each
+proof rests on, as Lean reports them.
+
+**Work.**
+
+- D8: `float64` claims proven under the named assumption, read over `Rat`
+  (D13), and listed by the report like any other axiom. The design's own
+  example (`sum` of `int32` is `float64`) needs it.
+- Opaque constants for `r()` nodes; `lean_as()` (level 2, an `axiom` plus a
+  random differential test); level 3 derivation of vocabulary-only bodies;
+  the `@lean` roxygen tag.
+- `#print axioms` run on each proven claim, parsed into the report.
+
+**Tests.**
+
+- `#print axioms` parsing, on fixture proofs with no user axioms, one, and
+  several, against the sets Lean prints, in `tests/testthat/test-axioms.R`
+  (Lean test, with recorded outputs for the parser alone).
+- `lean_as()` on an R function that differs from its Lean definition on
+  some input: the differential test fails, in
+  `tests/testthat/test-lean-as.R`.
+- An opaque `r()` node: a key claim is still proven, in
+  `tests/testthat/test-lean-as.R`.
+- A level 3 body translates like a plan expression, in
+  `tests/testthat/test-translate.R`.
+- D8: the non-negativity claim of §1 is proven, and its report lists the
+  `float64` assumption, in `tests/testthat/test-axioms.R`.
+
+**Exit criteria.**
+
+- The tests exist, compare against the oracles named, and were seen to fail.
+- The report's axiom list for each fixture matches Lean's output exactly.
+
+**Design.** [§5.6](design.md#56-user-translations-for-r-nodes),
+[§5.7](design.md#57-the-report-and-its-axioms),
+[§6](design.md#6-where-the-guarantee-can-fail), [D7 and D8](design.md#11-decisions).
+
+## Stage 6 — Joins, distinct, sort, limit, and same()
+
+**Issue.** [#8](https://github.com/pedrobtz/zuproof/issues/8), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** The model covers the rest of the v0.1.0 plan steps, and two
+queries can be proven to give the same rows or the same total.
+
+**Work.**
+
+- `join` (equi-joins), `distinct`, `sort` (stable, `NA` last) and `limit`
+  in the model and the translator, with goldens.
+- `same()` and `same_total()`.
+
+**Tests.**
+
+- Each new step: the model vs both executors on goldens with ties,
+  duplicates and `NA`, in `tests/testthat/test-golden-steps.R`.
+- `same()` proves an equivalent rewrite, and for a non-equivalent one the
+  counterexample, run through `zutable`, gives different rows for the two
+  queries, in `tests/testthat/test-same.R`.
+
+**Exit criteria.**
+
+- The tests exist, compare against the oracles named, and were seen to fail.
+
+**Design.** [§3](design.md#3-scope),
+[§5.1](design.md#51-the-lean-model-of-zutable),
+[§5.4](design.md#54-claims) and [§1.3](design.md#13-motivating-uses).
+
+## Stage 7 — Risk example end to end
+
+**Issue.** [#9](https://github.com/pedrobtz/zuproof/issues/9), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** The design's motivating risk aggregation goes through all three
+tiers, with one claim proven by hand in `lean/Proofs/`, and the Get started
+vignette runs what it can without a toolchain.
+
+**Work.**
+
+- The risk example as a test fixture; a hand proof in
+  `lean/Proofs/loss_by_desk.lean`.
+- Statements regenerated without touching proofs; a proof whose statement
+  changed is reported as broken.
+- The Get started vignette: `eval` on for chunks that need no toolchain.
+
+**Tests.**
+
+- The hand proof checks, and after a change to the query the report says
+  "broken", in `tests/testthat/test-proofs.R`.
+- Regeneration leaves `lean/Proofs/` byte-identical, in
+  `tests/testthat/test-proofs.R`.
+
+**Exit criteria.**
+
+- The tests exist and were seen to fail.
+- The vignette builds in `R CMD check`.
+
+**Design.** [§1](design.md#1-what-zuproof-is) and
+[§5.5](design.md#55-three-tiers-of-checking).
+
+## Stage 8 — Assurance
+
+**Issue.** [#10](https://github.com/pedrobtz/zuproof/issues/10), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** `.agents/assurance.md` is complete for the kinds `spec` and
+`emits`.
+
+**Work.**
+
+- Every Boundaries and Limits row filled, or its gap filed.
+- The coverage report read; untested branches that hide a missing oracle
+  filed as issues.
+
+**Tests.**
+
+- None new; the stage reads what earlier stages wired.
+
+**Exit criteria.**
+
+- `assurance.yml` green, and every remaining `gap #<issue>` either closed
+  or moved under "After 0.1.0" with a reason.
+
+**Design.** [§7](design.md#7-validating-the-model-against-zutable) and
+[§9](design.md#9-testing).
+
+## Stage 9 — Full CI
+
+**Issue.** [#11](https://github.com/pedrobtz/zuproof/issues/11), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `full`.
+
+**Goal.** The full r-actions profile is green on the default branch's code.
+
+**Work.**
+
+- Run the full profile (`full-ci` label) and fix everything it finds:
+  every platform leg, `nosuggests`, `nold`, cran-special, the platform
+  legs that install Lean.
+
+**Tests.**
+
+- Whatever each fix needs, test first.
+
+**Exit criteria.**
+
+- A full-profile run green on the pull request, and a dispatched one green
+  on the merge commit.
+
+**Design.** [§9](design.md#9-testing).
+
+## Stage 10 — v0.1.0 readiness
+
+**Issue.** [#12](https://github.com/pedrobtz/zuproof/issues/12), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `full`.
+
+**Goal.** The package is ready to release.
+
+**Work.**
+
+- `Version: 0.1.0` and the matching `NEWS.md` heading.
+- `cran-comments.md` listing the r-actions CI legs as test environments.
+- `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
+- `Remotes:` removed if `zutable` is on CRAN by then; otherwise kept, and
+  the release goes to r-universe only.
+- `ZuProof` pinned at a tag the R package names (§5.8).
+
+**Tests.**
+
+- None new.
+
+**Exit criteria.**
+
+- A full-profile r-actions run green on the merge commit.
+
+**Design.** [§5.8](design.md#58-running-lean-from-r) and
+[D6](design.md#11-decisions).
+
+## Stage 11 — Review
+
+**Issue.** [#13](https://github.com/pedrobtz/zuproof/issues/13), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `full`.
+
+**Goal.** The release candidate is reviewed twice, and the findings fixed.
+
+**Work.**
+
+1. Critical review (`pkg-critical-review`): code, tests and style. Its
+   blocking and required findings become sub-issues of this stage's issue,
+   fixed together in one pull request.
+2. CRAN review (`pkg-cran-review`), after those fixes, every FAIL and WARN
+   resolved.
+
+**Tests.**
+
+- Each fix comes with the test that was seen to fail.
+
+**Exit criteria.**
+
+- Every blocking and required review issue closed, the `pkg-cran-review`
+  table clean, `NEWS.md` reflecting any user-visible fix, and a
+  full-profile run green on the default branch, whose head becomes the
+  release commit.
+
+**Design.** All of design.md.
+
+## After 0.1.0
+
+- [§3](design.md#3-scope): updates (`:=`), windows, lazy sources beyond
+  their plan, and `float64` proofs other than under D8: out of the v0.1.0
+  scope by design.
+- [D8](design.md#11-decisions): `float64` functions that need real analysis
+  (`sqrt`, `exp`, `log`, `^`), through the opt-in Mathlib package (D13).
+- [§8 L1 to L3](design.md#8-requests-to-zutable): list aggregate, `unnest`,
+  ordered windows in `zutable`; not needed by v0.1.0.
+- [§12](design.md#12-open-questions) Q2 (`zusmt` as a second checker), Q3
+  (Lean names in `zt_vocab`), Q4 (runtime checks for `assume()`) and Q7
+  (lineage proofs).
+
+## Blocking open questions
+
+None. Q1, Q5, Q6 and Q8 were decided on 2026-12-10 as
+[D12 to D15](design.md#11-decisions). Stage 3 waits on a dependency rather
+than a question: request [L0](design.md#8-requests-to-zutable) must be
+merged in `zutable`.

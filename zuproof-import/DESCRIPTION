@@ -1,4 +1,4 @@
-Package: zulean
+Package: zuproof
 Title: What the Package Does (One Line, Title Case)
 Version: 0.0.0.9000
 Authors@R: 
@@ -9,6 +9,9 @@ Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Suggests: 
+    knitr,
+    rmarkdown,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
-URL: https://pedrobtz.github.io/zulean/
+URL: https://pedrobtz.github.io/zuproof/
+VignetteBuilder: knitr
