@@ -12,7 +12,7 @@ one sub-issue per stage.
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | [#15](https://github.com/pedrobtz/zuproof/pull/15) | 2026-12-10 |
-| 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | | |
+| 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | [#16](https://github.com/pedrobtz/zuproof/pull/16) | 2026-12-10 |
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | | |
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | | |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | | |
@@ -137,6 +137,19 @@ reason recorded in the design.
 - `lean.yaml` is green and finishes in under five minutes with a warm cache.
 - The design records go or no-go and the cold and warm `lake build` times,
   and confirms or reopens D13.
+
+**Deviations.**
+
+- The goldens are R source (`tests/testthat/golden/**/*.txt`, one `list()`
+  expression each, read with `parse()`), not JSON: base R reads them, so
+  the golden tests run in every `R CMD check` leg, `noSuggests` included,
+  with no new dependency (2026-12-10; design §7).
+- The generator also writes `tests/testthat/golden/writer.txt`, values whose
+  R spelling the suite knows, so the writer has an oracle of its own.
+- The automatic script gained a `grind` step and takes the query's
+  definitions to unfold, `zuproof_auto [q]` (2026-12-10; design §5.5).
+- `lean.yaml` also runs the timing script, so the measurement is repeated
+  in CI.
 
 **Design.** [§5.1](design.md#51-the-lean-model-of-zutable),
 [§7](design.md#7-validating-the-model-against-zutable) and

@@ -32,7 +32,8 @@ One row per boundary the package crosses. An oracle knows the answer:
 <!-- markdownlint-disable MD013 -->
 | Boundary | Oracle | Carried by |
 | --- | --- | --- |
-| Lean model vs `zutable` local executor | reference implementation: golden rows from the model, row for row | gap #3 |
+| Lean model vs `zutable` local executor: `filter`, `project`, `aggregate` with `sum` and `count`, on `int32`, `float64`, `string`, `bool` | reference implementation: golden rows from the model, row for row; goldens regenerated equal to the committed ones by `lean.yaml` | `tests/testthat/test-golden-core.R` |
+| Lean model vs `zutable` local executor: every other `zt_vocab` entry on `bool`, `int32`, `string`, `date` | reference implementation: golden rows from the model, row for row | gap #4 |
 | Lean model vs `zutable` DuckDB emitter | reference implementation: the same goldens through `zutable`'s SQL emitter | gap #4 |
 | plan to Lean source | bytes the other side received: Lean compiles it and evaluates it to `zutable`'s result | gap #5 |
 | claim to Lean theorem | round trip: a counterexample, run through `zutable`, violates the claim | gap #6 |

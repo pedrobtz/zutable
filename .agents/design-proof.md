@@ -199,10 +199,16 @@ A Lean library, `ZuProof`, shipped in the package repository under
   `Bool`, `string` as `String` compared by bytes (D45), `date` as days
   since the epoch, `float64` as `Float` (D8). Every column value is an
   `Option`, and a NOT NULL column's schema entry carries a proof that it
-  is never `none`.
+  is never `none`. The `int32` range is symmetric,
+  `-2147483647 .. 2147483647`, because R's `NA_integer_` takes `-2^31`
+  (2026-12-10, Stage 1).
 - **Tables.** A table of schema `s` is a `List (Row s)`. Order is part
   of the value, because `zutable` defines row order for every operation
-  (D22).
+  (D22). `Row s` is a Lean structure with one `Option` field per column,
+  so a plan reads `fun r => r.desk` as §5.2 sketches, and the plan steps
+  are generic over the row type (2026-12-10, Stage 1: the spike's
+  lemmas and claims went through with structures and core's list
+  lemmas alone).
 - **Plan steps.** One function per step, written to follow `zutable`'s
   design text: `filter` keeps rows whose predicate is `some true`;
   grouping keeps groups in order of first appearance and makes `none`
@@ -263,8 +269,12 @@ the input, are hypotheses: `zuproof::assume(q, !anyDuplicated(id))`.
 ### 5.5 Three tiers of checking
 
 1. **Automatic.** `zuproof` tries a fixed tactic script on each theorem:
-   unfolding the model, then `simp`, `omega` and `decide`. Many row-level
-   claims about `filter`, `select` and integer arithmetic close here.
+   unfolding the query and the model, then `simp` with the model's
+   lemmas, `omega`, `grind` and `decide` (`zuproof_auto`, in
+   `ZuProof.Tactic`). Many row-level claims about `filter`, `select` and
+   integer arithmetic close here. `grind` joined the script in the spike
+   (2026-12-10): "every group has a row" needs a model lemma whose
+   hypothesis `simp` has rewritten, and `grind` finds it by e-matching.
 2. **Tested.** If no proof is found, Plausible tests the theorem on
    random tables, with `NA`s, empty groups, duplicate keys and ties. A
    counterexample is printed back as a small R data.frame.
@@ -354,10 +364,21 @@ The model is executable, so it is also an oracle:
 - A Lean program evaluates each test plan on generated tables, with
   `NA`, empty and single-row tables, duplicate keys and ties, and writes
   inputs and expected rows to `tests/testthat/golden/`.
+- A golden file is R source, one `list()` expression of typed vectors,
+  read with base R's `parse()`, so the golden tests run in every
+  `R CMD check` leg with no dependency beyond `zutable`: strings are
+  ASCII with `\u{...}` escapes, and doubles that are not whole numbers
+  below `2^53` are C99 hexadecimal literals, which R reads without
+  rounding. Each file records its plan, its query, its seed and the
+  Lean version that wrote it. The generator also writes values whose R
+  spelling the suite knows, to check the writer itself. Chosen over
+  JSON, which needs a package to read (2026-12-10, Stage 1).
 - R tests run the same plans in `zutable`'s local executor and, where
   installed, through its DuckDB emitter, and compare row for row,
   exactly except for `float64`, which is compared with a tolerance and
-  reported.
+  reported. The tolerance is `all.equal()`'s, `sqrt(.Machine$double.eps)`,
+  relative to the larger of 1 and the expected value; `NA`, `NaN` and
+  the infinities equal only themselves (2026-12-10, Stage 1).
 - Every vocabulary entry has at least one golden case, so a new entry
   without a model fails.
 
@@ -400,6 +421,14 @@ still leave the local executor.
 
 The order of work, its stages and their exit criteria are in
 [roadmap.md](roadmap.md).
+
+**The spike (Stage 1) says go, 2026-12-10.** The model agrees with
+`zutable`'s local executor on every golden case of `filter`, `project`
+and `aggregate` with `sum` and `count`; the automatic script proves
+eight known-true claims and not the known-false one, for which Plausible
+finds a counterexample; and `lake build` of a one-query project from R
+takes about a second once ZuProof is built. D13 is confirmed; its entry
+has the measurements.
 
 ## 11. Decisions
 
@@ -449,6 +478,32 @@ The order of work, its stages and their exit criteria are in
   rational, so `Rat` is a sound exact reading for `+ - * /`, `pmax`,
   `sum`, `mean` and comparisons. The spike (roadmap Stage 1) can reopen
   this if the automatic script closes too few claims without Mathlib.
+  **Confirmed by the spike, 2026-12-10.** `lean-toolchain` pins
+  `leanprover/lean4:v4.36.0`, the newest stable Lean, which Plausible
+  also tags; Plausible is pinned to `v4.36.0`. Neither Batteries nor
+  Mathlib was needed: every model lemma (`firstKeys` has no duplicates,
+  a row's group is never empty) is proven from core's list lemmas, and
+  the automatic script closes all eight spike claims (row-level after
+  `filter` and after `by`, one row per key on `string` and `int32` keys,
+  row counts) with `simp`, `omega` and core's `grind`. `lake build` of a
+  one-query project from R (`tools/lake-timing.R`: a Lake package
+  requiring ZuProof by path, one query, two claims):
+
+  | Where | Cold | Warm (query edited) | No-op |
+  | --- | --- | --- | --- |
+  | Mac, Intel i5-8500B, macOS 15.7, R 4.6.2 | 5.3 s | 1.0 s | 0.2 s |
+  | CI, `ubuntu-latest`, R 4.6.2, first run | 2.6 s | 0.7 s | 0.2 s |
+  | CI, the same commit rerun | 3.6 s | 0.4 s | 0.1 s |
+
+  `lean.yaml` as a whole took 1m13s with no cache (the toolchain
+  downloaded, ZuProof, Plausible and the Lean tests built in 9 s) and
+  1m01s with a warm cache (`lake build` 0.2 s; most of the rest installs
+  R for the timing script).
+
+  Cold is a first build with the toolchain already installed: it
+  clones Plausible and compiles ZuProof. The toolchain itself is a
+  one-off download, 76 s on the same machine. `float64` claims were not
+  tried: they need D8's reading over `Rat` (Stage 5).
 - **D14 (Q6).** `check()` looks for the toolchain in order: the option
   `zuproof.elan_home` or `ZUPROOF_ELAN_HOME`, elan's `ELAN_HOME`,
   `Sys.which("lake")`, `~/.elan/bin` (often not on the `PATH` in GUI
@@ -506,6 +561,6 @@ The order of work, its stages and their exit criteria are in
 - Query.jl standalone commands:
   <https://www.queryverse.org/Query.jl/stable/standalonequerycommands/>
 - Plausible: <https://github.com/leanprover-community/plausible>
-- Not checked: whether Plausible and Batteries build
-  on the Lean version `zuproof` would pin; how long `lake build` takes
-  for a generated project.
+- Checked by the spike (Stage 1, 2026-12-10): Plausible builds on Lean
+  v4.36.0, the version `zuproof` pins, and how long `lake build` takes
+  for a one-query project (D13). Batteries was not needed.
