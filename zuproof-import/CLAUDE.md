@@ -33,7 +33,10 @@ gave it its identity: a pure-R package importing `zutable`, with the CI
 wiring. Stage 1, the design's go/no-go spike, said go: the Lean model of
 `filter`, `project` and `aggregate` (`sum`, `count`) agrees with `zutable` on
 the goldens, the automatic script proves the spike's claims, and D13 is
-confirmed (design §10, D13). The roadmap in `.agents/roadmap.md` takes it to
+confirmed (design §10, D13). Stage 2 models all 52 `zt_vocab` entries
+on `bool`, `int32`, `string` and `date` and checks them against both of
+`zutable`'s executors, local and DuckDB; it found five `zutable` bugs
+(zutable#117 to #121). The roadmap in `.agents/roadmap.md` takes it to
 v0.1.0.
 
 ## Versions and dependents
@@ -70,15 +73,24 @@ To be written as stages land; see `.agents/design.md`. There is no
 `src/`: the scaffold's C layer was removed in Stage 0, and the design plans
 none, so the package is not `compiled`.
 
+`R/vocabulary.R` holds the vocabulary name table (design §5.3):
+`vocab_lean_table`, one row per `zt_vocab` entry and signature in scope
+(`entry`, `args` as `?vocabulary` writes them, `lean`), and
+`vocab_lean_name(entry, types)`, which the translator (Stage 3) uses.
+
 `lean/` is the Lake project `zuproof` (D6, D12), pinned to Lean and
 Plausible `v4.36.0` (D13):
 
-- `ZuProof/` the model: `Types` (`Ty`, the `int32` range), `Table` (`Table`,
-  `filter`, `project`, `aggregate`, `aggregateAll`), `Zt` (vocabulary),
+- `ZuProof/` the model: `Types` (`Ty`, the `int32` range, `Date`,
+  `Failure`), `Table` (`Table`, `filter`, `project`, `aggregate`,
+  `aggregateAll`, `guard`), `Zt` (the vocabulary: `Zt/Arith`, `Compare`,
+  `String`, `Date`, `Aggregate`, `Cast`),
   `Lemmas` (proven once, in the `zuproof` simp set), `Tactic`
   (`zuproof_auto [q]`, the automatic script).
-- `Golden/` test code: `Write` (prints tables as R source), `Core` (the
-  Stage 1 test plans, their row structures and inputs).
+- `Golden/` test code: `Write` (prints tables and golden files as R
+  source), `Core` (the Stage 1 test plans, their row structures and
+  inputs), `Vocab` (the Stage 2 plans, one or more per vocabulary entry,
+  each recording the entries it exercises).
 - `GenGolden.lean` the `gen_golden` executable; `Test/` the Lean tests,
   which pass when they build.
 
@@ -101,16 +113,30 @@ inputs and the model's rows to `tests/testthat/golden/core/<plan>.txt` as R
 source, and `test-golden-core.R` runs the same plan, written by hand in
 `helper-golden-plans.R`, in `zutable` and compares row for row. Helpers in
 `helper-golden.R`: `read_golden()`, `golden_case()`, `golden_table()`,
-`golden_diff()`, `expect_golden()`. They need no Lean, so they run in every
-`R CMD check` leg. Lean tests live in `lean/Test/` and run in `lean.yaml`.
-A new plan goes in `lean/Golden/Core.lean` and `helper-golden-plans.R`
-under the same name, then `tools/golden.sh`. The suite runs
+`golden_diff()`, `golden_diff_values()`, `expect_golden()`. They need no
+Lean, so they run in every `R CMD check` leg. Lean tests live in
+`lean/Test/` and run in `lean.yaml`. A new plan goes in
+`lean/Golden/Core.lean` or `Vocab.lean` and `helper-golden-plans.R` under
+the same name, then `tools/golden.sh`.
+
+Stage 2 adds `golden/vocab/` and three tests: `test-golden-vocab.R`
+(model vs the local executor, and the `int32` limit), `test-golden-duckdb.R`
+(core and vocab goldens through `zutable`'s SQL emitter on DuckDB; skips
+without `duckdb` or `DBI`), and `test-vocab-table.R` (the name table vs
+`zutable`'s `?vocabulary` page and the goldens). `helper-duckdb.R` reaches
+`zutable`'s internal `zt_sql_expr()` with `getFromNamespace()`, by the
+maintainer's choice (design §7), and only there. `helper-golden-known.R`
+lists the disagreements filed in `zutable`: the comparisons leave them out,
+and each has a test that skips naming its issue and fails once it is fixed,
+so remove the entry with the fix. `helper-vocab.R` reads the
+`?vocabulary` page. The suite runs
 shuffled everywhere (`tests/testthat.R` sets `shuffle = TRUE` and prints the
 seed), so a test never relies on another's leftovers, and a function defined
 at file scope in a test file is not there for the others: put shared code in
 `tests/testthat/helper-*.R`. Helpers: `skip_if_no_lean()`
 (`helper-lean.R`, skips without `lake` on the `PATH`) and `root_file()`
-(`helper-runner.R`). Runtime: about two seconds.
+(`helper-runner.R`). Runtime: about fifteen seconds, most of it the
+vocab goldens on both executors.
 
 ## Continuous integration
 

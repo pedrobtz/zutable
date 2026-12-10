@@ -33,8 +33,9 @@ One row per boundary the package crosses. An oracle knows the answer:
 | Boundary | Oracle | Carried by |
 | --- | --- | --- |
 | Lean model vs `zutable` local executor: `filter`, `project`, `aggregate` with `sum` and `count`, on `int32`, `float64`, `string`, `bool` | reference implementation: golden rows from the model, row for row; goldens regenerated equal to the committed ones by `lean.yaml` | `tests/testthat/test-golden-core.R` |
-| Lean model vs `zutable` local executor: every other `zt_vocab` entry on `bool`, `int32`, `string`, `date` | reference implementation: golden rows from the model, row for row | gap #4 |
-| Lean model vs `zutable` DuckDB emitter | reference implementation: the same goldens through `zutable`'s SQL emitter | gap #4 |
+| Lean model vs `zutable` local executor: every other `zt_vocab` entry on `bool`, `int32`, `string`, `date` | reference implementation: golden rows from the model, row for row, and the value error where the model has no result; goldens regenerated equal to the committed ones by `lean.yaml`; disagreements filed in `zutable` and skipped naming the issue (design §7) | `tests/testthat/test-golden-vocab.R` |
+| Lean model vs `zutable` DuckDB emitter | reference implementation: the core and vocab goldens through `zutable`'s SQL emitter on DuckDB, row for row | `tests/testthat/test-golden-duckdb.R` |
+| `zt_vocab` (its `?vocabulary` page) to the vocabulary name table | reference implementation: the page `zutable` generates from `zt_vocab`, every entry and signature in scope; the Lean names the Lean compiler resolved in the goldens | `tests/testthat/test-vocab-table.R` |
 | plan to Lean source | bytes the other side received: Lean compiles it and evaluates it to `zutable`'s result | gap #5 |
 | claim to Lean theorem | round trip: a counterexample, run through `zutable`, violates the claim | gap #6 |
 | `#print axioms` output to the report | fixture proofs whose axiom sets are known, as Lean prints them | gap #7 |
@@ -48,4 +49,4 @@ One row per limit the package enforces. "Straddled by" is the test of
 
 | Limit | Unit | Straddled by |
 | --- | --- | --- |
-| `int32` range | integer value | gap #4 |
+| `int32` range | integer value | `tests/testthat/test-golden-vocab.R` ("int32 overflow errors at +-2147483647 +- 1"): `+`, `-`, `*` and `cast()` from text at `limit - 1`, `limit`, `limit + 1` at both ends, in the model and the local executor; DuckDB in `test-golden-duckdb.R` |

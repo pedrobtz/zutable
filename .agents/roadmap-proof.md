@@ -13,7 +13,7 @@ one sub-issue per stage.
 | --- | --- | --- | --- | --- | --- |
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuproof/issues/2) | [#15](https://github.com/pedrobtz/zuproof/pull/15) | 2026-12-10 |
 | 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | [#16](https://github.com/pedrobtz/zuproof/pull/16) | 2026-12-10 |
-| 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | | |
+| 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | | 2026-12-10 |
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | | |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | | |
 | 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
@@ -194,6 +194,23 @@ both of `zutable`'s executors.
 - A disagreement found between the model and `zutable` is filed in
   `zutable` or fixed in the model, decided by `zutable`'s design (D4).
 - A full-profile run is green on the pull request.
+
+**Deviations.**
+
+- The DuckDB comparison calls `zutable`'s internal emitter,
+  `zt_sql_expr()`, through `utils::getFromNamespace()` in the test helpers
+  only, by the maintainer's choice of 2026-12-10, until `zutable` exports
+  an entry point (its emitters are After 0.1.0 there); the tests skip
+  naming the function if it goes. `zutable` has no plan-level emitter, so
+  the helper composes one `SELECT` per plan step around the emitted
+  expressions (design §7).
+- `zt_vocab` is not exported: the name table's coverage test reads
+  `zutable`'s `?vocabulary` page through `tools::Rd_db()` (design §5.3).
+- Every one of the 52 entries has a signature in scope, so all are
+  modelled, `sqrt`, `exp`, `log`, `^`, `/` and `mean` with Lean's `Float`.
+- Five disagreements were found and filed in `zutable` (#117 to #121);
+  their cases are skipped, naming the issue, by a test that fails once
+  the issue is fixed (design §7).
 
 **Design.** [§5.1](design.md#51-the-lean-model-of-zutable),
 [§5.3](design.md#53-where-the-vocabularys-lean-names-live) and
