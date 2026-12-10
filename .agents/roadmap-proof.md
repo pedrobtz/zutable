@@ -185,8 +185,9 @@ that compiles and computes what `zutable` computes.
 
 **Work.**
 
-- Prerequisite: request L0, a plan accessor, filed in and merged into
-  `zutable`. The stage starts when it is on `zutable`'s default branch.
+- Prerequisite: request L0, a plan accessor, filed as
+  [pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116) and
+  merged into `zutable`. The stage starts when it is on `zutable`'s default branch.
 - The translator: a fold over the plan with one model function per node
   and one `Zt` name per vocabulary call; `lean_source()` (§5.2).
 - Golden plans from Stages 1 and 2 now translated, not written by hand.
