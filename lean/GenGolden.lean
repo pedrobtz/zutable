@@ -1,5 +1,7 @@
 import Golden.Core
 import Golden.Vocab
+import Golden.Gen.Core
+import Golden.Gen.Vocab
 
 /-!
 # The golden generator
@@ -7,23 +9,22 @@ import Golden.Vocab
 `lake exe gen_golden <dir>` writes, as R source (`Golden.Write`):
 
 - `<dir>/core/<plan>.txt`, one file per Stage 1 plan: the plan's query,
-  every input table, and the model's result on it;
+  every input table as the plan read it, and the model's result on it;
 - `<dir>/vocab/<plan>.txt`, one file per Stage 2 plan, the same, with the
   vocabulary entries the plan exercises and, for an input on which
   `zutable` raises a value error, that failure instead of a result;
 - `<dir>/writer.txt`, values whose R spelling the R suite knows, to check
   the writer itself.
 
-`tools/golden.sh` runs it into `tests/testthat/golden/`, and `lean.yaml`
-fails when the files it writes differ from the committed ones.
+The plans are the translator's: `Golden/Gen/` is what `zuproof`'s
+translator writes for the R plans of `tests/testthat/helper-golden-plans.R`
+(`tools/golden-plans.R`); `Golden.Core` and `Golden.Vocab` hold their
+inputs. `tools/golden.sh` runs both into `tests/testthat/golden/`, and
+`lean.yaml` fails when the files they write differ from the committed
+ones.
 -/
 
 open Golden Golden.Core
-
-/-- A Stage 1 plan, as the writer takes it. -/
-def corePlan (p : Golden.Core.Plan) : GPlan :=
-  { name := p.name, query := p.query,
-    cases := Golden.Core.inputs.map fun (n, t) => (n, encode t, .ok (p.run t)) }
 
 /-- Doubles and strings at the writer's edges; `test-helper-golden.R`
 compares them with R's own values. -/
@@ -49,13 +50,13 @@ def main (args : List String) : IO UInt32 := do
   let [dir] := args
     | IO.eprintln "usage: lake exe gen_golden <dir>"; return 2
   let root := System.FilePath.mk dir
-  let sets : List (String × Nat × List GPlan) := [
-    ("core", Golden.Core.seed, Golden.Core.plans.map corePlan),
-    ("vocab", Golden.Vocab.seed, Golden.Vocab.plans.map Golden.Vocab.Plan.toGPlan)]
-  for (set, seed, plans) in sets do
+  let sets : List (String × Nat × List TPlan × (String → List (String × GTable))) := [
+    ("core", Golden.Core.seed, Golden.Gen.Core.plans, fun _ => Golden.Core.inputTables),
+    ("vocab", Golden.Vocab.seed, Golden.Gen.Vocab.plans, Golden.Vocab.inputTables)]
+  for (set, seed, plans, inputs) in sets do
     IO.FS.createDirAll (root / set)
     for p in plans do
-      match goldenFile p seed with
+      match p.toGPlan (inputs p.name) >>= (goldenFile · seed) with
       | .ok text => IO.FS.writeFile (root / set / s!"{p.name}.txt") text
       | .error e => IO.eprintln s!"{set}/{p.name}: {e}"; return 1
   IO.FS.writeFile (root / "writer.txt") writerFile

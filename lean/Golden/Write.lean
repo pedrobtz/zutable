@@ -19,26 +19,6 @@ A `date` column is `structure(c(...), class = "Date")` of its days since
 namespace Golden
 open ZuProof
 
-/-- One cell: a value of one of the model's types, or `NA`. -/
-inductive Cell where
-  | int32 (v : Option Int)
-  | float64 (v : Option Float)
-  | string (v : Option String)
-  | bool (v : Option Bool)
-  | date (v : Option Date)
-
-/-- A column of a golden table's schema, with `zutable`'s nullability. -/
-structure Column where
-  name : String
-  ty : Ty
-  nullable : Bool := true
-
-/-- A row type the writer can print: its schema, and its cells in the
-schema's order. -/
-class Row (α : Type) where
-  columns : List Column
-  cells : α → List Cell
-
 /-- A table ready to print. -/
 structure GTable where
   columns : List Column
@@ -46,6 +26,18 @@ structure GTable where
 
 def encode [Row α] (t : Table α) : GTable :=
   { columns := Row.columns α, rows := t.map Row.cells }
+
+/-- The table of row type `α` with `t`'s cells, when `t` has `α`'s schema:
+the same column names and types, in order. -/
+def decode (α : Type) [Row α] (t : GTable) : Except String (Table α) := do
+  let want := (Row.columns α).map fun c => (c.name, c.ty.name)
+  let got := t.columns.map fun c => (c.name, c.ty.name)
+  if want != got then
+    throw s!"the input's columns are {got}, the plan's {want}"
+  t.rows.mapM fun cs =>
+    match Row.ofCells cs with
+    | some r => pure r
+    | none => throw "a row's cells do not fit the plan's input"
 
 private def hexDigit (n : Nat) : Char :=
   if n < 10 then Char.ofNat (48 + n) else Char.ofNat (87 + n)
@@ -194,5 +186,39 @@ def goldenFile (p : GPlan) (seed : Nat) : Except String String := do
     ",\n".intercalate cases ++ "\n" ++
     indent 2 ")\n" ++
     ")\n"
+
+/-- A translated test plan (`tools/golden-plans.R` writes them with
+`zuproof`'s translator): its name, its `zutable` query, the entries it
+exercises, and its `run` on a golden input: the input as the plan received
+it, read back, and the model's result or failure. -/
+structure TPlan where
+  name : String
+  query : String
+  entries : List Entry := []
+  run : GTable → Except String (GTable × Except Failure GTable)
+
+/-- A translated plan `q.run` of input row type `α` and result row type
+`β`, as a `TPlan`. -/
+def TPlan.of [Row α] [Row β] (name query : String) (entries : List Entry)
+    (q : Table α → Except Failure (Table β)) : TPlan :=
+  { name, query, entries, run := fun t => do
+      let rows ← decode α t
+      pure (encode rows, (q rows).map encode) }
+
+/-- The golden plan of a translated plan on named inputs. -/
+def TPlan.toGPlan (p : TPlan) (inputs : List (String × GTable)) : Except String GPlan := do
+  let cases ← inputs.mapM fun (n, t) => do
+    let (input, result) ← (p.run t).mapError fun e => s!"{p.name} {n}: {e}"
+    pure (n, input, result)
+  pure { name := p.name, query := p.query, entries := p.entries, cases }
+
+/-- Prints a translated plan's golden file on named inputs, after a line
+`#=== <name>`, or `ERROR` and why: what the translator's Lean test reads
+(`tests/testthat/helper-lean-run.R`). -/
+def TPlan.print (p : TPlan) (inputs : List (String × GTable)) : IO Unit := do
+  IO.println s!"#=== {p.name}"
+  match p.toGPlan inputs >>= (goldenFile · 0) with
+  | .ok text => IO.print text
+  | .error e => IO.println s!"ERROR {e}"
 
 end Golden

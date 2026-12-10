@@ -6,6 +6,7 @@ list(
   lean = "4.36.0",
   seed = 20261211L,
   entries = list(
+    c(entry = ">", args = "T, T", lean = "ZuProof.Zt.gt"),
     c(entry = "case", args = "*", lean = "ZuProof.Zt.case")
   ),
   cases = list(
