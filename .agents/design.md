@@ -608,6 +608,10 @@ scan reads, the row groups it prunes, and any step that cannot leave
 the local executor. The output is plain text with one step per line,
 written to be read by a person or an agent.
 
+`zt_plan(query, schema)` returns, as a documented list with a version, the
+plan a query will have: the query is a function of its input tables, and
+the plan is built from their schemas alone (D65).
+
 ### 8.3 Rewrites
 
 Two rewrites, neither of which can change a result: a scan reads only
@@ -1189,6 +1193,45 @@ maintainer's agreement to the recommendations of 2026-11-26.
   R 4.2** on 2026-11-27: two Suggests, `decimal` and `duckdb` (the
   conformance oracle), need R >= 4.2, so an R 4.1 leg cannot install
   its dependencies and nothing could check that floor.
+
+- **D65 (C).** `zt_plan(x, schema)` returns the typed plan of a query as a
+  documented list with a version (#116). The export itself is the
+  maintainer's choice for 0.1.0, made for `zuproof`, which translates a
+  plan into Lean (its request L0); the rest is this decision.
+  - **Name (M).** `zt_plan()`, not the `plan()` the request named: an
+    exported `plan()` would mask `future::plan()` whenever zutable is
+    attached after future, and `plan(multisession)` would then reach
+    zutable. The maintainer's choice, 2026-12-10.
+  - **Signature.** `x` is the query, a function whose arguments are its
+    input tables, and comes first because `explain(x)` takes the thing it
+    explains first. A function, not a captured bracket, because a query of
+    two inputs (a join) needs names for them, and a function's arguments
+    are how R names inputs. `schema` is one schema for a query of one
+    table, or a list of schemas named by the arguments.
+  - **Without data.** `zt_plan()` calls the function once on tables of no
+    rows tagged as inputs, with a planning state set: the bracket plans
+    each statement and skips its execution, so no clause is evaluated and
+    no `r()` runs, and `join()` records itself. A value form is refused
+    when it is called, and anything else the record does not show (an
+    update, a replacement, a block in `select`, a base function, a table
+    that is not an input, a result that is not a table) when the result
+    is read, each a `zutable_syntax_error`. Outside `zt_plan()` nothing
+    changes: a join's result still carries no record, and `explain()`
+    prints what it printed.
+  - **A copy, not the record.** The shape is a copy of the record of D51
+    made by one function, not the record documented as it is. The record
+    serves `explain()` and later lineage, and is shaped by them: a source
+    with parents, steps indexed within a bracket, sort keys and `having`
+    without resolved references, type objects with classes. Version 1 of
+    the copy is a flat list of nodes with ids, in which each node comes
+    after the nodes it reads; each column reference names the node it
+    reads; expressions name vocabulary entries (`zt_vocab`); types and
+    schemas are plain lists. A change to the record changes that one
+    function, not the shape. `version` changes when an element is removed,
+    renamed or given another meaning, or when a node or an expression of a
+    new kind can occur; a new element does not change it.
+
+  2026-12-10, #116.
 
 ## 16. Order of work
 

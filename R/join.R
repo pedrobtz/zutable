@@ -60,7 +60,12 @@ join <- function(x, y, on, how = "inner", multiple = "all", na_equal = TRUE,
   } else {
     zt_join_pairs(x, y, keys, how, multiple, na_equal, call)
   }
-  zt_join_build(x, y, keys, pairs, how, suffix, call)
+  out <- zt_join_build(x, y, keys, pairs, how, suffix, call)
+  # Under zt_plan() only, a join records itself (D65).
+  if (!is.null(zt_state$planning)) {
+    out <- zt_join_record(out, x, y, keys, how, multiple, na_equal, suffix)
+  }
+  out
 }
 
 zt_choice <- function(v, choices, what, call) {
