@@ -28,7 +28,7 @@ file: `CLAUDE.md` orients, the design decides.
 
 ## Current state
 
-Scaffolded 2026-12-10 with `create-pkg.sh`; no R functionality yet. Stage 0
+Scaffolded 2026-12-10 with `create-pkg.sh`. Stage 0
 gave it its identity: a pure-R package importing `zutable`, with the CI
 wiring. Stage 1, the design's go/no-go spike, said go: the Lean model of
 `filter`, `project` and `aggregate` (`sum`, `count`) agrees with `zutable` on
@@ -36,16 +36,20 @@ the goldens, the automatic script proves the spike's claims, and D13 is
 confirmed (design §10, D13). Stage 2 models all 52 `zt_vocab` entries
 on `bool`, `int32`, `string` and `date` and checks them against both of
 `zutable`'s executors, local and DuckDB; it found five `zutable` bugs
-(zutable#117 to #121). The roadmap in `.agents/roadmap.md` takes it to
-v0.1.0.
+(zutable#117 to #121). Stage 3 exports `lean_source()`, the translator
+from `zutable::zt_plan()`'s plan to Lean (design §5.2); the golden plans
+are now its output, and a Lean test runs each against `zutable`. The
+roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
 The current version's parent issue is
 [#1](https://github.com/pedrobtz/zuproof/issues/1) for `v0.1.0`. Sibling
 packages that depend on this one: none. It depends on `zutable`, which is on
-neither CRAN nor r-universe yet (`Remotes:`), and Stage 3 needs it to export
-a plan accessor (request L0 in the design's §8), filed as [pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116).
+neither CRAN nor r-universe yet (`Remotes:`). Its plan accessor,
+`zutable::zt_plan()` (request L0 in the design's §8, `zutable` D65,
+[pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116)),
+is what the translator reads.
 
 ## Commands
 
@@ -59,13 +63,16 @@ The Lean side needs `lake` (elan in `~/.elan`; prefix
 ```sh
 (cd lean && lake build)          # ZuProof, the generator, the Lean tests
 (cd lean && lake test)           # the Lean tests alone
-tools/golden.sh                  # regenerate tests/testthat/golden/
+tools/golden.sh                  # regenerate lean/Golden/Gen/ and tests/testthat/golden/
 Rscript tools/lake-timing.R      # cold and warm lake build of one query
 ```
 
-A change to the model or to a Lean test plan is followed by
-`tools/golden.sh`, and the regenerated goldens are committed with it;
-`lean.yaml` fails when they differ.
+`tools/golden.sh` needs R with `pkgload` and `zutable` too: it first runs
+`tools/golden-plans.R`, the translator on the golden plans. A change to the
+model, the translator or a golden plan is followed by `tools/golden.sh`,
+and the regenerated files are committed with it; `lean.yaml` fails when
+they differ. The translator's Lean test runs from R:
+`PATH="$HOME/.elan/bin:$PATH" Rscript -e 'devtools::test(filter = "translate-lean")'`.
 
 ## Architecture
 
@@ -76,21 +83,46 @@ none, so the package is not `compiled`.
 `R/vocabulary.R` holds the vocabulary name table (design §5.3):
 `vocab_lean_table`, one row per `zt_vocab` entry and signature in scope
 (`entry`, `args` as `?vocabulary` writes them, `lean`), and
-`vocab_lean_name(entry, types)`, which the translator (Stage 3) uses.
+`vocab_lean_match(entry, types)` and `vocab_lean_name()` to look a call
+up, with the translator's lists of aggregates, `int32`-checked entries,
+casts and `date_trunc()` units.
+
+The translator (design §5.2), Stage 3:
+
+- `R/translate.R`: `lean_source(q, schema)`, exported, checks its
+  arguments, calls `zutable::zt_plan()` and writes `lean_file()` of
+  `lean_translate(plan, name)`. `lean_translate()` is the entry point the
+  later stages and the golden tools use: it refuses an unknown plan
+  version, then folds over the nodes, dispatching on `kind`
+  (`lean_filter()`, `lean_project()`, `lean_aggregate_step()`), and
+  translates expressions in `lean_expr()` (column, literal, call; calls in
+  `lean_call()` and `lean_aggregate_call()`). It returns the namespace's
+  lines, the vocabulary entries the plan calls, and its input and result
+  row structures.
+- `R/lean-text.R`: how values and names are spelled in Lean, from bits and
+  code points (`lean_value()`, `lean_string()`, `lean_ident()`,
+  `lean_fields()`, `lean_cell()`), and `lean_tokens`, the identifier-like
+  tokens of Lean v4.36.0 (a Lean test checks the list).
+- `R/errors.R`: `zuproof_abort()`, conditions of class
+  `zuproof_<kind>_error` and `zuproof_error`: `type`, `plan`,
+  `unsupported`.
 
 `lean/` is the Lake project `zuproof` (D6, D12), pinned to Lean and
 Plausible `v4.36.0` (D13):
 
 - `ZuProof/` the model: `Types` (`Ty`, the `int32` range, `Date`,
-  `Failure`), `Table` (`Table`, `filter`, `project`, `aggregate`,
-  `aggregateAll`, `guard`), `Zt` (the vocabulary: `Zt/Arith`, `Compare`,
+  `Failure`), `Row` (`Cell`, `Column`, the class `Row`), `Table` (`Table`,
+  `filter`, `project`, `aggregate`, `aggregateAll`, `aggregateHaving`,
+  `aggregateAllHaving`, `groups`, `guard`, `firstFail`), `Zt` (the
+  vocabulary: `Zt/Arith`, `Compare`,
   `String`, `Date`, `Aggregate`, `Cast`),
   `Lemmas` (proven once, in the `zuproof` simp set), `Tactic`
   (`zuproof_auto [q]`, the automatic script).
 - `Golden/` test code: `Write` (prints tables and golden files as R
-  source), `Core` (the Stage 1 test plans, their row structures and
-  inputs), `Vocab` (the Stage 2 plans, one or more per vocabulary entry,
-  each recording the entries it exercises).
+  source; `TPlan`, a translated plan as the generator runs it), `Core` and
+  `Vocab` (the input tables of the Stage 1 and Stage 2 plans), `Gen/Core`
+  and `Gen/Vocab` (the plans, generated by `tools/golden-plans.R`: never
+  edit them).
 - `GenGolden.lean` the `gen_golden` executable; `Test/` the Lean tests,
   which pass when they build.
 
@@ -108,16 +140,18 @@ Plausible `v4.36.0` (D13):
 
 ## Testing
 
-Golden tests (design §7): `lean/GenGolden.lean` writes, per test plan, its
-inputs and the model's rows to `tests/testthat/golden/core/<plan>.txt` as R
-source, and `test-golden-core.R` runs the same plan, written by hand in
-`helper-golden-plans.R`, in `zutable` and compares row for row. Helpers in
+Golden tests (design §7): the plans are written once, in
+`helper-golden-plans.R`; `tools/golden-plans.R` translates them into
+`lean/Golden/Gen/`, `lean/GenGolden.lean` writes, per plan, its inputs and
+the model's rows to `tests/testthat/golden/core/<plan>.txt` as R source,
+and `test-golden-core.R` runs the same plan in `zutable` and compares row
+for row. Helpers in
 `helper-golden.R`: `read_golden()`, `golden_case()`, `golden_table()`,
 `golden_diff()`, `golden_diff_values()`, `expect_golden()`. They need no
 Lean, so they run in every `R CMD check` leg. Lean tests live in
 `lean/Test/` and run in `lean.yaml`. A new plan goes in
-`lean/Golden/Core.lean` or `Vocab.lean` and `helper-golden-plans.R` under
-the same name, then `tools/golden.sh`.
+`helper-golden-plans.R`, with its inputs in `lean/Golden/Vocab.lean`
+(`inputsFor`) when the general ones do not suit it, then `tools/golden.sh`.
 
 Stage 2 adds `golden/vocab/` and three tests: `test-golden-vocab.R`
 (model vs the local executor, and the `int32` limit), `test-golden-duckdb.R`
@@ -134,9 +168,17 @@ shuffled everywhere (`tests/testthat.R` sets `shuffle = TRUE` and prints the
 seed), so a test never relies on another's leftovers, and a function defined
 at file scope in a test file is not there for the others: put shared code in
 `tests/testthat/helper-*.R`. Helpers: `skip_if_no_lean()`
-(`helper-lean.R`, skips without `lake` on the `PATH`) and `root_file()`
-(`helper-runner.R`). Runtime: about fifteen seconds, most of it the
-vocab goldens on both executors.
+(`helper-lean.R`, skips without `lake` on the `PATH`, fails instead with
+`ZUPROOF_LEAN_REQUIRED=true`) and `root_file()` (`helper-runner.R`).
+
+Stage 3 adds `test-translate.R` (snapshots of the Lean source of the plans
+in `helper-translate.R`, the refusals and their classes, and the value and
+name writers, also under a hostile locale and options) and
+`test-translate-lean.R` (Lean test: every golden plan and snapshot plan,
+translated, compiled and run by Lean on golden inputs, compared with
+`zutable`'s local executor; `helper-lean-run.R` runs `lake env lean` on a
+generated file). Runtime: about fifteen seconds without Lean, most of it
+the vocab goldens on both executors, and thirty more with it.
 
 ## Continuous integration
 
@@ -145,6 +187,8 @@ Calls the shared r-actions workflows `r-cmd-check.yml`, `coverage.yml`,
 scaffold's own `pkgdown.yaml`. `zutable` is installed by every job from
 `Remotes:` (pak, with the job's `GITHUB_PAT`). The package's own
 `lean.yaml` installs elan, caches `~/.elan` and `lean/.lake`, runs
-`lake build` and `lake test`, fails when `tools/golden.sh` changes the
-committed goldens, and runs `tools/lake-timing.R`; it is gated by
+`lake build` and `lake test`, sets up R, fails when `tools/golden.sh`
+changes the committed `lean/Golden/Gen/` or goldens, runs
+`test-translate-lean.R` with `ZUPROOF_LEAN_REQUIRED=true`, and runs
+`tools/lake-timing.R`; it is gated by
 r-actions' `changes.yml` (`skip-ci:lean` skips it).
