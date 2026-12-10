@@ -54,14 +54,23 @@ test_that("the lookup takes each place of D14 when the ones before it are absent
     c(source = "ZUPROOF_ELAN_HOME", lake = normalizePath(lakes$zuproof_env))
   )
   withr::local_envvar(ZUPROOF_ELAN_HOME = NA)
-  expect_identical(found(), c(source = "ELAN_HOME", lake = normalizePath(lakes$elan_env)))
+  expect_identical(
+    found(),
+    c(source = "ELAN_HOME", lake = normalizePath(lakes$elan_env))
+  )
   withr::local_envvar(ELAN_HOME = NA)
   if (path_found) {
-    expect_identical(found(), c(source = "PATH", lake = normalizePath(lakes$path)))
+    expect_identical(
+      found(),
+      c(source = "PATH", lake = normalizePath(lakes$path))
+    )
     expect_identical(lean_toolchain()$elan_home, NA_character_)
   }
   withr::local_envvar(PATH = "")
-  expect_identical(found(), c(source = "~/.elan", lake = normalizePath(lakes$user)))
+  expect_identical(
+    found(),
+    c(source = "~/.elan", lake = normalizePath(lakes$user))
+  )
   dir.create(home("nowhere"))
   withr::local_envvar(HOME = home("nowhere"), USERPROFILE = home("nowhere"))
   expect_identical(
@@ -106,44 +115,6 @@ test_that("local_envvars() sets and unsets until its caller returns", {
   expect_identical(Sys.getenv("ZUPROOF_TEST_A"), "old")
 })
 
-# A stand-in for lake that records what it was given: its arguments, one
-# per line, its working directory and the two variables check() sets.
-recording_lake <- function(dir) {
-  if (is_windows()) {
-    lake <- file.path(dir, "lake.cmd")
-    writeLines(
-      c(
-        "@echo off",
-        ":loop",
-        "if \"%~1\"==\"\" goto done",
-        "echo arg:%~1",
-        "shift",
-        "goto loop",
-        ":done",
-        "echo cwd:%CD%",
-        "echo ELAN_HOME:%ELAN_HOME%",
-        "echo LAKE_CACHE_DIR:%LAKE_CACHE_DIR%"
-      ),
-      lake
-    )
-  } else {
-    lake <- file.path(dir, "lake")
-    writeLines(
-      c(
-        "#!/bin/sh",
-        "for a in \"$@\"; do echo \"arg:$a\"; done",
-        "echo \"cwd:$(pwd)\"",
-        "echo \"ELAN_HOME:${ELAN_HOME-unset}\"",
-        "echo \"LAKE_CACHE_DIR:${LAKE_CACHE_DIR-unset}\"",
-        "exit 3"
-      ),
-      lake
-    )
-    Sys.chmod(lake, "0755")
-  }
-  lake
-}
-
 test_that("lake_run() gives lake its arguments, directory and variables as they are", {
   # A path with a space, and beyond ASCII where the session can spell it
   # (not through cmd.exe's echo, which prints in the console's code page:
@@ -170,11 +141,17 @@ test_that("lake_run() gives lake its arguments, directory and variables as they 
   cwd <- sub("^cwd:", "", grep("^cwd:", out, value = TRUE))
   expect_identical(normalizePath(cwd), normalizePath(project))
   expect_identical(
-    normalizePath(sub("^ELAN_HOME:", "", grep("^ELAN_HOME:", out, value = TRUE)), mustWork = FALSE),
+    normalizePath(
+      sub("^ELAN_HOME:", "", grep("^ELAN_HOME:", out, value = TRUE)),
+      mustWork = FALSE
+    ),
     normalizePath(elan, mustWork = FALSE)
   )
   expect_identical(
-    normalizePath(sub("^LAKE_CACHE_DIR:", "", grep("^LAKE_CACHE_DIR:", out, value = TRUE)), mustWork = FALSE),
+    normalizePath(
+      sub("^LAKE_CACHE_DIR:", "", grep("^LAKE_CACHE_DIR:", out, value = TRUE)),
+      mustWork = FALSE
+    ),
     normalizePath(file.path(zuproof_cache(), "lake"), mustWork = FALSE)
   )
   # Restored after.

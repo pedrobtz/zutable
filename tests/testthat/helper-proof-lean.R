@@ -41,3 +41,41 @@ fake_lake <- function(dir) {
   Sys.chmod(lake, "0755")
   lake
 }
+
+# A stand-in for lake that records what it was given: its arguments, one
+# per line, its working directory and the two variables check() sets.
+recording_lake <- function(dir) {
+  if (is_windows()) {
+    lake <- file.path(dir, "lake.cmd")
+    writeLines(
+      c(
+        "@echo off",
+        ":loop",
+        "if \"%~1\"==\"\" goto done",
+        "echo arg:%~1",
+        "shift",
+        "goto loop",
+        ":done",
+        "echo cwd:%CD%",
+        "echo ELAN_HOME:%ELAN_HOME%",
+        "echo LAKE_CACHE_DIR:%LAKE_CACHE_DIR%"
+      ),
+      lake
+    )
+  } else {
+    lake <- file.path(dir, "lake")
+    writeLines(
+      c(
+        "#!/bin/sh",
+        "for a in \"$@\"; do echo \"arg:$a\"; done",
+        "echo \"cwd:$(pwd)\"",
+        "echo \"ELAN_HOME:${ELAN_HOME-unset}\"",
+        "echo \"LAKE_CACHE_DIR:${LAKE_CACHE_DIR-unset}\"",
+        "exit 3"
+      ),
+      lake
+    )
+    Sys.chmod(lake, "0755")
+  }
+  lake
+}

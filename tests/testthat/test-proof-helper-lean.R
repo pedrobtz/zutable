@@ -1,5 +1,7 @@
 test_that("skip_if_no_lean() skips when no toolchain is found anywhere", {
   local_no_toolchain()
+  # As outside the CI steps that require Lean.
+  withr::local_envvar(ZUPROOF_LEAN_REQUIRED = NA)
   expect_condition(skip_if_no_lean(), class = "skip")
 })
 

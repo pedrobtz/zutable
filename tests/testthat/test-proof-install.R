@@ -2,66 +2,6 @@
 # no network. The real download, from GitHub with the pinned checksum, runs
 # on the platform legs (tools/ci/platform.sh).
 
-# A directory standing in for the user's: HOME and the cache redirected
-# under one temporary root, so a test sees every file the installer writes.
-local_install_root <- function(env = parent.frame()) {
-  root <- withr::local_tempdir(pattern = "install root", .local_envir = env)
-  dir.create(file.path(root, "home"))
-  withr::local_envvar(
-    HOME = file.path(root, "home"),
-    USERPROFILE = file.path(root, "home"),
-    R_USER_CACHE_DIR = file.path(root, "cache"),
-    .local_envir = env
-  )
-  root
-}
-
-# An archive like elan's, holding an elan-init that writes ELAN_HOME/bin/lake
-# and records its arguments; its file name and SHA-256.
-elan_fixture <- function(dir, status = 0L) {
-  src <- file.path(dir, "src")
-  dir.create(src)
-  init <- file.path(src, "elan-init")
-  writeLines(
-    c(
-      "#!/bin/sh",
-      "mkdir -p \"$ELAN_HOME/bin\"",
-      "printf '%s\\n' \"$@\" > \"$ELAN_HOME/args\"",
-      "touch \"$ELAN_HOME/bin/lake\"",
-      sprintf("exit %d", status)
-    ),
-    init
-  )
-  Sys.chmod(init, "0755")
-  file <- "elan-test.tar.gz"
-  withr::with_dir(src, utils::tar(file.path(dir, file), "elan-init", compression = "gzip"))
-  list(
-    file = file,
-    url = paste0("file://", normalizePath(file.path(dir, file), winslash = "/")),
-    sha256 = sha256_file(file.path(dir, file))
-  )
-}
-
-# A runner standing in for elan-init's process, on every OS: it records
-# what it was given and installs a lake.
-recording_init <- function(log) {
-  function(command, args, elan_home, dir) {
-    log$calls[[length(log$calls) + 1L]] <- list(
-      command = basename(command),
-      args = args,
-      elan_home = elan_home,
-      elan_home_env = Sys.getenv("ELAN_HOME")
-    )
-    fake_lake(elan_home)
-    list(status = 0L, output = "installed")
-  }
-}
-
-# Every file under `root`, relative to it.
-files_under <- function(root) {
-  sort(list.files(root, recursive = TRUE, all.files = TRUE, include.dirs = TRUE))
-}
-
 test_that("elan_asset() picks the pinned archive for each platform", {
   a <- elan_release$assets
   cases <- list(
@@ -78,13 +18,23 @@ test_that("elan_asset() picks the pinned archive for each platform", {
     expect_identical(got$sha256, a$sha256[a$file == cs[[3L]]])
     expect_match(got$sha256, "^[0-9a-f]{64}$")
   }
-  for (cs in list(c("SunOS", "x86_64"), c("Linux", "i686"), c("Windows", "arm64"))) {
-    expect_error(elan_asset(cs[[1L]], cs[[2L]]), class = "zuproof_install_error")
+  for (cs in list(
+    c("SunOS", "x86_64"),
+    c("Linux", "i686"),
+    c("Windows", "arm64")
+  )) {
+    expect_error(
+      elan_asset(cs[[1L]], cs[[2L]]),
+      class = "zuproof_install_error"
+    )
   }
-  expect_identical(elan_release$url, sprintf(
-    "https://github.com/leanprover/elan/releases/download/%s/",
-    elan_release$version
-  ))
+  expect_identical(
+    elan_release$url,
+    sprintf(
+      "https://github.com/leanprover/elan/releases/download/%s/",
+      elan_release$version
+    )
+  )
 })
 
 test_that("install_elan() asks for the pinned URL and checksum of this platform", {
@@ -136,7 +86,10 @@ test_that("elan_install() installs under the cache only, and uninstall_elan() le
   expect_false(dir.exists(zuproof_cache()))
   left <- setdiff(files_under(root), before)
   expect_true(all(left %in% c("cache", "cache/R")))
-  expect_identical(list.files(file.path(root, "cache"), recursive = TRUE), character())
+  expect_identical(
+    list.files(file.path(root, "cache"), recursive = TRUE),
+    character()
+  )
   expect_false(uninstall_elan())
 })
 
@@ -150,11 +103,16 @@ test_that("elan_install() runs elan-init with ELAN_HOME set, on every OS", {
   writeLines("not run", file.path(src, init))
   file <- if (is_windows()) "elan-test.zip" else "elan-test.tar.gz"
   withr::with_dir(src, {
-    if (is_windows()) utils::zip(file.path(dir, file), init, flags = "-q")
-    else utils::tar(file.path(dir, file), init, compression = "gzip")
+    if (is_windows()) {
+      utils::zip(file.path(dir, file), init, flags = "-q")
+    } else {
+      utils::tar(file.path(dir, file), init, compression = "gzip")
+    }
   })
   url <- paste0("file://", normalizePath(file.path(dir, file), winslash = "/"))
-  if (is_windows()) url <- sub("^file://", "file:///", url)
+  if (is_windows()) {
+    url <- sub("^file://", "file:///", url)
+  }
   log <- new.env()
   log$calls <- list()
   elan_install(
@@ -185,7 +143,12 @@ test_that("run_elan_init() gives elan-init ELAN_HOME and restores it", {
   script <- file.path(dir, "show")
   writeLines(c("#!/bin/sh", "echo \"$ELAN_HOME\"", "echo \"$1\""), script)
   Sys.chmod(script, "0755")
-  res <- run_elan_init(script, "a b", elan_home = file.path(dir, "elan x"), dir = dir)
+  res <- run_elan_init(
+    script,
+    "a b",
+    elan_home = file.path(dir, "elan x"),
+    dir = dir
+  )
   expect_identical(res$output, c(file.path(dir, "elan x"), "a b"))
   expect_identical(Sys.getenv("ELAN_HOME"), "before")
 })
@@ -205,7 +168,13 @@ test_that("a download whose checksum differs is refused, and nothing is installe
   expect_identical(err$reason, "checksum")
   expect_length(log$calls, 0L)
   expect_false(dir.exists(elan_dir()))
-  expect_identical(setdiff(files_under(root), c(before, "cache", "cache/R", "cache/R/zuproof")), character())
+  expect_identical(
+    setdiff(
+      files_under(root),
+      c(before, "cache", "cache/R", "cache/R/zuproof")
+    ),
+    character()
+  )
   expect_false(dir.exists(file.path(zuproof_cache(), "elan-download")))
 })
 
@@ -240,7 +209,10 @@ test_that("an archive without elan-init is refused", {
   src <- file.path(dir, "src")
   dir.create(src)
   writeLines("x", file.path(src, "README"))
-  withr::with_dir(src, utils::tar(file.path(dir, "e.tar.gz"), "README", compression = "gzip"))
+  withr::with_dir(
+    src,
+    utils::tar(file.path(dir, "e.tar.gz"), "README", compression = "gzip")
+  )
   err <- expect_error(
     elan_install(
       elan_dir(),

@@ -127,3 +127,33 @@ claims_decided <- function(dir, specs) {
   )
   list(status = out$status, output = out$output, lean = lean, r = r[keys])
 }
+
+claims_text_fixture <- function() {
+  s <- zutable::schema(g = string, v = int32, f = not_null(bool))
+  q <- function(x) x[f, .(s = sum(v), n = count()), by = g]
+  plan <- zutable::zt_plan(q, s)
+  tr <- lean_translate(plan, "by_g")
+  claims <- list(
+    test_claim(!anyDuplicated(g), "one row per g", "by_g"),
+    test_claim(all(n >= 1L), "every group has a row", "by_g"),
+    test_claim(any(n + 1L > 2L), "some group has two rows", "by_g"),
+    test_claim(all_unique(g, n), "\u00e9t\u00e9 \"keys\" -/", "by_g")
+  )
+  lean <- claims_lean(q, s, plan, tr, claims, list(test_claim(all(!is.na(g)))))
+  check_files(tr, lean, "Qfixture", 123L, 4567L)
+}
+
+# The marker lines of ZuProof.Sample.report, as Lean printed them.
+plausible_output <- function(table) {
+  c(
+    "#zuproof false 3 2",
+    "#zuproof var",
+    paste0("t1 := ", table[[1L]]),
+    table[-1L],
+    "#zuproof var",
+    "guard: true = true",
+    "#zuproof var",
+    "issue: true \u2192 false does not hold",
+    "#zuproof end"
+  )
+}

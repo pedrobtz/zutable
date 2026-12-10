@@ -123,15 +123,25 @@ local_envvars <- function(vars, frame = parent.frame()) {
   old <- Sys.getenv(names(vars), unset = NA, names = TRUE)
   restore <- function() {
     set <- old[!is.na(old)]
-    if (length(set)) do.call(Sys.setenv, as.list(set))
+    if (length(set)) {
+      do.call(Sys.setenv, as.list(set))
+    }
     unset <- names(old)[is.na(old)]
     if (length(unset)) Sys.unsetenv(unset)
   }
-  do.call(base::on.exit, list(as.call(list(restore)), TRUE, FALSE), envir = frame)
+  do.call(
+    base::on.exit,
+    list(as.call(list(restore)), TRUE, FALSE),
+    envir = frame
+  )
   set <- vars[!is.na(vars)]
-  if (length(set)) do.call(Sys.setenv, as.list(set))
+  if (length(set)) {
+    do.call(Sys.setenv, as.list(set))
+  }
   unset <- names(vars)[is.na(vars)]
-  if (length(unset)) Sys.unsetenv(unset)
+  if (length(unset)) {
+    Sys.unsetenv(unset)
+  }
   invisible(old)
 }
 
@@ -233,7 +243,10 @@ uninstall_elan <- function() {
   found <- dir.exists(dir)
   unlink(dir, recursive = TRUE, force = TRUE)
   cache <- zuproof_cache()
-  if (dir.exists(cache) && !length(list.files(cache, all.files = TRUE, no.. = TRUE))) {
+  if (
+    dir.exists(cache) &&
+      !length(list.files(cache, all.files = TRUE, no.. = TRUE))
+  ) {
     unlink(cache, recursive = TRUE, force = TRUE)
   }
   invisible(found)
@@ -381,7 +394,10 @@ elan_install <- function(
     zuproof_abort(
       "install",
       paste(
-        c("elan-init failed; nothing was installed:", utils::tail(res$output, 20L)),
+        c(
+          "elan-init failed; nothing was installed:",
+          utils::tail(res$output, 20L)
+        ),
         collapse = "\n"
       ),
       reason = "elan-init",

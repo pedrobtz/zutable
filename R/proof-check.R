@@ -131,7 +131,10 @@ check <- function(q, schema, tests = 100L, seed = NULL) {
       out$status <- "proven"
       return(out)
     }
-    test <- lake(c("lean", paste("Checks", mod, sprintf("Test%d.lean", i), sep = "/")))
+    test <- lake(c(
+      "lean",
+      paste("Checks", mod, sprintf("Test%d.lean", i), sep = "/")
+    ))
     found <- check_read_test(test$output, i, tr)
     out$status <- found$status
     if (identical(found$status, "false")) {
@@ -215,11 +218,16 @@ zuproof_lean_rev <- "main"
 
 lean_lakefile <- function() {
   path <- getOption("zuproof.lean_path")
-  if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) {
+  if (
+    !is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)
+  ) {
     path <- Sys.getenv("ZUPROOF_LEAN_PATH")
   }
   source <- if (nzchar(path)) {
-    sprintf("path = %s", toml_string(normalizePath(path, winslash = "/", mustWork = FALSE)))
+    sprintf(
+      "path = %s",
+      toml_string(normalizePath(path, winslash = "/", mustWork = FALSE))
+    )
   } else {
     c(
       sprintf("git = %s", toml_string(zuproof_lean_git)),
@@ -316,7 +324,11 @@ check_files <- function(tr, lean, mod, tests, seed) {
         lean_comment(cl$claim$description),
         lean_comment(cl$claim$text)
       ),
-      sprintf("abbrev claim%d (res : ZuProof.Table %s) : Prop :=", i, tr$result$struct),
+      sprintf(
+        "abbrev claim%d (res : ZuProof.Table %s) : Prop :=",
+        i,
+        tr$result$struct
+      ),
       paste0("  ", cl$form),
       "",
       sprintf(
@@ -388,7 +400,10 @@ check_files <- function(tr, lean, mod, tests, seed) {
     rows <- paste(paste0(lean$args, ".rows"), collapse = " ")
     files[[sprintf("Test%d.lean", i)]] <- c(
       head(sprintf("claim %d, tested", i), "Claims"),
-      sprintf("#eval ZuProof.Sample.report \"%d\" <| Plausible.Testable.checkIO", i),
+      sprintf(
+        "#eval ZuProof.Sample.report \"%d\" <| Plausible.Testable.checkIO",
+        i
+      ),
       sprintf(
         paste0(
           "  (%s Plausible.NamedBinder \"inputs\" (decide (inputs %s) = true",
@@ -428,7 +443,10 @@ check_arbitrary <- function(row) {
       types,
       ifelse(nullable, "true", "false")
     ),
-    sprintf("    pure (%s)", paste(c(paste0(row$struct, ".mk"), vars), collapse = " ")),
+    sprintf(
+      "    pure (%s)",
+      paste(c(paste0(row$struct, ".mk"), vars), collapse = " ")
+    ),
     "",
     sprintf("instance : Plausible.Shrinkable %s where", row$struct),
     "  shrink _ := []",
@@ -456,7 +474,12 @@ check_read_test <- function(output, i, tr) {
     )
   }
   status <- strsplit(output[[at]], " ", fixed = TRUE)[[1L]][[2L]]
-  status <- switch(status, tested = "tested", gaveup = "unknown", false = "false")
+  status <- switch(
+    status,
+    tested = "tested",
+    gaveup = "unknown",
+    false = "false"
+  )
   if (!identical(status, "false")) {
     return(list(status = status))
   }
@@ -486,7 +509,11 @@ check_read_test <- function(output, i, tr) {
     text <- hit[[1L]]
     text[[1L]] <- substring(text[[1L]], nchar(prefix) + 1L)
     text <- paste(text, collapse = "\n")
-    tables[[length(tables) + 1L]] <- rsource_table(rsource_read(text), row, text)
+    tables[[length(tables) + 1L]] <- rsource_table(
+      rsource_read(text),
+      row,
+      text
+    )
   }
   names(tables) <- vapply(tr$inputs, `[[`, "", "name")
   list(
@@ -533,7 +560,10 @@ print.zuproof_report <- function(x, ...) {
     detail <- switch(
       cl$status,
       proven = "proven",
-      tested = sprintf("tested: no counterexample in %d random tables", x$tests),
+      tested = sprintf(
+        "tested: no counterexample in %d random tables",
+        x$tests
+      ),
       false = "false",
       unknown = sprintf(
         "unknown: too few of %d random tables met the assumptions",
@@ -558,7 +588,10 @@ print.zuproof_report <- function(x, ...) {
         lines <- if (nrow(ce[[k]])) {
           utils::capture.output(print(ce[[k]], row.names = FALSE))
         } else {
-          sprintf("no rows (columns %s)", paste(names(ce[[k]]), collapse = ", "))
+          sprintf(
+            "no rows (columns %s)",
+            paste(names(ce[[k]]), collapse = ", ")
+          )
         }
         cat(paste0("      ", lines), sep = "\n")
       }

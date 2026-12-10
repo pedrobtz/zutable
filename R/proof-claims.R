@@ -236,7 +236,11 @@ claims_store <- function(name, what, cl) {
   entry <- claims_registry[[name]] %||%
     list(claims = list(), assumptions = list())
   items <- entry[[what]]
-  same <- vapply(items, function(x) identical(x$description, cl$description), NA)
+  same <- vapply(
+    items,
+    function(x) identical(x$description, cl$description),
+    NA
+  )
   if (any(same)) {
     items[[which(same)[[1L]]]] <- cl
   } else {
@@ -255,7 +259,10 @@ claims_of <- function(name) {
 # NULL): for the tests.
 claims_clear <- function(name = NULL) {
   names <- if (is.null(name)) ls(claims_registry, all.names = TRUE) else name
-  rm(list = intersect(names, ls(claims_registry, all.names = TRUE)), envir = claims_registry)
+  rm(
+    list = intersect(names, ls(claims_registry, all.names = TRUE)),
+    envir = claims_registry
+  )
   invisible()
 }
 
@@ -303,7 +310,9 @@ claim_typed <- function(cl, q, schema, plan, target) {
   nodes <- p$nodes
   n <- length(nodes)
   prefix <- if (identical(target, "result")) plan$nodes else plan$nodes[1L]
-  if (n != length(prefix) + 1L || !identical(nodes[seq_along(prefix)], prefix)) {
+  if (
+    n != length(prefix) + 1L || !identical(nodes[seq_along(prefix)], prefix)
+  ) {
     zuproof_abort(
       "plan",
       sprintf(
@@ -323,10 +332,17 @@ claim_typed <- function(cl, q, schema, plan, target) {
       claim = cl$text
     )
   }
-  if (!identical(node$kind, "project") || !identical(names(node$exprs), claim_columns(cl))) {
+  if (
+    !identical(node$kind, "project") ||
+      !identical(names(node$exprs), claim_columns(cl))
+  ) {
     zuproof_abort(
       "plan",
-      sprintf("zutable planned the claim `%s` as a `%s` step", cl$text, node$kind)
+      sprintf(
+        "zutable planned the claim `%s` as a `%s` step",
+        cl$text,
+        node$kind
+      )
     )
   }
   list(node = node, exprs = unname(node$exprs))
@@ -491,6 +507,11 @@ claim_eval <- function(cl, x) {
 
 #' @export
 print.zuproof_claim <- function(x, ...) {
-  cat(sprintf("<zuproof claim about `%s`> %s: %s\n", x$query, x$description, x$text))
+  cat(sprintf(
+    "<zuproof claim about `%s`> %s: %s\n",
+    x$query,
+    x$description,
+    x$text
+  ))
   invisible(x)
 }

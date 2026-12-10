@@ -23,7 +23,10 @@ rsource_read <- function(text) {
     error = function(e) {
       zuproof_abort(
         "lean",
-        paste("Lean printed a table zuproof cannot parse:", conditionMessage(e)),
+        paste(
+          "Lean printed a table zuproof cannot parse:",
+          conditionMessage(e)
+        ),
         output = text
       )
     }
@@ -42,7 +45,10 @@ rsource_value <- function(e, text) {
   bad <- function(what) {
     zuproof_abort(
       "lean",
-      sprintf("Lean printed a table holding %s, which zuproof does not read", what),
+      sprintf(
+        "Lean printed a table holding %s, which zuproof does not read",
+        what
+      ),
       output = text
     )
   }
@@ -101,7 +107,9 @@ rsource_table <- function(spec, row, text) {
       output = text
     )
   }
-  if (!is.list(spec) || !identical(names(spec), c("types", "nullable", "columns"))) {
+  if (
+    !is.list(spec) || !identical(names(spec), c("types", "nullable", "columns"))
+  ) {
     bad("it is not list(types, nullable, columns)")
   }
   want <- row$types
