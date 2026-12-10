@@ -1,0 +1,98 @@
+# The Lean side of the package (roadmap Stage 1, design §7 and §9): builds
+# the ZuProof library under lean/ with its Lean tests, regenerates the
+# goldens and fails if they differ from the committed ones, and times
+# `lake build` of a one-query project from R (tools/lake-timing.R).
+#
+# Gated by r-actions' changes.yml, as the shared ci.md rules ask of a
+# package's own workflow: skipped on documentation-only changes and by the
+# `ci:docs`, `ci:minimal` and `skip-ci:lean` labels, without a runner.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  # Weekly on main, which also keeps main's Lake cache, the one every pull
+  # request can restore, warm.
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+name: lean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:lean'))
+    uses: pedrobtz/r-actions/.github/workflows/changes.yml@v1
+    with:
+      name: lean
+      profile: auto
+
+  lean:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.docs-only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      # The toolchain lean/lean-toolchain pins, installed by elan into
+      # ~/.elan without touching a shell profile.
+      - name: Cache the Lean toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain') }}
+
+      - name: Install elan
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSf https://elan.lean-lang.org/elan-init.sh \
+              | sh -s -- -y --no-modify-path --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # lean/.lake holds Plausible's checkout and every build product. A
+      # change to a .lean file misses the exact key and restores the last
+      # build, so Lake rebuilds only what changed.
+      - name: Cache lean/.lake
+        uses: actions/cache@v4
+        with:
+          path: lean/.lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-${{ hashFiles('lean/lakefile.toml', 'lean/**/*.lean') }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-
+
+      - name: Build ZuProof, the golden generator and the Lean tests
+        working-directory: lean
+        run: |
+          lake --version
+          time lake build
+
+      # Lean tests: lean/Test/*.lean, which pass when they build.
+      - name: Lean tests
+        working-directory: lean
+        run: lake test
+
+      - name: Goldens are fresh
+        run: |
+          tools/golden.sh
+          git status --porcelain -- tests/testthat/golden
+          git diff --exit-code -- tests/testthat/golden
+          test -z "$(git status --porcelain -- tests/testthat/golden)"
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - name: Time lake build from R
+        run: Rscript tools/lake-timing.R --reps 3
