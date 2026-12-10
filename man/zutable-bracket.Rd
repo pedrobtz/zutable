@@ -39,8 +39,9 @@ order of first appearance, \code{by} columns first in the result.}
 \item{update}{An update: \code{col := value} or a block of them; see
 \link{zutable-update}.}
 
-\item{having}{A condition on the groups, naming result columns or
-aggregating input ones.}
+\item{having}{A condition on the groups. A name outside an aggregate is
+a result column; an aggregate's arguments read the group's input rows,
+so it may not aggregate a column only the result has.}
 
 \item{order}{Sort keys.}
 

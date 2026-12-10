@@ -1067,7 +1067,13 @@ overturn it.
   names result columns only. A summary without `by` is one row even over
   no rows, as in SQL; with `by`, no rows give no groups. `over()` is for a
   query that is not an aggregate. NaN and NA are different groups; 0 and
-  -0 are one. 2026-11-17, Stage 5.
+  -0 are one. 2026-11-17, Stage 5. Amended 2026-12-10 (#123, #124): in
+  `having`, a name outside an aggregate reads the result (keys and
+  `select`'s elements) and a name inside an aggregate's arguments reads
+  the group's input rows, a constant repeated over them, so an aggregate
+  over a column only the result has is a `zutable_type_error` (`..name`
+  still forces the caller's variable); both executors and `zt_plan()`
+  follow it.
 
 - **D53 (C).** An update takes `where` and `by` only; `order`, `limit`,
   `having`, `distinct` and `select` beside it are syntax errors. A local

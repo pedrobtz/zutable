@@ -101,9 +101,9 @@ and \code{nullable}, those of its value:
 \itemize{
 \item \code{column}: the column \code{name} of the result of node \code{input}, an id.
 That node is the input of the node holding the expression, except
-that \code{having} reads a column of the aggregate's own result from the
-aggregate's node, and a \code{sort} reads a column a \code{project} left out
-from the project's input.
+that \code{having} reads a column outside its aggregates' arguments from
+the aggregate's own result (the aggregate's node), and a \code{sort} reads
+a column a \code{project} left out from the project's input.
 \item \code{literal}: the constant \code{value}, an R vector of the type. The set of
 \code{\%in\%} is one literal of several values.
 \item \code{call}: the vocabulary function \code{fn}, by its name in \link{vocabulary}

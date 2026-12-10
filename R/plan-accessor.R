@@ -83,9 +83,9 @@
 #'
 #' * `column`: the column `name` of the result of node `input`, an id.
 #'   That node is the input of the node holding the expression, except
-#'   that `having` reads a column of the aggregate's own result from the
-#'   aggregate's node, and a `sort` reads a column a `project` left out
-#'   from the project's input.
+#'   that `having` reads a column outside its aggregates' arguments from
+#'   the aggregate's own result (the aggregate's node), and a `sort` reads
+#'   a column a `project` left out from the project's input.
 #' * `literal`: the constant `value`, an R vector of the type. The set of
 #'   `%in%` is one literal of several values.
 #' * `call`: the vocabulary function `fn`, by its name in [vocabulary]
@@ -328,11 +328,15 @@ zt_export_record <- function(rec, acc, refuse) {
       aggregate = {
         self <- length(acc$nodes) + 1L
         out_names <- names(st$schema)
+        # In having, a name outside an aggregate is the result's; an
+        # aggregate's arguments read the input (D52, #123).
         from_result <- function(name) if (name %in% out_names) self else cur
         list(kind = "aggregate",
              by = lapply(st$by, zt_export_expr, ref = from_input),
              aggregates = lapply(st$exprs, zt_export_expr, ref = from_input),
-             having = if (!is.null(st$having)) zt_export_expr(st$having, from_result))
+             having = if (!is.null(st$having)) {
+               zt_export_expr(st$having, from_result, agg_ref = from_input)
+             })
       },
       distinct = list(kind = "distinct"),
       sort = {
@@ -354,13 +358,19 @@ zt_export_record <- function(rec, acc, refuse) {
 }
 
 # An expression; `ref(name)` gives the id of the node a column is read from.
-zt_export_expr <- function(node, ref) {
+# `agg_ref`, when given, resolves the names inside an aggregate's arguments.
+zt_export_expr <- function(node, ref, agg_ref = NULL) {
+  if (!is.null(agg_ref) && identical(node$kind, "call") &&
+      identical(zt_vocab[[node$fn]]$kind, "aggregate")) {
+    ref <- agg_ref
+    agg_ref <- NULL
+  }
   body <- switch(node$kind,
     col = list(kind = "column", name = node$name, input = ref(node$name)),
     lit = list(kind = "literal", value = node$value),
     call = c(
       list(kind = "call", fn = node$fn,
-           args = lapply(unname(node$args), zt_export_expr, ref = ref)),
+           args = lapply(unname(node$args), zt_export_expr, ref = ref, agg_ref = agg_ref)),
       if (identical(node$fn, "case")) list(conditions = node$n_conds)
     ),
     window = list(kind = "window", aggregate = zt_export_expr(node$agg, ref),
