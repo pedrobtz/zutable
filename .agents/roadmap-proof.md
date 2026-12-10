@@ -90,12 +90,12 @@ reason recorded in the design.
 
 **Work.**
 
-- `lean/`: a Lake project, library `Zuproof`, with a pinned `lean-toolchain`
-  and the dependencies D13 fixes (core and Plausible). Types `int32`, `string`
-  and `bool`; `Table` as `List (Row s)`; `filter`, `project`, and `aggregate`
-  with `sum` and `count`. `sum` of `int32` gives `float64` in `zutable`, so
-  `float64` is in the model from here, as `Float`, compared with a tolerance
-  (§7).
+- `lean/`: a Lake project `zuproof`, library `ZuProof` (D12), with a pinned
+  `lean-toolchain` and the dependencies D13 fixes (core and Plausible). Types
+  `int32`, `string` and `bool`; `Table` as `List (Row s)`; `filter`,
+  `project`, and `aggregate` with `sum` and `count`. `sum` of `int32` gives
+  `float64` in `zutable`, so `float64` is in the model from here, as `Float`,
+  compared with a tolerance (§7).
 - **The golden harness, before the code it checks:** a Lean executable
   `lean/GenGolden.lean` that evaluates a fixed set of test plans on
   generated tables (`NA`, empty, single-row, duplicate keys, ties) and
@@ -448,7 +448,7 @@ vignette runs what it can without a toolchain.
 - `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
 - `Remotes:` removed if `zutable` is on CRAN by then; otherwise kept, and
   the release goes to r-universe only.
-- `Zuproof` pinned at a tag the R package names (§5.8).
+- `ZuProof` pinned at a tag the R package names (§5.8).
 
 **Tests.**
 

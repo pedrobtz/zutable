@@ -49,7 +49,7 @@ Only the shared commands so far.
 To be written as stages land; see `.agents/design.md`. The scaffold set up a
 C layer (`src/zuproof.c`, `useDynLib` in `R/zuproof-package.R`), but the design
 plans no `src/`: remove it unless a stage turns out to need native code. The
-Lean library `Zuproof` will live under `lean/` (D6).
+Lean library `ZuProof` will live under `lean/` (D6).
 
 ## Invariants that are easy to break
 
