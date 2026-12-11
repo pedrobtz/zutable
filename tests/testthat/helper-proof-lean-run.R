@@ -89,14 +89,17 @@ lean_gtable <- function(spec) {
 # A Lean file that translates each plan of `plans` (named functions of one
 # input of schema `schema`) and prints, for each, the golden file of its
 # `run` on the inputs `cases_of(name)` gives (golden cases: table, input).
-# Equal input tables are written once.
-lean_harness <- function(plans, schema, cases_of) {
+# Equal input tables are written once. `post`, given each plan's Lean
+# lines and its translation, may rewrite the lines (a level-1 r() node's
+# axiom given a definition, test-lean-as.R).
+lean_harness <- function(plans, schema, cases_of, post = NULL) {
   tables <- character()
   decls <- character()
   evals <- character()
   for (name in names(plans)) {
     tr <- lean_translate(zutable::zt_plan(plans[[name]], schema), name)
-    decls <- c(decls, tr$decls, "")
+    lines <- if (is.null(post)) tr$decls else post(tr$decls, tr)
+    decls <- c(decls, lines, "")
     inputs <- vapply(
       cases_of(name),
       function(case) {
@@ -167,9 +170,10 @@ expect_lean_runs_as_zutable <- function(
   plans,
   schema,
   cases_of,
-  set = NULL
+  set = NULL,
+  post = NULL
 ) {
-  out <- lean_run(dir, lean_harness(plans, schema, cases_of))
+  out <- lean_run(dir, lean_harness(plans, schema, cases_of, post))
   expect(
     identical(out$status, 0L),
     paste(c("Lean failed:", utils::tail(out$output, 40L)), collapse = "\n")
