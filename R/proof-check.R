@@ -5,7 +5,9 @@
 #' reports how far each one got:
 #'
 #' * **proven**: zuproof's automatic script, a fixed sequence of Lean
-#'   tactics, proved it for every input table of the schema (tier 1);
+#'   tactics, proved it for every input table of the schema (tier 1). The
+#'   report lists the axioms the proof rests on beyond Lean's own, as
+#'   Lean's `#print axioms` prints them;
 #' * **tested**: the script could not prove it, and Plausible, Lean's
 #'   random tester, found no counterexample among `tests` random tables
 #'   (tier 2). A tested claim is never reported as proven;
@@ -33,6 +35,18 @@
 #' repository, makes the project use that copy of `ZuProof` rather than
 #' the one zuproof's release pins.
 #'
+#' @section float64:
+#' A claim on a query that computes a `float64` is tried twice. First on
+#' Lean's `Float`, which is `zutable`'s double: a claim that does not look
+#' at `float64` values (one row per key) is proven there with no axiom.
+#' Then on the query's exact reading, the same formula over exact
+#' rationals, its `float64` inputs read through the axiom
+#' `ZuProof.float64_exact`, which the report lists. Such a proof covers the
+#' formula, not rounding, `NaN` or the infinities, which the random tables
+#' test. The exact reading has no `sqrt()`, `exp()`, `log()` or `^`, nor a
+#' constant that is not finite: a claim that needs one is not proven, the
+#' report says why, and it is tested.
+#'
 #' @section Random tables:
 #' Each column's values come from a small set, so that a table of a few
 #' rows already has `NA`s, duplicate keys, ties and groups a `where`
@@ -52,11 +66,14 @@
 #' @return A report, of class `zuproof_report`, which prints the claims and
 #'   their status: a list of `query`, the query's name; `status`, each
 #'   claim's status named by its description; `claims`, per claim its
-#'   `description`, `claim`, `status`, the Lean `statement`, and for a false
-#'   claim its `counterexample` (a data frame, or a list of them named by
-#'   input for a query of several inputs) and `replay` (whether `zutable`'s
-#'   result on it violates the claim); `assumptions`; `seed`; `tests`; and
-#'   `project`, the Lake project's directory.
+#'   `description`, `claim`, `status`, the Lean `statement`; for a proven
+#'   claim its `reading` (`"float"` or `"exact"`) and `axioms`, the axioms
+#'   the proof rests on as Lean's `#print axioms` lists them; for a claim
+#'   with no exact reading, `refused`, the condition saying why; and for a
+#'   false claim its `counterexample` (a data frame, or a list of them
+#'   named by input for a query of several inputs) and `replay` (whether
+#'   `zutable`'s result on it violates the claim); `assumptions`; `seed`;
+#'   `tests`; and `project`, the Lake project's directory.
 #' @seealso [claim()] and [assume()] to state what to check.
 #' @export
 #' @examples
@@ -80,6 +97,12 @@ check <- function(q, schema, tests = 100L, seed = NULL) {
   tr <- lean_translate(plan, name)
   entry <- claims_of(name)
   lean <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
+  if (lean$float64 && is.null(tr$exact) && is.null(tr$exact_refusal)) {
+    # A claim computes a float64 the query does not: the query's exact
+    # reading, for the claim's.
+    tr <- lean_translate(plan, name, exact = TRUE)
+    lean <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
+  }
   tc <- lean_toolchain_or_stop(call)
   if (is.null(seed)) {
     seed <- sample.int(.Machine$integer.max, 1L)
@@ -126,11 +149,28 @@ check <- function(q, schema, tests = 100L, seed = NULL) {
       status = NA_character_,
       statement = cl$statement
     )
+    # Tier 1 on Float, then on the exact reading (design §5.5, D16).
     proof <- lake(c("build", module(sprintf("Proof%d.lean", i))))
     if (identical(proof$status, 0L)) {
       out$status <- "proven"
+      out$reading <- "float"
+      out$axioms <- axioms_read(proof$output, sprintf("claim%d_holds", i))
       return(out)
     }
+    if (!is.null(cl$exact)) {
+      proof <- lake(c("build", module(sprintf("Exact%d.lean", i))))
+      if (identical(proof$status, 0L)) {
+        out$status <- "proven"
+        out$reading <- "exact"
+        out$axioms <- axioms_read(
+          proof$output,
+          sprintf("claim%d_exact_holds", i)
+        )
+        return(out)
+      }
+    }
+    # No exact reading: the reason, on this claim alone (D20).
+    out$refused <- cl$exact_refusal
     test <- lake(c(
       "lean",
       paste("Checks", mod, sprintf("Test%d.lean", i), sep = "/")
@@ -287,7 +327,10 @@ lean_module <- function(name) {
 
 # The files of a query's check: Query.lean (lean_source()'s file),
 # Claims.lean (the claims and their tests), and per claim ProofN.lean (the
-# theorem, closed by the automatic script) and TestN.lean (Plausible).
+# theorem, closed by the automatic script), ExactN.lean (the same on the
+# exact reading, where the claim has one) and TestN.lean (Plausible). A
+# proof file prints its theorem's axioms (`#print axioms`), outside the
+# namespace, so Lean prints its full name.
 check_files <- function(tr, lean, mod, tests, seed) {
   ns <- tr$namespace
   imp <- function(f) sprintf("import Checks.%s.%s", mod, f)
@@ -342,6 +385,42 @@ check_files <- function(tr, lean, mod, tests, seed) {
       ""
     )
   }
+  exact <- character()
+  if (!is.null(lean$exact)) {
+    exact <- c(
+      "/-- The inputs the claims are about, on the exact reading. -/",
+      sprintf(
+        "abbrev exactInputs %s : Prop :=",
+        paste(lean$exact$params, collapse = " ")
+      ),
+      paste0(
+        "  ",
+        if (length(lean$exact$hyps)) {
+          paste(sprintf("(%s)", lean$exact$hyps), collapse = " \u2227\n  ")
+        } else {
+          "True"
+        }
+      ),
+      ""
+    )
+    for (i in seq_along(lean$claims)) {
+      cl <- lean$claims[[i]]
+      if (is.null(cl$exact)) {
+        next
+      }
+      exact <- c(
+        exact,
+        sprintf("/-- Claim %d on a result `res` of the exact reading. -/", i),
+        sprintf(
+          "abbrev exactClaim%d (res : ZuProof.Table %s) : Prop :=",
+          i,
+          tr$exact$result$struct
+        ),
+        paste0("  ", cl$exact$form),
+        ""
+      )
+    }
+  }
   files[["Claims.lean"]] <- c(
     head("the claims", "Query"),
     "/-- The inputs the claims are about: NOT NULL columns hold no NA, and",
@@ -350,6 +429,7 @@ check_files <- function(tr, lean, mod, tests, seed) {
     paste0("  ", hyps),
     "",
     claims,
+    exact,
     unlist(lapply(tr$inputs, check_arbitrary)),
     sprintf("end %s", ns),
     ""
@@ -380,8 +460,19 @@ check_files <- function(tr, lean, mod, tests, seed) {
       ),
       "",
       sprintf("end %s", ns),
+      "",
+      sprintf("#print axioms %s.claim%d_holds", ns, i),
       ""
     )
+    if (!is.null(cl$exact)) {
+      files[[sprintf("Exact%d.lean", i)]] <- check_exact_file(
+        head(sprintf("claim %d, on the exact reading", i), "Claims"),
+        tr,
+        lean,
+        cl,
+        i
+      )
+    }
     binders <- paste0(
       vapply(
         seq_along(tr$inputs),
@@ -426,6 +517,63 @@ check_files <- function(tr, lean, mod, tests, seed) {
     )
   }
   lapply(files, function(x) paste0(paste(x, collapse = "\n"), "\n"))
+}
+
+# ExactN.lean: claim `i` proven on the exact reading for every input of
+# it, then on every input of the query read exactly, through the
+# `exactRow<n>` maps and so `ZuProof.float64_exact` (design D16), whose
+# axioms Lean prints.
+check_exact_file <- function(head, tr, lean, cl, i) {
+  ns <- tr$namespace
+  mapped <- sprintf("(%s.map %s)", lean$args, tr$exact$maps)
+  # The hypotheses, `h`, a conjunction: h.1, h.2.1, ..., as keys are.
+  n <- length(lean$exact$hyps)
+  hs <- paste0(
+    " ",
+    sub("^k", "h", vapply(seq_len(n), lean_key_access, "", n = n)),
+    collapse = ""
+  )
+  c(
+    head,
+    sprintf(
+      "/-- Claim %d, %s: `%s`, for every input of the exact reading. -/",
+      i,
+      lean_comment(cl$claim$description),
+      lean_comment(cl$claim$text)
+    ),
+    sprintf("theorem claim%d_exact_all :", i),
+    paste0("    ", cl$exact$statement, " := by"),
+    "  zuproof_auto [Exact.query]",
+    "",
+    sprintf(
+      "/-- Claim %d for every input, its float64 read exactly. -/",
+      i
+    ),
+    sprintf(
+      "theorem claim%d_exact_holds : \u2200 %s, exactInputs %s \u2192",
+      i,
+      paste(lean$params, collapse = " "),
+      paste(mapped, collapse = " ")
+    ),
+    sprintf(
+      "    exactClaim%d (Exact.query %s) :=",
+      i,
+      paste(mapped, collapse = " ")
+    ),
+    sprintf(
+      "  fun %s %s => claim%d_exact_all %s%s",
+      paste(lean$args, collapse = " "),
+      if (n) "h" else "_",
+      i,
+      paste(mapped, collapse = " "),
+      hs
+    ),
+    "",
+    sprintf("end %s", ns),
+    "",
+    sprintf("#print axioms %s.claim%d_exact_holds", ns, i),
+    ""
+  )
 }
 
 # Plausible's instances for an input row structure: each column drawn by
@@ -572,6 +720,21 @@ print.zuproof_report <- function(x, ...) {
       cl$status
     )
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
+    if (identical(cl$status, "proven") && !is.null(cl$axioms)) {
+      beyond <- axioms_beyond_lean(cl$axioms)
+      cat("    axioms: ", axioms_describe(beyond), "\n", sep = "")
+      if (
+        identical(cl$reading, "exact") &&
+          !"ZuProof.float64_exact" %in% beyond
+      ) {
+        # Proven on the exact reading of float64 the query computes, not
+        # reads: what float64_exact's gloss would say.
+        cat("    exact reading: ", axioms_gloss[[1L]], "\n", sep = "")
+      }
+    }
+    if (!is.null(cl$refused)) {
+      cat("    no proof: ", conditionMessage(cl$refused), "\n", sep = "")
+    }
     if (identical(cl$status, "false")) {
       ce <- cl$counterexample
       several <- !is.data.frame(ce)

@@ -24,11 +24,14 @@ records it.}
 A report, of class \code{zuproof_report}, which prints the claims and
 their status: a list of \code{query}, the query's name; \code{status}, each
 claim's status named by its description; \code{claims}, per claim its
-\code{description}, \code{claim}, \code{status}, the Lean \code{statement}, and for a false
-claim its \code{counterexample} (a data frame, or a list of them named by
-input for a query of several inputs) and \code{replay} (whether \code{zutable}'s
-result on it violates the claim); \code{assumptions}; \code{seed}; \code{tests}; and
-\code{project}, the Lake project's directory.
+\code{description}, \code{claim}, \code{status}, the Lean \code{statement}; for a proven
+claim its \code{reading} (\code{"float"} or \code{"exact"}) and \code{axioms}, the axioms
+the proof rests on as Lean's \verb{#print axioms} lists them; for a claim
+with no exact reading, \code{refused}, the condition saying why; and for a
+false claim its \code{counterexample} (a data frame, or a list of them
+named by input for a query of several inputs) and \code{replay} (whether
+\code{zutable}'s result on it violates the claim); \code{assumptions}; \code{seed};
+\code{tests}; and \code{project}, the Lake project's directory.
 }
 \description{
 \code{check()} translates the query \code{q} into Lean, as \code{\link[=lean_source]{lean_source()}} does,
@@ -38,7 +41,9 @@ reports how far each one got:
 \details{
 \itemize{
 \item \strong{proven}: zuproof's automatic script, a fixed sequence of Lean
-tactics, proved it for every input table of the schema (tier 1);
+tactics, proved it for every input table of the schema (tier 1). The
+report lists the axioms the proof rests on beyond Lean's own, as
+Lean's \verb{#print axioms} prints them;
 \item \strong{tested}: the script could not prove it, and Plausible, Lean's
 random tester, found no counterexample among \code{tests} random tables
 (tier 2). A tested claim is never reported as proven;
@@ -67,6 +72,20 @@ The option \code{zuproof.lean_path} (or the environment variable
 \code{ZUPROOF_LEAN_PATH}), the \code{lean} directory of a copy of zuproof's
 repository, makes the project use that copy of \code{ZuProof} rather than
 the one zuproof's release pins.
+}
+
+\section{float64}{
+
+A claim on a query that computes a \code{float64} is tried twice. First on
+Lean's \code{Float}, which is \code{zutable}'s double: a claim that does not look
+at \code{float64} values (one row per key) is proven there with no axiom.
+Then on the query's exact reading, the same formula over exact
+rationals, its \code{float64} inputs read through the axiom
+\code{ZuProof.float64_exact}, which the report lists. Such a proof covers the
+formula, not rounding, \code{NaN} or the infinities, which the random tables
+test. The exact reading has no \code{sqrt()}, \code{exp()}, \code{log()} or \code{^}, nor a
+constant that is not finite: a claim that needs one is not proven, the
+report says why, and it is tested.
 }
 
 \section{Random tables}{

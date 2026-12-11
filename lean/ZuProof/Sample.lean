@@ -35,8 +35,13 @@ ends, so random tables tie and repeat keys rather than overflow. -/
 def int32 (nullable : Bool) : Gen (Option Int) :=
   cell nullable (Gen.elements [-2, -1, 0, 1, 2, 3] (by decide))
 
+/-- `float64` values: small ones, both zeros, `NaN`, both infinities and
+values near the top of the range, so random tables reach what the exact
+reading leaves out (design D20). -/
 def float64 (nullable : Bool) : Gen (Option Float) :=
-  cell nullable (Gen.elements [-1.5, 0.0, 0.5, 1.0, 2.0] (by decide))
+  cell nullable (Gen.elements
+    [-1.5, 0.0, -0.0, 0.5, 1.0, 2.0, 0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0, 1e300, -1e300]
+    (by decide))
 
 /-- Short strings, the empty one included. -/
 def string (nullable : Bool) : Gen (Option String) :=

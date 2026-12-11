@@ -104,7 +104,7 @@ test_that("only the claim forms of D15 are accepted", {
   }
 })
 
-test_that("zutable types a claim's arguments: a condition is bool, keys not float64", {
+test_that("zutable types a claim's arguments: a condition is bool, a float64 key groups", {
   s <- zutable::schema(g = string, v = int32, f = bool)
   q <- function(x) x[, .(v, w = v / 2L, g)]
   plan <- zutable::zt_plan(q, s)
@@ -112,14 +112,20 @@ test_that("zutable types a claim's arguments: a condition is bool, keys not floa
   lean <- function(cl) claims_lean(q, s, plan, tr, list(cl), list())
   expect_error(lean(test_claim(all(v))), class = "zuproof_claim_error")
   expect_error(lean(test_claim(any(g))), class = "zuproof_claim_error")
-  expect_error(
-    lean(test_claim(!anyDuplicated(w))),
-    class = "zuproof_unsupported_error"
-  )
-  expect_error(
-    lean(test_claim(all_unique(g, w))),
-    class = "zuproof_unsupported_error"
-  )
+  # A float64 key is compared as zutable groups it (Stage 5a): on Float by
+  # Zt.key64 (NaN with NaN, -0 with 0), on the exact reading as a Rat.
+  l <- lean(test_claim(!anyDuplicated(w)))$claims[[1L]]
+  expect_match(l$form, "fun (r : Row2) => (ZuProof.Zt.key64 r.w)", fixed = TRUE)
+  expect_match(l$exact$form, "fun (r : Exact.Row2) => r.w)", fixed = TRUE)
+  expect_null(l$exact_refusal)
+  l <- lean(test_claim(all_unique(g, w)))$claims[[1L]]
+  expect_match(l$form, "(r.g, (ZuProof.Zt.key64 r.w))", fixed = TRUE)
+  expect_match(l$exact$form, "(r.g, r.w)", fixed = TRUE)
+  # A claim over sqrt() has no exact reading, and says why.
+  l <- lean(test_claim(all(is.na(w) | sqrt(w) >= 0)))$claims[[1L]]
+  expect_null(l$exact)
+  expect_s3_class(l$exact_refusal, "zuproof_unsupported_error")
+  expect_identical(l$exact_refusal$fn, "sqrt")
   # A column the result does not have is zutable's error.
   expect_error(lean(test_claim(all(f))), class = "zutable_error")
   # An aggregate past the syntactic check is refused on the plan: zutable
@@ -190,19 +196,14 @@ test_that("check_whole() straddles its limits", {
 test_that("the claims' Lean files are as written", {
   utf8_session()
   files <- claims_text_fixture()
+  # sum() of an int32 is a float64: the query has an exact reading, and
+  # each claim an ExactN beside its ProofN.
   expect_identical(
     names(files),
     c(
       "Query.lean",
       "Claims.lean",
-      "Proof1.lean",
-      "Test1.lean",
-      "Proof2.lean",
-      "Test2.lean",
-      "Proof3.lean",
-      "Test3.lean",
-      "Proof4.lean",
-      "Test4.lean"
+      paste0(c("Proof", "Exact", "Test"), rep(1:4, each = 3L), ".lean")
     )
   )
   for (f in setdiff(names(files), "Query.lean")) {
@@ -285,7 +286,8 @@ test_that("rsource_read() reads every golden file as R's own parser does", {
   paths <- c(
     golden_path("writer.txt"),
     golden_files("core"),
-    golden_files("vocab")
+    golden_files("vocab"),
+    golden_files("float64")
   )
   for (path in paths) {
     text <- paste(readLines(path, encoding = "UTF-8"), collapse = "\n")
@@ -407,20 +409,67 @@ test_that("check_read_test() reads Plausible's report and the counterexample", {
 
 test_that("the report prints each claim's status, and a tested claim never as proven", {
   ce <- data.frame(g = "a", v = NA_integer_, stringsAsFactors = FALSE)
+  own <- c("propext", "Classical.choice", "Quot.sound")
+  sqrt_refused <- tryCatch(
+    zuproof_abort(
+      "unsupported",
+      paste(
+        "node 2 calls `sqrt`, which has no exact reading: its value needs",
+        "the real numbers, not the rationals (design D20)"
+      ),
+      kind = "exact",
+      fn = "sqrt",
+      node = 2L
+    ),
+    zuproof_unsupported_error = identity
+  )
   report <- structure(
     list(
       query = "by_g",
-      status = c(a = "proven", b = "tested", c = "false", d = "unknown"),
+      status = c(
+        a = "proven",
+        b = "proven",
+        m = "proven",
+        c = "tested",
+        d = "tested",
+        e = "false",
+        f = "unknown",
+        g = "false"
+      ),
       claims = list(
         list(
           description = "one row per g",
           claim = "!anyDuplicated(g)",
-          status = "proven"
+          status = "proven",
+          reading = "float",
+          axioms = own
+        ),
+        list(
+          description = "loss never negative",
+          claim = "all(is.na(loss) | loss >= 0)",
+          status = "proven",
+          reading = "exact",
+          axioms = c(own, "ZuProof.float64_exact")
+        ),
+        # The exact reading of a float64 computed from int32 inputs: no
+        # float64_exact, so the report says what the reading leaves out.
+        list(
+          description = "mean is small",
+          claim = "all(m < 1e10)",
+          status = "proven",
+          reading = "exact",
+          axioms = own
         ),
         list(
           description = "n positive",
           claim = "all(n > 0L)",
           status = "tested"
+        ),
+        list(
+          description = "a root is positive",
+          claim = "all(sqrt(x) >= 0)",
+          status = "tested",
+          refused = sqrt_refused
         ),
         list(
           description = "v is never NA",
@@ -450,12 +499,44 @@ test_that("the report prints each claim's status, and a tested claim never as pr
   )
   expect_snapshot(print(report))
   out <- utils::capture.output(print(report))
+  # Each claim's line says its status, and no other.
+  for (cl in report$claims) {
+    line <- out[startsWith(out, paste0("  ", cl$description, " "))]
+    expect_length(line, 1L)
+    detail <- trimws(substring(line, nchar(cl$description) + 3L))
+    expect_identical(sub(":.*$", "", detail), cl$status)
+  }
+  # A proven claim, and only one, is followed by its axioms: Lean's own
+  # left out, float64_exact with its gloss.
+  axioms <- which(startsWith(out, "    axioms: "))
   expect_identical(
-    grep("proven", out, value = TRUE),
-    "  one row per g   proven"
+    out[axioms - 1L],
+    grep("proven$", out, value = TRUE)
   )
-  # Lean's axioms are read in Stage 5: nothing here claims to know them.
-  expect_false(any(grepl("axiom", out)))
+  expect_identical(
+    out[axioms],
+    c(
+      "    axioms: none beyond Lean's own",
+      paste(
+        "    axioms: ZuProof.float64_exact (float64 read as exact rationals:",
+        "no rounding, NaN or infinities)"
+      ),
+      "    axioms: none beyond Lean's own"
+    )
+  )
+  expect_identical(
+    out[axioms[[3L]] + 1L],
+    paste(
+      "    exact reading: float64 read as exact rationals: no rounding, NaN",
+      "or infinities"
+    )
+  )
+  expect_false(any(startsWith(out[axioms[1:2] + 1L], "    exact reading")))
+  expect_false(any(grepl("propext|Quot.sound|Classical.choice", out)))
+  # The refusal is printed under its claim, the call named.
+  at <- grep("a root is positive", out, fixed = TRUE)
+  expect_match(out[[at]], "tested: no counterexample in 100 random tables")
+  expect_match(out[[at + 1L]], "^    no proof: node 2 calls `sqrt`")
   empty <- report
   empty$claims <- list()
   expect_snapshot(print(empty))
@@ -659,6 +740,29 @@ test_that("D15: R's isTRUE() and Lean's decide agree on every golden result (Lea
         all(is.na(rb) | rb | !rb),
         all_unique(rb, ri, rs, rd)
       )
+    ),
+    # float64 (Stage 5a): keys as zutable groups them, NaN, -0 and NA.
+    list(
+      set = "float64",
+      plan = "by_x",
+      claims = alist(
+        !anyDuplicated(x),
+        !anyDuplicated(s),
+        all_unique(n, x),
+        all(n >= 2L),
+        any(s > 1),
+        all(is.na(s) | s >= -1)
+      )
+    ),
+    list(
+      set = "float64",
+      plan = "sum_mean",
+      claims = alist(
+        !anyDuplicated(sm),
+        all_unique(b, mn),
+        all(is.na(mn) | mn < 1),
+        any(sm == sm)
+      )
     )
   )
   got <- claims_decided(dir, specs)
@@ -671,4 +775,63 @@ test_that("D15: R's isTRUE() and Lean's decide agree on every golden result (Lea
   # Both outcomes occur, so the comparison could tell them apart.
   expect_true(any(got$r) && !all(got$r))
   expect_gt(length(got$r), 200L)
+})
+
+test_that("a claim over sqrt() is refused on that claim, tested, and the others proven (Lean)", {
+  local_check_env()
+  s <- zutable::schema(g = string, x = float64)
+  squares <- function(t) t[!is.na(g), .(g, x, r = x * x)]
+  claim(
+    squares,
+    "a square's root is not negative",
+    all(is.na(r) | sqrt(r) >= 0)
+  )
+  claim(squares, "g is never NA", all(!is.na(g)))
+  claim(squares, "x is x", all(is.na(x) | x == x))
+  # sqrt() in the query: no claim about it has an exact reading.
+  roots <- function(t) t[, .(g, s = sqrt(x))]
+  claim(roots, "s is s", all(is.na(s) | s == s))
+  r <- check(squares, s, tests = 30L, seed = 5L)
+  expect_identical(unname(r$status), c("tested", "proven", "proven"))
+  cnd <- r$claims[[1L]]$refused
+  expect_s3_class(cnd, "zuproof_unsupported_error")
+  expect_identical(cnd$fn, "sqrt")
+  expect_identical(r$claims[[2L]]$reading, "float")
+  expect_identical(r$claims[[3L]]$reading, "exact")
+  expect_null(r$claims[[2L]]$refused)
+  # Tier 1 on Float, no exact reading to try, then tier 2.
+  args <- vapply(r$log, function(l) paste(l$args, collapse = " "), "")
+  mod <- lean_module("squares")
+  expect_identical(
+    args[1:3],
+    c(
+      sprintf("build Checks.%s.Claims", mod),
+      sprintf("build Checks.%s.Proof1", mod),
+      sprintf("lean Checks/%s/Test1.lean", mod)
+    )
+  )
+  expect_false(any(grepl("Exact1", args, fixed = TRUE)))
+  out <- utils::capture.output(print(r))
+  at <- grep("a square's root", out, fixed = TRUE)
+  expect_match(out[[at + 1L]], "^    no proof: .*`sqrt`")
+  r <- check(roots, s, tests = 30L, seed = 5L)
+  expect_identical(unname(r$status), "tested")
+  expect_identical(r$claims[[1L]]$refused$fn, "sqrt")
+})
+
+test_that("a float64 claim false only on NaN or an infinity is found false, and replays (Lean)", {
+  local_check_env()
+  s <- zutable::schema(x = float64)
+  # sqrt(x * 0) is 0 (or -0) for every finite x, NaN for NaN and the
+  # infinities; the exact reading would need sqrt(), so tier 2 decides.
+  zeroes <- function(t) t[, .(x, z = sqrt(x * 0))]
+  claim(zeroes, "sqrt(x * 0) is 0", all(is.na(z) | z == 0))
+  r <- check(zeroes, s, tests = 100L, seed = 11L)
+  expect_identical(unname(r$status), "false")
+  ce <- r$claims[[1L]]$counterexample
+  expect_true(any(is.nan(ce$x) | is.infinite(ce$x)))
+  # The round trip: zutable on the counterexample fails the claim.
+  expect_identical(r$claims[[1L]]$replay, list(violated = TRUE, error = NULL))
+  res <- zeroes(zutable::as_zutable(ce, schema = s))
+  expect_false(claim_eval(claims_of("zeroes")$claims[[1L]], res))
 })
