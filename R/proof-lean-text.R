@@ -12,10 +12,11 @@ lean_types <- c(
   date = "ZuProof.Date"
 )
 
-# The identifier-like tokens of Lean v4.36.0 with ZuProof imported, from
-# its token table (helper-lean-run.R reads it again in the Lean tests): a
-# column of one of these names is written in guillemets, as any name that
-# is not a plain ASCII identifier is.
+# The identifier-like tokens of Lean v4.36.0 with ZuProof imported, and so
+# Plausible, which ZuProof.Sample imports (Stage 4), from its token table
+# (helper-lean-run.R reads it again in the Lean tests): a column of one of
+# these names is written in guillemets, as any name that is not a plain
+# ASCII identifier is.
 lean_tokens <- c(
   "Prop",
   "Sort",
@@ -53,14 +54,21 @@ lean_tokens <- c(
   "dbg_trace",
   "declare_bitwise_int_theorems",
   "declare_bitwise_uint_theorems",
+  "declare_command_config_elab",
+  "declare_command_config_elab_legacy",
+  "declare_config_elab",
+  "declare_config_elab_legacy",
+  "declare_core_config_elab",
   "declare_decidable_int_quantifiers",
   "declare_decidable_uint_quantifiers",
   "declare_int_theorems",
   "declare_simp_like_tactic",
   "declare_syntax_cat",
+  "declare_term_config_elab",
   "declare_uint_theorems",
   "decreasing_by",
   "def",
+  "def_eval_config_item",
   "deprecated_module",
   "deprecated_syntax",
   "deriving",

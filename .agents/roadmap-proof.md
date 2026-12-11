@@ -15,7 +15,7 @@ one sub-issue per stage.
 | 1 | [Spike: model core and golden harness](#stage-1--spike-model-core-and-golden-harness) | quick | [#3](https://github.com/pedrobtz/zuproof/issues/3) | [#16](https://github.com/pedrobtz/zuproof/pull/16) | 2026-12-10 |
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | [#17](https://github.com/pedrobtz/zuproof/pull/17) | 2026-12-10 |
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | [#18](https://github.com/pedrobtz/zuproof/pull/18) | 2026-12-10 |
-| 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | | |
+| 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | [#19](https://github.com/pedrobtz/zuproof/pull/19) | 2026-12-11 |
 | 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
@@ -335,6 +335,28 @@ the report never shows a tested claim as proven.
 - The tests exist, compare against the oracles named, and the round-trip
   test fails when the counterexample reader drops a row.
 - A full-profile run, platform legs included, is green on the pull request.
+
+**Deviations.**
+
+- The writer of tables as R source moved from `Golden.Write` into the
+  library, `ZuProof.RSource`, since `check()` prints counterexamples with
+  it; `Golden.Write` re-exports it and the goldens are unchanged.
+  `ZuProof` now imports Plausible (`ZuProof.Sample`, the random tables),
+  so `lean_source()` keeps seven more of its tokens out of Lean names.
+- Tier 2 tests a claim on `run`, the result `zutable` gives, and tier 1
+  proves it on `query`; inputs that do not meet the hypotheses are
+  discarded, and a check where Plausible gives up on them reports
+  `unknown`, a fourth status (design §5.5).
+- Until Stage 10 pins a release tag, `check()`'s project requires
+  `ZuProof` from `main`, or from a local copy of `lean/` named by the
+  option `zuproof.lean_path` or `ZUPROOF_LEAN_PATH`, which the tests and
+  CI use (design §5.8).
+- Claims on `float64` columns are refused with the rest of the `float64`
+  vocabulary until Stage 5 (D8), so the vignette's claims are about
+  `desk`; `install_elan()` also installs the pinned Lean toolchain, so the
+  first `check()` downloads no more (design D14).
+- The platform legs run on macOS and Windows; Linux runs the same Lean
+  tests in `lean.yaml` on every pull request.
 
 **Design.** [§5.4](design.md#54-claims),
 [§5.5](design.md#55-three-tiers-of-checking),

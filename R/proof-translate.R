@@ -268,8 +268,9 @@ lean_translate <- function(plan, name) {
 }
 
 # The row structure of a node's schema, with its ZuProof.Row instance: a
-# list of the node's id, the structure's name, the Lean field of each
-# column and its type (both named by column), and `decl`, its lines.
+# list of the node's id, its name (an input's; NA for a step), the
+# structure's name, the Lean field of each column, its type and whether it
+# is nullable (named by column), and `decl`, its lines.
 lean_row <- function(node, doc) {
   id <- node$id
   cols <- node$schema
@@ -330,9 +331,11 @@ lean_row <- function(node, doc) {
   )
   list(
     id = id,
+    name = if (is.character(node$name)) node$name else NA_character_,
     struct = struct,
     fields = stats::setNames(fields, names),
     types = stats::setNames(types, names),
+    nullable = stats::setNames(nullable, names),
     decl = decl
   )
 }

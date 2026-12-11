@@ -1,8 +1,8 @@
 # Running translated Lean from the tests (test-translate-lean.R): a Lean
 # file elaborated by `lake env lean` inside the package's Lake project,
 # lean/, so it imports ZuProof and the golden writer (Golden.Write) as built
-# there. Needs `lake` on the PATH and the package root above the tests; the
-# tests skip without either.
+# there. Needs a Lean toolchain (skip_if_no_lean()) and the package root
+# above the tests; the tests skip without either.
 
 # lean/, built: ZuProof and Golden, which the files import.
 lean_built <- function() {
@@ -19,16 +19,15 @@ lean_built <- function() {
   dir
 }
 
-# Runs lake with `args` in `dir`: list(status, output), stdout and stderr.
+# Runs lake with `args` in `dir`, as check() runs it (lake_run(): the
+# toolchain zuproof's lookup finds): list(status, output), stdout and
+# stderr.
 lean_lake <- function(dir, args) {
-  withr::local_dir(dir)
-  output <- suppressWarnings(system2(
-    "lake",
-    args,
-    stdout = TRUE,
-    stderr = TRUE
-  ))
-  list(status = attr(output, "status") %||% 0L, output = output)
+  tc <- lean_toolchain()
+  if (is.null(tc)) {
+    testthat::skip("no Lean toolchain (`lake`) found")
+  }
+  lake_run(tc, dir, args)
 }
 
 # Elaborates the Lean source `text` (lines, UTF-8) as a file of the project

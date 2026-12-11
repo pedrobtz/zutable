@@ -8,3 +8,17 @@
   definition per vocabulary call. It needs no Lean toolchain. Steps and
   expressions the model does not have yet are refused with a
   `zuproof_unsupported_error` naming them (#5).
+* `claim()` states a property of a query's result, in one of the forms
+  `all(p)`, `any(p)`, `!anyDuplicated(k)` and `all_unique(k1, k2, ...)`,
+  meaning `isTRUE()` of it; `assume()` states one of its input, which every
+  claim takes as a hypothesis. Other forms, and aggregates inside them, are
+  refused with a `zuproof_claim_error` (#6).
+* `check()` writes a Lake project in zuproof's cache directory and checks
+  each claim there: proven by an automatic tactic script, tested on random
+  tables with Plausible, or false, with the counterexample as a data frame,
+  replayed through `zutable`. A tested claim is never reported as proven.
+  Without a Lean toolchain it stops with a `zuproof_toolchain_error` (#6).
+* `install_elan()` installs a pinned elan release, checked against its
+  SHA-256, and the Lean toolchain zuproof needs into zuproof's cache
+  directory, without changing the `PATH`; `uninstall_elan()` removes it.
+  Nothing installs unless you call it (#6).

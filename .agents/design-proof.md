@@ -373,6 +373,31 @@ like the query does:
 columns included. Claims about input assumptions, such as unique keys in
 the input, are hypotheses: `zuproof::assume(q, !anyDuplicated(id))`.
 
+Built 2026-12-11 (Stage 4), in `R/claims.R`, with the forms D15 fixes;
+`same()` and `same_total()` come with Stage 6:
+
+- `claim(q, description, expr)` and `assume(q, expr)` record by the name
+  `q` is passed by (a symbol or `pkg::name`), for the session; a repeated
+  description, or a repeated assumption, replaces the earlier one.
+  `check(q, ...)` reads the records under the same name.
+- A claim's arguments are typed by `zutable` itself: `zuproof` plans
+  `function(<q's formals>) q(...)[, .(zuproof_arg1 = e1, ...)]` and takes
+  the last `project` step, whose earlier steps must be `q`'s own plan. An
+  argument that is not a `select` expression, an aggregate in it, or a
+  condition not of type `bool` is refused with `zuproof_claim_error`.
+  Keys of type `float64` are refused until Stage 5 reads them over `Rat`.
+- The statement is on the model's exact result, `query t1 ...`. `all(p)`
+  is `∀ r ∈ res, P = some true`, `any(p)` is `∃ r ∈ res, P = some true`,
+  and the key forms are `(res.map fun r => K).Nodup` over the keys as an
+  `Option` tuple, so `NA` equals `NA` as `anyDuplicated()` counts. When an
+  argument carries checks (an `int32` result out of range, a `cast()`),
+  the form is conjoined with `∀ r ∈ res, ZuProof.firstFail [...] = none`:
+  a row on which `zutable` raises a value error evaluating the claim
+  makes it false, as `isTRUE()` would.
+- The hypotheses: every NOT NULL column of an input holds no `NA`
+  (`r.c.isSome = true`), and each assumption, stated on the input in the
+  same forms.
+
 ### 5.5 Three tiers of checking
 
 1. **Automatic.** `zuproof` tries a fixed tactic script on each theorem:
@@ -392,6 +417,29 @@ the input, are hypotheses: `zuproof::assume(q, !anyDuplicated(id))`.
 
 The report says which tier each claim reached. "Tested" is never shown
 as "proven".
+
+Built 2026-12-11 (Stage 4), in `R/check.R` and `ZuProof.Sample`:
+
+- Tier 1 is `lake build` of one module per claim holding its theorem,
+  closed by `zuproof_auto [query]`; the module builds or the claim is not
+  proven. An `example` beside it checks that the theorem states the
+  claim's own definition.
+- Tier 2 tests the claim on `run`, the result `zutable` gives: an input on
+  which `run` fails passes, since `zutable` gives no result to be wrong
+  about. It runs with `lake lean` on a test module, `tests` random input
+  tables of up to 30 rows from a recorded `seed`. Each cell is `NA` one
+  time in four (in a nullable column) and otherwise drawn from a small
+  pool (`int32` -2 to 3, `""`, `"a"`, `"b"`, `"c"`, six dates around
+  1970), so duplicate keys, ties and empty groups are common. Inputs that
+  do not meet the hypotheses are discarded, not counted as passes.
+- Statuses: `proven`; `tested`, no counterexample in the tables tried;
+  `false`, with the counterexample, a data frame per input that `check()`
+  replays through `zutable` (the report says so if the replay does not
+  violate the claim, a model bug); and `unknown`, Plausible gave up
+  because too few tables met the hypotheses. Plausible's output reaches R through
+  `#zuproof` marker lines, and the tables as R source
+  (`ZuProof.RSource`, the golden writer), read by an evaluator that
+  accepts only what that writer prints.
 
 ### 5.6 User translations for r() nodes
 
@@ -433,6 +481,11 @@ loss is never negative   proven
 The list comes from Lean, not from `zuproof`'s bookkeeping, so a reviewer
 can rerun `#print axioms` without trusting `zuproof`.
 
+Until Stage 5 (2026-12-11), the report lists no axioms: it shows each
+claim's status, the assumptions, the seed and the number of tables, and a
+counterexample under a false claim. It neither prints an axioms line nor
+says "none beyond Lean's own", which only `#print axioms` may say.
+
 ### 5.8 Running Lean from R
 
 `zuproof::check()` writes a Lake project into a cache directory with the
@@ -441,6 +494,19 @@ library at the version the R package pins, and runs `lake build`. It
 needs `elan` and `lake` on the `PATH`. Without them, `check()` stops
 with a message, and `lean_source()` still works. Toolchain management
 from R is Q6.
+
+Built 2026-12-11 (Stage 4). The project is
+`tools::R_user_dir("zuproof", "cache")/project`: `lean-toolchain` holds
+the release `lean/` pins, `lakefile.toml` requires `zuproof` from a local
+copy of `lean/` when the option `zuproof.lean_path` or `ZUPROOF_LEAN_PATH`
+names one (the tests and CI use it), and otherwise from
+`github.com/pedrobtz/zuproof`, `subDir = "lean"`, at `main`, until Stage
+10 pins a release tag. Each query's modules are under
+`Checks/Q<12 hex digits of the MD5 of its name>/` (`Query`, `Claims`,
+`ProofN`, `TestN`), so names beyond ASCII or differing in case only do
+not collide. `lake` runs with the project as its working directory,
+since elan reads `lean-toolchain` from there, and its output is read as
+UTF-8.
 
 ## 6. Where the guarantee can fail
 
@@ -675,7 +741,16 @@ has the measurements.
   through `Sys.setenv()` and restored on exit, since `system2(env = )`
   does not work on Windows. Reason: CRAN policy allows writing to the
   user's files only with their consent, and reticulate, JuliaCall and
-  pandoc do the same.
+  pandoc do the same. Built 2026-12-11 (Stage 4): the pinned release is
+  elan v4.4.0, with the SHA-256 of each platform's asset in
+  `R/toolchain.R`; `elan-init` runs with `-y --no-modify-path
+  --default-toolchain` the release `lean/` pins, so the first `check()`
+  downloads nothing more. `~/.elan` is `USERPROFILE` on Windows. There
+  `elan-init` is started through `cmd /d /s /c`: R starts a program by
+  its 8.3 short name (`ELAN-I~1.EXE`), and elan, which picks its mode
+  from the name it was started by, then runs as a proxy.
+  `uninstall_elan()` removes `zuproof`'s cache directory when it is left
+  empty; R's per-user cache directories above it stay.
 - **D15 (Q8).** Claims are plain R, in two layers: a closed set of claim
   forms (`all(p)`, `any(p)`, `!anyDuplicated(k)`, `all_unique(k1, k2)`,
   and the constructors `same()`, `same_total()`), whose arguments are
