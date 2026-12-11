@@ -651,7 +651,11 @@ test_that("level-1 nodes read whole columns, and per group in an aggregate, as z
       x[, .(s = sum(r(seq_along(v), int32)), n = count()), by = g]
     },
     r_recycled = function(x) x[, .(v, n = r(length(v), int32))],
-    r_checked = function(x) x[, .(w = r(seq_along(v), int32) + v)]
+    r_checked = function(x) x[, .(w = r(seq_along(v), int32) + v)],
+    # An aggregate's argument with a check: the group's, per row.
+    r_group_checked = function(x) {
+      x[, .(m = max(r(seq_along(v), int32) + v), n = count()), by = g]
+    }
   )
   # The axioms, given the Lean meaning of the R code they stand for.
   impl <- c(
