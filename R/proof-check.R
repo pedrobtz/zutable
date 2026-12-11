@@ -914,7 +914,7 @@ check_project <- function(lib = NULL) {
 # first, and the pin moved to that commit in a later commit of the same
 # pull request, which a merge (not a squash) keeps on the default branch.
 zuproof_lean_git <- "https://github.com/pedrobtz/zuproof"
-zuproof_lean_rev <- "9c008a91f2f20f63f0a4d08e2933b36bf802e67d"
+zuproof_lean_rev <- "445f4cf11419fd8c5abb127c3e0ca6a03cc470f9"
 
 lean_lakefile <- function(lib = NULL) {
   path <- getOption("zuproof.lean_path")
