@@ -30,15 +30,9 @@ echo "::group::install_elan() on $os"
 tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 init_log="${tmp//\\//}/elan-init.log"
 rm -f "$init_log"
-if ! ZUPROOF_INIT_LOG="$init_log" Rscript -e '
-  tryCatch(
-    zuproof::install_elan(),
-    zuproof_install_error = function(e) {
-      out <- c(sprintf("status: %s", format(e$status)), e$output)
-      writeBin(charToRaw(paste(out, collapse = "\n")), Sys.getenv("ZUPROOF_INIT_LOG"))
-      stop(e)
-    }
-  )'; then
+# Rscript crashed on Windows given an -e expression spanning lines, so each
+# is one line.
+if ! ZUPROOF_INIT_LOG="$init_log" Rscript -e 'tryCatch(zuproof::install_elan(), zuproof_install_error = function(e) { writeBin(charToRaw(paste(c(sprintf("status: %s", format(e$status)), e$output), collapse = "\n")), Sys.getenv("ZUPROOF_INIT_LOG")); stop(e) })'; then
   if [ -f "$init_log" ]; then
     echo "elan-init printed:"
     cat -v "$init_log" | awk '!seen[$0]++'
@@ -54,11 +48,5 @@ test ! -e "$HOME/.elan"
 echo "::endgroup::"
 
 echo "::group::The Lean tests, from R"
-ZUPROOF_ELAN_HOME="$elan_home" ZUPROOF_LEAN_REQUIRED=true Rscript -e '
-  tc <- zuproof:::lean_toolchain()
-  stopifnot(identical(tc$source, "ZUPROOF_ELAN_HOME"))
-  testthat::test_local(
-    filter = "translate-lean|claims|toolchain|install|helper-lean",
-    stop_on_failure = TRUE
-  )'
+ZUPROOF_ELAN_HOME="$elan_home" ZUPROOF_LEAN_REQUIRED=true Rscript -e 'stopifnot(identical(zuproof:::lean_toolchain()$source, "ZUPROOF_ELAN_HOME")); testthat::test_local(filter = "translate-lean|claims|toolchain|install|helper-lean", stop_on_failure = TRUE)'
 echo "::endgroup::"
