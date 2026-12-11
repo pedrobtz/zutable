@@ -16,6 +16,12 @@
 # - `install`: install_elan() could not install: no release for this
 #   platform, a failed download, a checksum that differs, or elan-init
 #   failing. Field `reason`.
+# - `translation`: the differential test of an r() node's translation
+#   failed (design D21): R and Lean differ on an input, the R function is
+#   not row-wise or fails, or Lean cannot evaluate the definition. Fields
+#   `fn`, `definition`, `node`, `reason` ("differs", "not row-wise",
+#   "R error", "lean"), `input` and the outputs (`r_output`,
+#   `lean_output`, `reversed_output`) or `r_error`, `output`.
 zuproof_abort <- function(.kind, .message, ..., .call = NULL) {
   cnd <- structure(
     class = c(

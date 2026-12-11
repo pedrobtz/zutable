@@ -76,7 +76,11 @@ test_that("only the claim forms of D15 are accepted", {
     all_unique(g, mean(v)),
     same(q, q),
     NA,
-    TRUE
+    TRUE,
+    # Vocabulary only (D15): no r().
+    all(r(v > 0L, bool)),
+    !anyDuplicated(r(nchar(g), int32)),
+    all_unique(g, r(seq_along(v), int32))
   )
   for (e in refused) {
     expect_error(
