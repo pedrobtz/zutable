@@ -66,13 +66,17 @@ query's environment.
 \section{What is translated}{
 
 The steps \code{where} (a filter), \code{select} (a projection) and \code{select} with
-aggregates, \code{by} and \code{having}, over columns of type \code{bool}, \code{int32},
-\code{string}, \code{date} and \code{float64}, grouping by any of them, and every
-vocabulary function on those types. The rest is refused with an error
-of class \code{zuproof_unsupported_error}, which names what was refused: a
-\code{distinct}, \code{sort}, \code{limit} or \code{join} step, a window (\code{over()}), an
-\code{r()} node not translated where no column holds it (a \code{by} key, a
-\code{having}), a column of another type, \code{cast()} of a \code{float64} to
+aggregates, \code{by} and \code{having}, \code{distinct}, \code{order} (a stable sort, \code{NA}
+last), \code{limit}, and \code{zutable::join()} (inner, left, right, full, semi
+and anti, with each \code{multiple} and \code{na_equal}), over columns of type
+\code{bool}, \code{int32}, \code{string}, \code{date} and \code{float64}, grouping, sorting and
+joining by any of them, and every vocabulary function on those types.
+A join with \code{multiple = "error"} has no result in \code{run} where a row has
+several matches, as \code{zutable} raises \code{zutable_multiple_error} there.
+The rest is refused with an error of class \code{zuproof_unsupported_error},
+which names what was refused: a window (\code{over()}), an \code{r()} node not
+translated where no column holds it (a \code{by} key, a \code{having}, a sort
+key), a column of another type, \code{cast()} of a \code{float64} to
 \code{string} (\code{zutable} writes a double's shortest digits, which the model
 does not), a \code{date_trunc()} unit other than \code{"year"}, \code{"quarter"},
 \code{"month"}, \code{"week"} and \code{"day"}, and \code{upper()} or \code{lower()} of a

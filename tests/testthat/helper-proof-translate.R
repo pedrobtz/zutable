@@ -27,6 +27,30 @@ translate_schemas <- function() {
       x = float64,
       y = float64
     ),
+    # The steps goldens' `x` (Stage 6), and a join's `x` and `y`.
+    steps = zutable::schema(
+      g = string,
+      v = int32,
+      b = bool,
+      d = date,
+      z = float64
+    ),
+    pairs = list(
+      x = zutable::schema(
+        g = string,
+        v = int32,
+        b = bool,
+        d = date,
+        z = float64
+      ),
+      y = zutable::schema(
+        h = string,
+        k = int32,
+        w = int32,
+        z = float64,
+        e = date
+      )
+    ),
     # Column names that are Lean keywords, not identifiers, and names
     # Lean reserves in a structure.
     names = zutable::schema(
@@ -147,6 +171,56 @@ translate_plans <- function() {
     float64_refused = list(
       q = function(x) x[, .(s = sqrt(x) + Inf)],
       schema = s$float64
+    ),
+    # Stage 6: distinct on a float64 column (zutable's key64 equality),
+    # then a limit.
+    distinct_limit = list(
+      q = function(x) x[, .(g, z), distinct = TRUE, limit = 2],
+      schema = s$steps
+    ),
+    # A sort by keys of every direction, one an int32 expression with its
+    # check, one a column the select leaves out (zutable §5.3), and no
+    # limit.
+    sort_dropped = list(
+      q = function(x) {
+        x[v > 0L, .(g, z), order = .(desc(d), v * 2L, z), limit = Inf]
+      },
+      schema = s$steps
+    ),
+    # A left join on two keys, NA keys apart, the first match of each row
+    # of x, then a select of columns of both sides.
+    join_left = list(
+      q = function(x, y) {
+        zutable::join(
+          x,
+          y,
+          on = .(g == h, v == k),
+          how = "left",
+          multiple = "first",
+          na_equal = FALSE,
+          suffix = c(".x", ".y")
+        )[, .(g, w, z.x, z.y, e)]
+      },
+      schema = s$pairs
+    ),
+    # A full join that stops on a row of x with two matches, and a semi
+    # join on a date key.
+    join_full_error = list(
+      q = function(x, y) {
+        zutable::join(
+          x,
+          y,
+          on = .(g == h),
+          how = "full",
+          multiple = "error",
+          suffix = c(".x", ".y")
+        )
+      },
+      schema = s$pairs
+    ),
+    join_semi = list(
+      q = function(x, y) zutable::join(x, y, on = .(d == e), how = "semi"),
+      schema = s$pairs
     ),
     # Column names Lean cannot take as they are.
     names = list(

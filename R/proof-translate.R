@@ -41,13 +41,17 @@
 #'
 #' @section What is translated:
 #' The steps `where` (a filter), `select` (a projection) and `select` with
-#' aggregates, `by` and `having`, over columns of type `bool`, `int32`,
-#' `string`, `date` and `float64`, grouping by any of them, and every
-#' vocabulary function on those types. The rest is refused with an error
-#' of class `zuproof_unsupported_error`, which names what was refused: a
-#' `distinct`, `sort`, `limit` or `join` step, a window (`over()`), an
-#' `r()` node not translated where no column holds it (a `by` key, a
-#' `having`), a column of another type, `cast()` of a `float64` to
+#' aggregates, `by` and `having`, `distinct`, `order` (a stable sort, `NA`
+#' last), `limit`, and `zutable::join()` (inner, left, right, full, semi
+#' and anti, with each `multiple` and `na_equal`), over columns of type
+#' `bool`, `int32`, `string`, `date` and `float64`, grouping, sorting and
+#' joining by any of them, and every vocabulary function on those types.
+#' A join with `multiple = "error"` has no result in `run` where a row has
+#' several matches, as `zutable` raises `zutable_multiple_error` there.
+#' The rest is refused with an error of class `zuproof_unsupported_error`,
+#' which names what was refused: a window (`over()`), an `r()` node not
+#' translated where no column holds it (a `by` key, a `having`, a sort
+#' key), a column of another type, `cast()` of a `float64` to
 #' `string` (`zutable` writes a double's shortest digits, which the model
 #' does not), a `date_trunc()` unit other than `"year"`, `"quarter"`,
 #' `"month"`, `"week"` and `"day"`, and `upper()` or `lower()` of a
@@ -316,21 +320,6 @@ lean_reading <- function(nodes, reading, rs = r_nodes_new(NULL)) {
     if (!identical(as.integer(node$id), i) || !is.character(kind)) {
       zuproof_abort("plan", sprintf("node %d of the plan is malformed", i))
     }
-    if (kind %in% c("distinct", "sort", "limit", "join")) {
-      zuproof_abort(
-        "unsupported",
-        sprintf(
-          paste(
-            "node %d is a `%s` step, which zuproof's model does not have",
-            "yet: it translates input, filter, project and aggregate"
-          ),
-          i,
-          kind
-        ),
-        kind = kind,
-        node = i
-      )
-    }
     if (identical(kind, "input")) {
       rows[[i]] <- lean_row(
         node,
@@ -342,7 +331,7 @@ lean_reading <- function(nodes, reading, rs = r_nodes_new(NULL)) {
       next
     }
     from <- node$inputs
-    if (!kind %in% c("filter", "project", "aggregate")) {
+    if (!kind %in% lean_step_kinds) {
       zuproof_abort(
         "plan",
         sprintf(
@@ -352,20 +341,40 @@ lean_reading <- function(nodes, reading, rs = r_nodes_new(NULL)) {
         )
       )
     }
-    if (length(from) != 1L || !from %in% seq_len(i - 1L)) {
+    arity <- if (identical(kind, "join")) 2L else 1L
+    if (
+      !is.numeric(from) ||
+        length(from) != arity ||
+        !all(from %in% seq_len(i - 1L))
+    ) {
       zuproof_abort("plan", sprintf("node %d reads no earlier node", i))
     }
+    from <- as.integer(from)
     st$checks <- list(row = character(), group = character())
     s <- switch(
       kind,
       filter = lean_filter(node, rows[[from]], st),
       project = lean_project(node, rows[[from]], st),
-      aggregate = lean_aggregate_step(node, rows[[from]], st)
+      aggregate = lean_aggregate_step(node, rows[[from]], st),
+      distinct = lean_distinct(node, rows[[from]], st),
+      sort = lean_sort(
+        node,
+        rows[[from]],
+        st,
+        lean_select_input(nodes, rows, from)
+      ),
+      limit = lean_limit(node, rows[[from]]),
+      join = lean_join(node, rows[[from[[1L]]]], rows[[from[[2L]]]], st)
     )
     rows[[i]] <- s$row
     structs <- c(structs, s$struct)
     steps <- c(steps, s$step)
-    let <- sprintf("  let t%d := step%d t%d", i, i, from)
+    let <- sprintf(
+      "  let t%d := step%d %s",
+      i,
+      i,
+      paste0("t", s$reads %||% from, collapse = " ")
+    )
     chain <- c(chain, let)
     run <- c(run, s$checks, let)
   }
@@ -640,13 +649,19 @@ lean_record <- function(row, texts, indent = NULL) {
   )
 }
 
-lean_step_head <- function(node, doc, from, to) {
+lean_step_head <- function(node, doc, from, to, other = NULL) {
   c(
     sprintf("/-- %s -/", lean_comment(doc)),
     sprintf(
-      "@[zuproof] def step%d (t : ZuProof.Table %s) : ZuProof.Table %s :=",
+      "@[zuproof] def step%d %s : ZuProof.Table %s :=",
       node$id,
-      from$struct,
+      paste(
+        c(
+          sprintf("(t : ZuProof.Table %s)", from$struct),
+          if (!is.null(other)) sprintf("(u : ZuProof.Table %s)", other$struct)
+        ),
+        collapse = " "
+      ),
       to$struct
     )
   )
@@ -876,6 +891,433 @@ lean_aggregate_step <- function(node, from, st) {
   )
 }
 
+# The plan's step kinds, version 1.
+lean_step_kinds <- c(
+  "filter",
+  "project",
+  "aggregate",
+  "distinct",
+  "sort",
+  "limit",
+  "join"
+)
+
+# A row's columns as a key, `r.<field>`, each float64 on the Float reading
+# as Zt.key64 (zutable compares them as identical() does: NaN with NaN, -0
+# with 0, NA apart): one term, or a tuple.
+lean_key_terms <- function(row, names, reading, var = "r") {
+  terms <- paste0(var, ".", unname(row$fields[names]))
+  float <- unname(row$types[names]) == "float64" & identical(reading, "float")
+  terms[float] <- sprintf("(ZuProof.Zt.key64 %s)", terms[float])
+  terms
+}
+
+lean_tuple <- function(terms) {
+  if (!length(terms)) {
+    return("()")
+  }
+  if (length(terms) == 1L) {
+    terms
+  } else {
+    sprintf("(%s)", paste(terms, collapse = ", "))
+  }
+}
+
+# A step whose rows keep their input's structure: distinct, sort, limit.
+lean_same_row <- function(node, from) {
+  if (!identical(names(node$schema), names(from$fields))) {
+    zuproof_abort(
+      "plan",
+      sprintf("node %d's columns are not its input's", node$id)
+    )
+  }
+  row <- from
+  row$id <- node$id
+  row
+}
+
+# distinct (zutable §5.3): ZuProof.distinct of the row's columns.
+lean_distinct <- function(node, from, st) {
+  row <- lean_same_row(node, from)
+  key <- lean_tuple(lean_key_terms(from, names(from$fields), st$reading))
+  list(
+    row = row,
+    struct = character(),
+    step = c(
+      lean_step_head(
+        node,
+        sprintf(
+          "Node %d: `distinct`, the first of each distinct row.",
+          node$id
+        ),
+        from,
+        from
+      ),
+      sprintf("  ZuProof.distinct (fun (r : %s) => %s) t", from$struct, key),
+      ""
+    ),
+    checks = character()
+  )
+}
+
+# The row of a select's input, when node `from` (a sort's input) is a
+# select: a sort key may read a column the select left out from there.
+lean_select_input <- function(nodes, rows, from) {
+  node <- nodes[[from]]
+  if (identical(node$kind, "project") && length(node$inputs) == 1L) {
+    rows[[as.integer(node$inputs)]]
+  }
+}
+
+# sort (zutable §5.3, §8.4): ZuProof.sort by a tuple of the keys, compared
+# by ZuProof.lex of one ZuProof.keyCmp per key, NA last; or, when a key
+# reads a column the select before it left out, ZuProof.sortZip of the
+# select's input `u` and its result `t`. A key's checks are the step's.
+lean_sort <- function(node, from, st, alt = NULL) {
+  id <- node$id
+  row <- lean_same_row(node, from)
+  keys <- node$keys
+  if (!is.list(keys) || !length(keys)) {
+    zuproof_abort("plan", sprintf("node %d sorts by no key", id))
+  }
+  ctx <- lean_row_ctx(from, id)
+  ctx$alt <- alt
+  ctx$flags <- new.env(parent = emptyenv())
+  ctx$rwhere <- "in a sort key"
+  texts <- character()
+  types <- character()
+  desc <- logical()
+  for (k in keys) {
+    e <- if (is.list(k)) k$expr
+    if (
+      !is.list(e) ||
+        !is.logical(k$desc) ||
+        length(k$desc) != 1L ||
+        is.na(k$desc)
+    ) {
+      zuproof_abort("plan", sprintf("node %d has a malformed sort key", id))
+    }
+    type <- lean_check_type(
+      lean_type_of(e),
+      sprintf("a sort key of node %d", id)
+    )
+    texts <- c(texts, lean_expr(e, ctx, st))
+    types <- c(types, type)
+    desc <- c(desc, k$desc)
+  }
+  n <- length(texts)
+  acc <- vapply(seq_len(n), lean_key_access, "", n = n)
+  kappa <- Reduce(
+    function(a, b) sprintf("(Prod %s %s)", a, b),
+    sprintf("(Option %s)", lean_tys(types, st$reading)),
+    right = TRUE
+  )
+  cmp <- sprintf(
+    "(fun (a b : %s) => ZuProof.lex [%s])",
+    kappa,
+    paste(
+      sprintf(
+        "ZuProof.keyCmp %s %s %s",
+        ifelse(desc, "true", "false"),
+        sub("^k", "a", acc),
+        sub("^k", "b", acc)
+      ),
+      collapse = ", "
+    )
+  )
+  zip <- isTRUE(ctx$flags$alt)
+  doc <- sprintf(
+    "Node %d: `order`, stable, NA last%s.",
+    id,
+    if (zip) ", by keys read from the select's input" else ""
+  )
+  checks <- unique(st$checks$row)
+  if (!zip) {
+    return(list(
+      row = row,
+      struct = character(),
+      step = c(
+        lean_step_head(node, doc, from, from),
+        sprintf(
+          "  ZuProof.sort (fun (r : %s) => %s)",
+          from$struct,
+          lean_tuple(texts)
+        ),
+        paste0("    ", cmp),
+        "    t",
+        ""
+      ),
+      checks = lean_guard_rows(checks, from)
+    ))
+  }
+  guard <- if (length(checks)) {
+    sprintf(
+      paste0(
+        "  let _ <- ZuProof.guard (fun (p : Prod %s %s) => let u := p.1; ",
+        "let r := p.2; ZuProof.firstFail [%s]) (t%d.zip t%d)"
+      ),
+      alt$struct,
+      from$struct,
+      paste(checks, collapse = ", "),
+      alt$id,
+      from$id
+    )
+  }
+  list(
+    row = row,
+    struct = character(),
+    step = c(
+      lean_step_head(node, doc, from, from, other = alt),
+      sprintf(
+        "  ZuProof.sortZip (fun (u : %s) (r : %s) => %s)",
+        alt$struct,
+        from$struct,
+        lean_tuple(texts)
+      ),
+      paste0("    ", cmp),
+      "    u t",
+      ""
+    ),
+    checks = guard,
+    reads = c(from$id, alt$id)
+  )
+}
+
+# limit (zutable §5.3): ZuProof.limit of the first n rows; limitAll for
+# limit = Inf.
+lean_limit <- function(node, from) {
+  row <- lean_same_row(node, from)
+  n <- node$n
+  ok <- is.numeric(n) &&
+    length(n) == 1L &&
+    !is.na(n) &&
+    n >= 0 &&
+    (is.infinite(n) || n == trunc(n))
+  if (!ok) {
+    zuproof_abort(
+      "plan",
+      sprintf("node %d's limit is not a whole number of rows", node$id)
+    )
+  }
+  body <- if (is.infinite(n)) {
+    "  ZuProof.limitAll t"
+  } else {
+    sprintf("  ZuProof.limit %s t", sprintf("%.0f", n))
+  }
+  list(
+    row = row,
+    struct = character(),
+    step = c(
+      lean_step_head(
+        node,
+        sprintf(
+          "Node %d: `limit`, %s.",
+          node$id,
+          if (is.infinite(n)) "every row" else "the first rows"
+        ),
+        from,
+        from
+      ),
+      body,
+      ""
+    ),
+    checks = character()
+  )
+}
+
+lean_join_hows <- c("inner", "left", "right", "full", "semi", "anti")
+lean_join_multiples <- c("all", "first", "last", "error")
+
+# join() (zutable §10, D54): ZuProof.joinInner and its siblings of the
+# key functions, an Option of the key columns (none, matching nothing, for
+# a row with a missing key under na_equal = FALSE), and the result row of
+# a pair (`f`), of a row of x alone (`fx`) and of a row of y alone (`fy`,
+# x's keys from y). The result's columns are x's, then y's but its keys,
+# a name both have suffixed, as zutable names them.
+lean_join <- function(node, x, y, st) {
+  id <- node$id
+  bad <- function(what) {
+    zuproof_abort("plan", sprintf("node %d is a join %s", id, what))
+  }
+  on <- node$on
+  how <- node$how
+  multiple <- node$multiple
+  na_equal <- node$na_equal
+  suffix <- node$suffix
+  if (
+    !is.list(on) ||
+      !is.character(on$x) ||
+      !is.character(on$y) ||
+      !length(on$x) ||
+      length(on$x) != length(on$y) ||
+      !all(on$x %in% names(x$fields)) ||
+      !all(on$y %in% names(y$fields)) ||
+      anyDuplicated(on$x) ||
+      anyDuplicated(on$y)
+  ) {
+    bad("whose keys are not columns of its inputs, paired")
+  }
+  if (
+    !is.character(how) ||
+      length(how) != 1L ||
+      !how %in% lean_join_hows ||
+      !is.character(multiple) ||
+      length(multiple) != 1L ||
+      !multiple %in% lean_join_multiples ||
+      !is.logical(na_equal) ||
+      length(na_equal) != 1L ||
+      is.na(na_equal) ||
+      !(is.null(suffix) || (is.character(suffix) && length(suffix) == 2L))
+  ) {
+    bad("with `how`, `multiple`, `na_equal` or `suffix` it does not take")
+  }
+  if (!identical(unname(x$types[on$x]), unname(y$types[on$y]))) {
+    bad("on keys of different types")
+  }
+  keys_of <- function(row, cols) {
+    terms <- lean_key_terms(row, cols, st$reading)
+    tuple <- lean_tuple(terms)
+    if (na_equal) {
+      return(sprintf("(fun (r : %s) => some %s)", row$struct, tuple))
+    }
+    sprintf(
+      "(fun (r : %s) => if %s then some %s else none)",
+      row$struct,
+      paste(
+        sprintf("r.%s.isSome", unname(row$fields[cols])),
+        collapse = " && "
+      ),
+      tuple
+    )
+  }
+  kx <- keys_of(x, on$x)
+  ky <- keys_of(y, on$y)
+  m <- paste0("ZuProof.Multiple.", multiple)
+  x_cols <- names(x$fields)
+  if (how %in% c("semi", "anti")) {
+    if (!identical(names(node$schema), x_cols)) {
+      bad("whose columns are not x's")
+    }
+    row <- x
+    row$id <- id
+    fn <- if (identical(how, "semi")) "joinSemi" else "joinAnti"
+    return(list(
+      row = row,
+      struct = character(),
+      step = c(
+        lean_step_head(
+          node,
+          sprintf("Node %d: `join()`, how = \"%s\": rows of x.", id, how),
+          x,
+          x,
+          other = y
+        ),
+        sprintf("  ZuProof.%s", fn),
+        paste0("    ", c(kx, ky)),
+        "    t u",
+        ""
+      ),
+      checks = character(),
+      reads = c(x$id, y$id)
+    ))
+  }
+  y_rest <- setdiff(names(y$fields), on$y)
+  clash <- intersect(x_cols, y_rest)
+  if (length(clash) && is.null(suffix)) {
+    bad("whose columns clash, with no suffix")
+  }
+  x_names <- ifelse(x_cols %in% clash, paste0(x_cols, suffix[[1L]]), x_cols)
+  y_names <- ifelse(y_rest %in% clash, paste0(y_rest, suffix[[2L]]), y_rest)
+  if (!identical(names(node$schema), c(x_names, y_names))) {
+    bad("whose columns are not those zutable names")
+  }
+  row <- lean_row(
+    node,
+    sprintf("Node %d: a row of a `join()`.", id),
+    st$reading
+  )
+  if (
+    !identical(unname(row$types), unname(c(x$types[x_cols], y$types[y_rest])))
+  ) {
+    bad("whose columns' types are not its inputs'")
+  }
+  xf <- paste0("r.", unname(x$fields[x_cols]))
+  yf <- paste0("s.", unname(y$fields[y_rest]))
+  none_x <- rep("none", length(x_cols))
+  none_y <- rep("none", length(y_rest))
+  # A row of y alone takes x's key columns from its own keys (D54).
+  from_y <- none_x
+  ki <- match(x_cols, on$x)
+  from_y[!is.na(ki)] <- paste0("s.", unname(y$fields[on$y[ki[!is.na(ki)]]]))
+  rec <- function(texts) lean_record(row, texts, indent = 6L)
+  f <- sprintf(
+    "(fun (r : %s) (s : %s) => %s)",
+    x$struct,
+    y$struct,
+    rec(c(xf, yf))
+  )
+  fx <- sprintf("(fun (r : %s) => %s)", x$struct, rec(c(xf, none_y)))
+  fy <- sprintf("(fun (s : %s) => %s)", y$struct, rec(c(from_y, yf)))
+  fn <- switch(
+    how,
+    inner = "joinInner",
+    left = "joinLeft",
+    right = "joinRight",
+    full = "joinFull"
+  )
+  args <- c(
+    kx,
+    ky,
+    f,
+    if (how %in% c("left", "full")) fx,
+    if (how %in% c("right", "full")) fy
+  )
+  checks <- if (identical(multiple, "error")) {
+    if (identical(how, "right")) {
+      sprintf(
+        "  let _ <- ZuProof.guardMultiple %s %s t%d t%d",
+        ky,
+        kx,
+        y$id,
+        x$id
+      )
+    } else {
+      sprintf(
+        "  let _ <- ZuProof.guardMultiple %s %s t%d t%d",
+        kx,
+        ky,
+        x$id,
+        y$id
+      )
+    }
+  }
+  list(
+    row = row,
+    struct = row$decl,
+    step = c(
+      lean_step_head(
+        node,
+        sprintf(
+          "Node %d: `join()`, how = \"%s\", multiple = \"%s\", na_equal = %s.",
+          id,
+          how,
+          multiple,
+          if (na_equal) "TRUE" else "FALSE"
+        ),
+        x,
+        row,
+        other = y
+      ),
+      sprintf("  ZuProof.%s %s", fn, m),
+      paste0("    ", args),
+      "    t u",
+      ""
+    ),
+    checks = checks,
+    reads = c(x$id, y$id)
+  )
+}
+
 # The Lean term of an expression in a context: a row's (`r`) or a group's
 # (`k`, `grp` and, in having, `o`).
 lean_expr <- function(e, ctx, st) {
@@ -911,6 +1353,20 @@ lean_column <- function(e, ctx) {
   name <- e$name
   if (identical(ctx$mode, "row")) {
     f <- if (identical(input, ctx$input)) unname(ctx$row$fields[name])
+    alt <- ctx$alt
+    if (
+      (is.null(f) || is.na(f)) &&
+        !is.null(alt) &&
+        (identical(input, alt$id) || identical(input, ctx$input))
+    ) {
+      # A sort key reads a column the bracket's select left out from the
+      # select's input, `u` (zt_plan()'s documentation, zutable §5.3).
+      g <- unname(alt$fields[name])
+      if (!is.na(g)) {
+        ctx$flags$alt <- TRUE
+        return(paste0("u.", g))
+      }
+    }
     if (is.null(f) || is.na(f)) {
       zuproof_abort(
         "plan",
