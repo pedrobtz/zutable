@@ -1,12 +1,16 @@
 import ZuProof.Types
+import ZuProof.Float64
 import ZuProof.Zt.Date
 import ZuProof.Zt.String
 
 /-!
 # `cast()`
 
-`cast(x, type)` between `bool`, `int32`, `string` and `date`, and from
-`bool`, `int32` and `string` to `float64` (`zutable` §4.3, D49). A value
+`cast(x, type)` between `bool`, `int32`, `string` and `date`, from `bool`,
+`int32` and `string` to `float64`, and from `float64` to `int32`
+(`zutable` §4.3, D49). `float64` to `string` is not modelled: `zutable`
+writes a double's shortest round-trip digits, which Lean's `Float` does
+not. A value
 the target cannot represent is a value error in `zutable`, never a silent
 `NA`: `Cast.cast` gives `none` for it, `Zt.cast` then gives `none` as a
 placeholder, and `Zt.castFail` is the step's check (`ZuProof.guard`).
@@ -124,6 +128,18 @@ instance : Cast String Date where
         then some ⟨days⟩ else none
       | _, _, _ => none
     | _ => none
+
+/-! ## `float64` and its exact reading (design D16)
+
+To `int32`, a whole number within the range. On the exact reading, an
+`int32` or a `bool` reads exactly, and a number read from text reads
+through `float64_exact`, as an input does. -/
+
+instance : Cast Float Int := ⟨F64.int32?⟩
+instance : Cast Rat Int := ⟨F64.int32?⟩
+instance : Cast Bool Rat := ⟨fun b => some (if b then 1 else 0)⟩
+instance : Cast Int Rat := ⟨fun v => some (v : Rat)⟩
+noncomputable instance : Cast String Rat := ⟨fun s => (Cast.cast s : Option Float).map float64_exact⟩
 
 /-! ## From `date` -/
 

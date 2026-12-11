@@ -1,4 +1,5 @@
 import ZuProof.Types
+import ZuProof.Float64
 
 /-!
 # Aggregates
@@ -27,17 +28,17 @@ def countDistinct [BEq τ] (xs : List (Option τ)) : Option Int :=
 are not missing, `NA` over none. The sum is exact before it is rounded once
 to `Float`; `zutable` adds doubles, which is the same while partial sums
 stay below `2^53`, as they do for fewer than `2^22` rows. -/
-def sumInt32 (xs : List (Option Int)) : Option Float :=
+def sumInt32 [F64 φ] (xs : List (Option Int)) : Option φ :=
   match xs.filterMap id with
   | [] => none
-  | ys => some (Float.ofInt ys.sum)
+  | ys => some (F64.ofInt ys.sum)
 
 /-- `mean()` of `int32`: `float64`, the exact sum over the count, rounded
 once; R's `mean()` and DuckDB's `avg()` agree within the tolerance. -/
-def meanInt32 (xs : List (Option Int)) : Option Float :=
+def meanInt32 [F64 φ] [Div φ] (xs : List (Option Int)) : Option φ :=
   match xs.filterMap id with
   | [] => none
-  | ys => some (Float.ofInt ys.sum / Float.ofNat ys.length)
+  | ys => some (F64.ofInt ys.sum / F64.ofInt ys.length)
 
 /-- `min(x)`: the least value; `FALSE` for `bool` if any is `FALSE`. -/
 def min [LE τ] [∀ a b : τ, Decidable (a ≤ b)] (xs : List (Option τ)) : Option τ :=

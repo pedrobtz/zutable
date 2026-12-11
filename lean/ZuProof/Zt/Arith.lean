@@ -1,4 +1,5 @@
 import ZuProof.Types
+import ZuProof.Float64
 
 /-!
 # Arithmetic and rounding
@@ -8,7 +9,9 @@ A missing operand gives a missing result. `int32` arithmetic is exact
 here: `zutable` raises a value error when a result leaves the `int32`
 range, and the model checks that per step with `int32Fail` and
 `ZuProof.guard` (design §5.1, §6). `float64` results are Lean's `Float`,
-which computes them with the C library, as R does (design D8).
+which computes them with the C library, as R does (design D8); `/` is
+generic over the reading of `float64` (`ZuProof.F64`), so the exact
+reading has it too (design D16).
 -/
 
 namespace ZuProof.Zt
@@ -44,11 +47,11 @@ def mul (x y : Option Int) : Option Int := do
   pure (a * b)
 
 /-- `x / y` on `int32`: always `float64`, as in R; a zero divisor gives
-`Inf`, `-Inf` or `NaN`. -/
-def div (x y : Option Int) : Option Float := do
+`Inf`, `-Inf` or `NaN` on `Float`. -/
+def div [F64 φ] [Div φ] (x y : Option Int) : Option φ := do
   let a ← x
   let b ← y
-  pure (Float.ofInt a / Float.ofInt b)
+  pure (F64.ofInt a / F64.ofInt b)
 
 /-- `x %/% y` on `int32`: floor division; a zero divisor gives `NA`. -/
 def intDiv (x y : Option Int) : Option Int := do
