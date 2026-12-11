@@ -331,7 +331,10 @@ Stage 2 adds `golden/vocab/` and three tests: `test-golden-vocab.R`
 (model vs the local executor, and the `int32` limit), `test-golden-duckdb.R`
 (core and vocab goldens through `zutable`'s SQL emitter on DuckDB; skips
 without `duckdb` or `DBI`), and `test-vocab-table.R` (the name table vs
-`zutable`'s `?vocabulary` page and the goldens). `helper-duckdb.R` reaches
+`zutable`'s `?vocabulary` page and the goldens). `test-helper-duckdb.R` checks, in a child R that cannot load `duckdb`
+or `DBI`, that `skip_if_no_duckdb()` skips, and that every test reaching
+DuckDB calls it first: the `nosuggests` leg runs no tests (#47).
+`helper-duckdb.R` reaches
 `zutable`'s internal `zt_sql_expr()` with `getFromNamespace()`, by the
 maintainer's choice (design §7), and only there. `helper-golden-known.R`
 lists the disagreements filed in `zutable`: the comparisons leave them out,
