@@ -51,11 +51,15 @@ dir_fingerprint <- function(dir) {
   ))
   full <- file.path(dir, paths)
   is_dir <- dir.exists(full)
+  size <- rep(NA_real_, length(full))
+  md5 <- rep(NA_character_, length(full))
+  size[!is_dir] <- file.size(full[!is_dir])
+  md5[!is_dir] <- unname(tools::md5sum(full[!is_dir]))
   data.frame(
     path = paths,
     dir = is_dir,
-    size = ifelse(is_dir, NA_real_, file.size(full)),
-    md5 = ifelse(is_dir, NA_character_, unname(tools::md5sum(full))),
+    size = size,
+    md5 = md5,
     stringsAsFactors = FALSE
   )
 }

@@ -42,7 +42,11 @@ claims_registry <- new.env(parent = emptyenv())
 #' @param q The query: a function of its input tables, passed by its name,
 #'   as [check()] will be given it.
 #' @param description What the claim says, in words: one string, which
-#'   names the claim in the report.
+#'   names the claim in the report, and its statement in Lean,
+#'   `Claim.«description»`, which a proof by hand proves (see [check()]).
+#'   So it holds no guillemet (`«` or `»`) and no control character, such
+#'   as a newline or a tab: one that does is refused with an error of class
+#'   `zuproof_claim_error`.
 #' @param expr The claim (for `assume()`, the assumption): one of the forms
 #'   above, not evaluated.
 #' @return The recorded claim or assumption, invisibly.
@@ -72,8 +76,11 @@ claim <- function(q, description, expr) {
       .call = call
     )
   }
+  description <- enc2utf8(description)
+  # It names the claim's statement in Lean, for a hand proof (D27).
+  hand_name(description, call)
   expr <- substitute(expr)
-  cl <- claim_new(name, enc2utf8(description), expr, parent.frame(), call)
+  cl <- claim_new(name, description, expr, parent.frame(), call)
   claims_store(name, "claims", cl)
   invisible(cl)
 }
@@ -203,14 +210,18 @@ claim_pair <- function(e1, e2, q1, q2, col, call, env) {
       .call = call
     )
   }
+  description <- enc2utf8(
+    if (is.null(col)) {
+      sprintf("same rows as %s", other)
+    } else {
+      sprintf("same total of %s as %s", col, other)
+    }
+  )
+  hand_name(description, call)
   cl <- structure(
     list(
       query = name,
-      description = if (is.null(col)) {
-        sprintf("same rows as %s", other)
-      } else {
-        sprintf("same total of %s as %s", col, other)
-      },
+      description = description,
       text = text,
       expr = call,
       form = if (is.null(col)) "same" else "same_total",

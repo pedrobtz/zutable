@@ -88,3 +88,23 @@
   `unknown`; a build every claim needs stopped there stops `check()` with
   a `zuproof_lean_error`. The first build of Lean's libraries, which can
   take minutes, is not limited (#22).
+* A claim can be proven by hand, in Lean (#9). `check()` states each claim
+  about `q` as `Claim.«description»`, in the Lean namespace named after
+  `q`, and reads a proof by hand, the theorem `Proof.«description»`, from
+  `Proofs/<q>.lean` in the directory given as `lean`, which imports
+  `Checks.<q>`. A claim with a proof by hand is checked by it first: Lean
+  checks the proof against the claim's statement as it is now, and the
+  report says "proven by hand", with the axioms the proof rests on,
+  `sorryAx` included. A proof Lean no longer accepts, because the query or
+  an assumption changed, is reported `broken`, a fifth status, with what
+  Lean said, and the claim is tested on random tables instead (`false`
+  when they find a counterexample). `check()` writes nothing in `lean`,
+  and `lean` may now hold only proofs. A query whose name is not a plain
+  Lean identifier, such as `loss.by.desk`, has no proofs by hand.
+* A claim's description names its statement in Lean, so `claim()` refuses
+  one with a guillemet (`«`, `»`) or a control character, such as a
+  newline, with a `zuproof_claim_error`; so do `same()` and `same_total()`
+  for a second query whose name has one (#9).
+* The Get started vignette follows design §1's risk query on `float64`
+  columns, runs every chunk that needs no Lean toolchain, and shows a
+  proof by hand (#9).

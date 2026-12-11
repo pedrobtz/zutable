@@ -10,7 +10,9 @@ The RFC called the package `zulean`; it was renamed `zuproof` the same day
   ([#7](https://github.com/pedrobtz/zuproof/issues/7)), and D25 and D26
   the same day, after Stage 6
   ([#26](https://github.com/pedrobtz/zuproof/issues/26),
-  [#22](https://github.com/pedrobtz/zuproof/issues/22)). This RFC
+  [#22](https://github.com/pedrobtz/zuproof/issues/22)), and D27 the same
+  day, when Stage 7 stopped before it was built
+  ([#9](https://github.com/pedrobtz/zuproof/issues/9)). This RFC
   reverses the direction of RFC 0084 (`zulinq`): the query is written in
   R and checked in Lean, rather than written in Lean and run in R. D11
   records what that means for 0084.
@@ -493,7 +495,9 @@ Built 2026-12-11 (Stage 4), in `R/claims.R`, with the forms D15 fixes;
 - `claim(q, description, expr)` and `assume(q, expr)` record by the name
   `q` is passed by (a symbol or `pkg::name`), for the session; a repeated
   description, or a repeated assumption, replaces the earlier one.
-  `check(q, ...)` reads the records under the same name.
+  `check(q, ...)` reads the records under the same name. The description
+  names the claim's statement in Lean, `Claim.«<description>»`, so one
+  holding a guillemet or a control character is refused (D27).
 - A claim's arguments are typed by `zutable` itself: `zuproof` plans
   `function(<q's formals>) q(...)[, .(zuproof_arg1 = e1, ...)]` and takes
   the last `project` step, whose earlier steps must be `q`'s own plan. An
@@ -581,7 +585,8 @@ and `same(q2, q1)`. `same_total()` follows the same rule.
    the generated statement in `Proofs/<query>.lean`, under the directory
    of Lean modules passed as `check(lean = )` (D17). `zuproof`
    regenerates statements, never proofs, and reports a proof that no
-   longer matches its statement as broken.
+   longer matches its statement as broken. D27 fixes how a proof names
+   its statement and what "broken" means.
 
 The report says which tier each claim reached. "Tested" is never shown
 as "proven".
@@ -664,6 +669,38 @@ wall-clock limit, `check(timeout = 120)`, in seconds.
   that is not calibrated against the whole suite could fail proofs that
   pass now, and the limit already stops a run that does not end.
 
+Built 2026-12-11 (Stage 7, D27), in `R/proofs.R` and `ZuProof.Hand`:
+
+- `Claims.lean` declares each claim's statement, the one `ProofN`
+  proves, as `abbrev Claim.«<description>» : Prop`, and, where the claim
+  has an exact reading, the one `ExactN` proves as `claimN_exact_all`, as
+  `Claim.«<description>».exact`. `check()` writes `Checks/<query>.lean`,
+  which imports the claims, for a query whose name is a plain identifier.
+- `check(lean = )` adds the modules under `Proofs/` as the library
+  `UserProofs`, `srcDir` the user's directory and `globs =
+  ["Proofs.+"]`, beside `User`; a directory with only `Proofs/` is a
+  valid `lean`, and a file under `Proofs/` whose name is not a module's
+  is left out.
+- A claim with a hand proof goes to it before tier 1. `Hands.lean`
+  imports the claims and `Proofs.<query>`, and prints per claim what
+  `ZuProof.Hand.probe` finds: no `Proof.«<description>»`, or one whose
+  type is the statement (by `isDefEq`), the exact reading's, or neither.
+  The probe only chooses what is built next: `HandN.lean`, `theorem
+  claimN_hand : <the statement as generated now> := Proof.«…»`, or
+  `HandExactN.lean`, `claimN_exact_all := Proof.«…»` then
+  `claimN_exact_holds` through `exactRow<n>`, as `ExactN` does. Lean's
+  kernel checks it, and its `#print axioms` is the report's list.
+- When `Hands.lean` does not build, its import of the file failed, and
+  Lean cannot say which claims the file proves: a claim whose name the
+  file holds, outside comments (`«<description>»`, or a plain description
+  as an identifier), is broken; the others go to tier 1.
+- The report prints "proven by hand", or "broken" with why (`build`, the
+  file does not build; `type`, the theorem's type is not the statement;
+  `check`, Lean does not accept it as a proof of the statement;
+  `stopped`, at the time limit), the first lines of Lean's error, and
+  what tier 2 found. A hand proof stopped at the limit is `"hand"` in the
+  claim's `stopped`; so is a file whose build reached it.
+
 ### 5.6 User translations for r() nodes
 
 An `r(f(x), type)` node calls a function the vocabulary does not cover.
@@ -743,15 +780,15 @@ Built 2026-12-11 (Stage 5b):
   too, and so is a definition Lean cannot evaluate.
 - The user's directory is the Lake library `User`: `srcDir` its absolute
   path, `roots` its top-level module names. The query's file imports
-  every module of it except `Proofs/` (Stage 7's hand proofs, which
-  import the generated claims), hidden files and directories, and a
+  every module of it except `Proofs/` (the hand proofs, which import the
+  generated claims, D27), hidden files and directories, and a
   top-level `lakefile.lean`. Refused (`zuproof_type_error`): a path that
   is not an existing directory, a directory with no module, a module
   path part that is not an ASCII Lean identifier, and a root of Lean's,
   Plausible's or zuproof's own (`Checks`, `ZuProof`, `Plausible`,
-  `Init`, `Lean`, `Std`, `Lake`, `Golden`, `Test`, `GenGolden`). The
-  generated modules Stage 7's proofs import are
-  `Checks.Q<md5 of the query's name>.Query` and `.Claims`. A new user
+  `Init`, `Lean`, `Std`, `Lake`, `Golden`, `Test`, `GenGolden`). A hand
+  proof imports `Checks.<query>`, which imports
+  `Checks.Q<md5 of the query's name>.Claims` (D27). A new user
   directory alone does not make Lake resolve the dependencies again.
 - Tier 2 in R (D19): `Checks/Q<md5>/Sample.lean` draws `tests` tables
   with Plausible's generators, from the seed and at the sizes Plausible
@@ -797,7 +834,10 @@ The last message about the theorem counts, since the query's name, the
 theorem's namespace, may hold the message's own words. The report keeps
 the whole set (`axioms`) and the reading (`"float"` or `"exact"`) per
 proven claim, and prints the set less Lean's three, "none beyond Lean's
-own" when that is empty. A claim proven on the exact reading whose inputs
+own" when that is empty. A claim proven by hand lists the axioms of
+`claimN_hand` (or `claimN_exact_holds` on the exact reading), the theorem
+Lean checked against the statement, so `sorryAx` and an `axiom` the user
+declared show (D27). A claim proven on the exact reading whose inputs
 hold no `float64` (the query computes one from `int32`) has no
 `float64_exact` in its set, so the report adds the gloss on its own
 line: "exact reading: float64 read as exact rationals: no rounding, NaN
@@ -821,7 +861,9 @@ names one (the tests and CI use it), and otherwise from
 10 pins a release tag. Each query's modules are under
 `Checks/Q<12 hex digits of the MD5 of its name>/` (`Query`, `Claims`,
 `ProofN`, `TestN`), so names beyond ASCII or differing in case only do
-not collide. `lake` runs with the project as its working directory,
+not collide. Beside them, `Checks/<query>.lean`, for a query whose name
+is a plain Lean identifier, imports its claims, for hand proofs to import
+by a name a person can write (D27). `lake` runs with the project as its working directory,
 since elan reads `lean-toolchain` from there, and its output is read as
 UTF-8.
 
@@ -1219,6 +1261,41 @@ has the measurements.
   limit is the same on a cold cache and a warm one. `grind` is left
   unbounded. Reason: a `grind` that case-splits `Float` values ran for
   minutes in Stage 5a, and `check()` waited for it. Issue #22.
+- **D27.** 2026-12-11. Proofs by hand (§5.5, tier 3), decided by the
+  maintainer when Stage 7 stopped before it was built (issue #9):
+  1. What a hand proof imports: `check()` also writes
+     `Checks/<query>.lean`, which imports `Checks.Q<md5>.Claims`, when the
+     query's name is a plain Lean identifier (ASCII letters, digits and
+     `_`, from a letter, not a keyword). The md5 directories of §5.8
+     stay. A hand proof starts `import Checks.<query>`. Each `check()`
+     removes and rewrites the file, so on a file system that does not
+     tell case apart it names the query being checked.
+  2. How a hand proof names its claim: by description. The claims module
+     declares each claim's statement as `<query>.Claim.«<description>»`,
+     and the user proves `theorem Proof.«<description>» :
+     Claim.«<description>»` in `Proofs/<query>.lean`. A description Lean
+     cannot spell in guillemets (a guillemet, a control character) is
+     refused by `claim()`, and by `same()` and `same_total()`, whose
+     descriptions hold the second query's name, with
+     `zuproof_claim_error`.
+  3. A hand proof is broken when it no longer proves the current
+     statement: its file does not build, or its theorem's type is not
+     the statement as generated now. A proof that still checks after the
+     query changed proves the new statement, and the claim is `proven`.
+
+  With them, the defaults Stage 7 proposed: `broken` is a fifth status;
+  a claim with a hand proof is checked by it before the automatic
+  script; a broken one still goes through tier 2, and a counterexample
+  makes it `false`; its axioms come from `#print axioms`, `sorryAx`
+  included; a `float64` claim's hand proof proves the `Float` statement
+  or `Claim.«…».exact`, the exact reading's; a query whose name is not a
+  plain identifier (`loss.by.desk`) has no hand proofs in v0.1.0.
+  Reason: an MD5 in the import line is hostile to a person writing
+  `Proofs/loss_by_desk.lean`, and cannot be known before a `check()`;
+  claims numbered by position change number when one is added or
+  removed; and noticing a statement that changed while its proof still
+  checks would need a fingerprint stored in the user's directory, which
+  D17 forbids. Stage 7.
 
 ## 12. Open questions
 

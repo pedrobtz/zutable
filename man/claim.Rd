@@ -14,7 +14,11 @@ assume(q, expr)
 as \code{\link[=check]{check()}} will be given it.}
 
 \item{description}{What the claim says, in words: one string, which
-names the claim in the report.}
+names the claim in the report, and its statement in Lean,
+\verb{Claim.«description»}, which a proof by hand proves (see \code{\link[=check]{check()}}).
+So it holds no guillemet (\verb{«} or \verb{»}) and no control character, such
+as a newline or a tab: one that does is refused with an error of class
+\code{zuproof_claim_error}.}
 
 \item{expr}{The claim (for \code{assume()}, the assumption): one of the forms
 above, not evaluated.}
