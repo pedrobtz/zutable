@@ -16,7 +16,8 @@
 #'   `zutable` to confirm that `zutable` also gives a result on which the
 #'   claim fails;
 #' * **unknown**: Plausible found too few random tables that meet the
-#'   claim's hypotheses (NOT NULL columns, [assume()]).
+#'   claim's hypotheses (NOT NULL columns, [assume()]), or its test ran
+#'   past the time limit.
 #'
 #' @section What runs where:
 #' `check()` writes a Lake project, Lean's build system, into
@@ -25,6 +26,15 @@
 #' project depends on zuproof's Lean model, `ZuProof`, and on Plausible,
 #' which the first `check()` downloads and builds: a minute or so, once.
 #' Later checks build only what changed.
+#'
+#' Each later run of Lean, a proof attempt or a test, is stopped after
+#' `timeout` seconds, with the processes it started. A proof stopped there
+#' is not proven, the report says "stopped after `timeout` s", and the
+#' claim is tested; a test stopped there leaves the claim unknown, with the
+#' same reason. Building the query and its claims, and the differential test of
+#' its `r()` translations, have the same limit, and running past it stops
+#' `check()` with an error of class `zuproof_lean_error`. The first build,
+#' of the model and Plausible, has none.
 #'
 #' It needs a Lean toolchain: see [install_elan()] for where it looks, and
 #' for how to install one. Without one it stops with an error of class
@@ -85,17 +95,23 @@
 #'   roots Lean, Plausible and zuproof's project take: `Lean`, `Init`,
 #'   `Std`, `Lake`, `Plausible`, `ZuProof`, `Checks`, `Golden`, `Test` and
 #'   `GenGolden`.
+#' @param timeout The time limit of each run of Lean, in seconds: a whole
+#'   number from 1, or `Inf` for none.
 #' @return A report, of class `zuproof_report`, which prints the claims and
 #'   their status: a list of `query`, the query's name; `status`, each
 #'   claim's status named by its description; `claims`, per claim its
 #'   `description`, `claim`, `status`, the Lean `statement`; for a proven
 #'   claim its `reading` (`"float"` or `"exact"`) and `axioms`, the axioms
 #'   the proof rests on as Lean's `#print axioms` lists them; for a claim
-#'   with no exact reading, `refused`, the condition saying why; and for a
-#'   false claim its `counterexample` (a data frame, or a list of them
-#'   named by input for a query of several inputs) and `replay` (whether
-#'   `zutable`'s result on it violates the claim); for a claim tested in
-#'   `zutable`, `note`; `assumptions`; `seed`; `tests`; `translations`, per
+#'   with no exact reading, `refused`, the condition saying why; for a
+#'   claim whose proof or test was stopped at the time limit, `stopped`,
+#'   `"proof"`, `"test"` or both; and for a false claim its
+#'   `counterexample` (a data frame, or a list of them named by input for a
+#'   query of several inputs) and `replay`: `violated`, whether `zutable`'s
+#'   result on it violates the claim, and `error`, the message of the error
+#'   `zutable` raised instead of a result, if any (for [same()], also
+#'   `raised`, the query it raised in); for a claim tested in `zutable`,
+#'   `note`; `assumptions`; `seed`; `tests`; `timeout`; `translations`, per
 #'   `r()` node its `text`, `level` (1, not modelled; 2, [lean_as()]; 3,
 #'   its body), `definition` and `inputs`, the number its differential test
 #'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name; and
@@ -104,7 +120,8 @@
 #' A [same()] or [same_total()] claim about `q` compares it with a second
 #' query, translated beside it on the same input tables. Its proof, tests
 #' and counterexample are those of a claim, the counterexample run through
-#' `zutable` with both queries.
+#' `zutable` with both queries: on it, `zutable` gives them different rows,
+#' or raises an error in the second query where the first gives a result.
 #'
 #' @seealso [claim()] and [assume()] to state what to check, [same()] and
 #'   [same_total()] to compare two queries.
@@ -119,43 +136,27 @@
 #' claim(by_desk, "every desk has a position", all(n >= 1L))
 #' check(by_desk, schema(desk = string, pnl = int32))
 #' }
-check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
+check <- function(
+  q,
+  schema,
+  tests = 100L,
+  seed = NULL,
+  lean = NULL,
+  timeout = 120
+) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   tests <- check_whole(tests, "tests", 1, call)
   if (!is.null(seed)) {
     seed <- check_whole(seed, "seed", 0, call)
   }
+  timeout <- check_timeout(timeout, call)
   lib <- if (!is.null(lean)) user_lean(lean, call)
-  plan <- lean_plan(q, schema, call)
-  env <- environment(q)
-  tr <- lean_translate(plan, name, env = env)
-  entry <- claims_of(name)
-  sides <- check_sides(entry$claims, q, schema, plan, tr, call)
-  claims <- claims_lean(
-    q,
-    schema,
-    plan,
-    tr,
-    entry$claims,
-    entry$assumptions,
-    sides
-  )
-  if (claims$float64 && is.null(tr$exact) && is.null(tr$exact_refusal)) {
-    # A claim computes a float64 the query does not: the query's exact
-    # reading, for the claim's.
-    tr <- lean_translate(plan, name, exact = TRUE, env = env)
-    sides <- check_sides(entry$claims, q, schema, plan, tr, call)
-    claims <- claims_lean(
-      q,
-      schema,
-      plan,
-      tr,
-      entry$claims,
-      entry$assumptions,
-      sides
-    )
-  }
+  prep <- check_claims_lean(q, name, schema, call)
+  tr <- prep$tr
+  entry <- prep$entry
+  sides <- prep$sides
+  claims <- prep$claims
   check_definitions(tr, lib, call)
   tc <- lean_toolchain_or_stop(call)
   if (is.null(seed)) {
@@ -177,15 +178,51 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
   }
   module <- function(f) paste("Checks", mod, sub("[.]lean$", "", f), sep = ".")
   log <- list()
-  lake <- function(args) {
-    res <- lake_run(tc, project, args)
-    log[[length(log) + 1L]] <<- list(args = args, status = res$status)
+  # Each run of lake for at most `timeout` seconds, unless `limit` says
+  # otherwise (D26).
+  lake <- function(args, limit = timeout) {
+    res <- lake_run(tc, project, args, timeout = limit)
+    log[[length(log) + 1L]] <<- list(
+      args = args,
+      status = res$status,
+      timed_out = res$timed_out
+    )
     res
+  }
+  # What the project requires first, with no limit: the first check()
+  # fetches and compiles ZuProof and Plausible, which takes minutes, once
+  # (D26).
+  deps <- lake(c("build", "ZuProof"), limit = Inf)
+  if (!identical(deps$status, 0L)) {
+    zuproof_abort(
+      "lean",
+      paste(
+        c(
+          paste(
+            "Lean could not build zuproof's Lean model, ZuProof, and",
+            "Plausible, which check()'s project requires:"
+          ),
+          utils::tail(deps$output, 40L)
+        ),
+        collapse = "\n"
+      ),
+      output = deps$output,
+      status = deps$status,
+      .call = call
+    )
   }
   # The translations first: no proof rests on one that differs (D21).
   tested <- integer()
   if (length(translations)) {
     diff <- lake(c("lean", paste("Checks", mod, "Diff.lean", sep = "/")))
+    if (diff$timed_out) {
+      check_timeout_error(
+        diff,
+        timeout,
+        "evaluating the r() translations on their differential inputs",
+        call
+      )
+    }
     if (!identical(diff$status, 0L)) {
       check_diff_lean_error(diff, translations, call)
     }
@@ -200,6 +237,14 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
     }
   }
   built <- lake(c("build", module("Claims.lean")))
+  if (built$timed_out) {
+    check_timeout_error(
+      built,
+      timeout,
+      "building the query and its claims",
+      call
+    )
+  }
   if (!identical(built$status, 0L)) {
     zuproof_abort(
       "lean",
@@ -235,13 +280,18 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
       status = NA_character_,
       statement = cl$statement
     )
-    # Tier 1 on Float, then on the exact reading (design §5.5, D16).
+    # Tier 1 on Float, then on the exact reading (design §5.5, D16), each
+    # stopped at the time limit (D26).
+    stopped <- character()
     proof <- lake(c("build", module(sprintf("Proof%d.lean", i))))
     if (identical(proof$status, 0L)) {
       out$status <- "proven"
       out$reading <- "float"
       out$axioms <- axioms_read(proof$output, sprintf("claim%d_holds", i))
       return(out)
+    }
+    if (proof$timed_out) {
+      stopped <- "proof"
     }
     if (!is.null(cl$exact)) {
       proof <- lake(c("build", module(sprintf("Exact%d.lean", i))))
@@ -254,6 +304,9 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
         )
         return(out)
       }
+      if (proof$timed_out) {
+        stopped <- "proof"
+      }
     }
     # No exact reading: the reason, on this claim alone (D20).
     out$refused <- cl$exact_refusal
@@ -265,6 +318,9 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
           "lean",
           paste("Checks", mod, "Sample.lean", sep = "/")
         ))
+        if (drawn$timed_out) {
+          check_timeout_error(drawn, timeout, "drawing the random tables", call)
+        }
         if (!identical(drawn$status, 0L)) {
           zuproof_abort(
             "lean",
@@ -296,7 +352,15 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
         "lean",
         paste("Checks", mod, sprintf("Test%d.lean", i), sep = "/")
       ))
-      found <- check_read_test(test$output, i, tr)
+      found <- if (test$timed_out) {
+        stopped <- c(stopped, "test")
+        list(status = "unknown")
+      } else {
+        check_read_test(test$output, i, tr)
+      }
+    }
+    if (length(stopped)) {
+      out$stopped <- stopped
     }
     out$status <- found$status
     if (identical(found$status, "false")) {
@@ -319,6 +383,7 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
       assumptions = vapply(entry$assumptions, `[[`, "", "text"),
       seed = seed,
       tests = tests,
+      timeout = timeout,
       translations = check_translations(tr, tested),
       glosses = check_glosses(tr, tested),
       project = project,
@@ -327,6 +392,102 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
     ),
     class = "zuproof_report"
   )
+}
+
+# The Lean pieces of the claims recorded about the query `q`, named
+# `name`, on inputs of `schema`, as check() writes them: list(plan, tr, its
+# translation, entry, its claims and assumptions, sides, the two queries of
+# each same() and same_total() claim, check_sides(), and claims,
+# claims_lean()).
+check_claims_lean <- function(q, name, schema, call = NULL) {
+  plan <- lean_plan(q, schema, call)
+  env <- environment(q)
+  tr <- lean_translate(plan, name, env = env)
+  entry <- claims_of(name)
+  sides <- check_sides(entry$claims, q, schema, plan, tr, call)
+  claims <- claims_lean(
+    q,
+    schema,
+    plan,
+    tr,
+    entry$claims,
+    entry$assumptions,
+    sides
+  )
+  if (claims$float64 && is.null(tr$exact) && is.null(tr$exact_refusal)) {
+    # A claim computes a float64 the query does not: the query's exact
+    # reading, for the claim's.
+    tr <- lean_translate(plan, name, exact = TRUE, env = env)
+    sides <- check_sides(entry$claims, q, schema, plan, tr, call)
+    claims <- claims_lean(
+      q,
+      schema,
+      plan,
+      tr,
+      entry$claims,
+      entry$assumptions,
+      sides
+    )
+  }
+  list(plan = plan, tr = tr, entry = entry, sides = sides, claims = claims)
+}
+
+# check(timeout = ): whole seconds from 1, or Inf for no limit, as a
+# double (D26).
+check_timeout <- function(x, call) {
+  ok <- is.numeric(x) &&
+    !is.object(x) &&
+    length(x) == 1L &&
+    !is.na(x) &&
+    (identical(as.numeric(x), Inf) ||
+      (is.finite(x) && x == trunc(x) && x >= 1 && x <= .Machine$integer.max))
+  if (!ok) {
+    zuproof_abort(
+      "type",
+      sprintf(
+        "`timeout` is whole seconds from 1 to %d, or Inf for no limit",
+        .Machine$integer.max
+      ),
+      .call = call
+    )
+  }
+  as.numeric(x)
+}
+
+# The run `res` of a step every claim needs (the claims' build, the
+# differential test, the random tables) was stopped at the time limit
+# `timeout`, while `what`: a `zuproof_lean_error` with field `timeout`.
+check_timeout_error <- function(res, timeout, what, call) {
+  zuproof_abort(
+    "lean",
+    paste(
+      c(
+        sprintf(
+          paste(
+            "Lean stopped after %s s %s, at check()'s time limit;",
+            "check(timeout = ) sets it. Lean had printed:"
+          ),
+          check_seconds(timeout),
+          what
+        ),
+        utils::tail(res$output, 40L)
+      ),
+      collapse = "\n"
+    ),
+    output = res$output,
+    status = res$status,
+    timeout = timeout,
+    .call = call
+  )
+}
+
+# A time limit in whole seconds, as the report writes it, whatever the
+# session's options.
+check_seconds <- function(timeout) sprintf("%d", as.integer(timeout))
+
+# Why a run was stopped at the time limit, as the report says it.
+check_stopped <- function(timeout) {
+  sprintf("stopped after %s s", check_seconds(timeout))
 }
 
 # The note on a claim tier 2 tested in R (D19).
@@ -736,11 +897,36 @@ check_files <- function(
       ),
       paste0("  ", cl$form),
       "",
-      sprintf(
-        "/-- Claim %d on the result%s zutable gives: true where it gives none. -/",
-        i,
-        if (length(cl$runs) > 1L) "s" else ""
-      ),
+      if (!is.null(cl$ok)) {
+        c(
+          sprintf(
+            "/-- Claim %d: the second query gives a result wherever the first does. -/",
+            i
+          ),
+          sprintf(
+            "abbrev ok%d %s : Prop :=",
+            i,
+            paste(lean$params, collapse = " ")
+          ),
+          paste0("  ", cl$ok),
+          ""
+        )
+      },
+      if (length(cl$runs) == 1L) {
+        sprintf(
+          "/-- Claim %d on the result zutable gives: true where it gives none. -/",
+          i
+        )
+      } else {
+        c(
+          sprintf(
+            "/-- Claim %d on the results zutable gives: false where it gives the",
+            i
+          ),
+          "first a result and the second none, true where it gives the first none",
+          "(D25). -/"
+        )
+      },
       sprintf("def test%d %s : Bool :=", i, paste(lean$params, collapse = " ")),
       sprintf("  match %s with", paste(cl$runs, collapse = ", ")),
       sprintf(
@@ -752,7 +938,7 @@ check_files <- function(
       if (length(cl$runs) == 1L) {
         "  | .error _ => true"
       } else {
-        "  | _, _ => true"
+        c("  | .ok _, .error _ => false", "  | .error _, _ => true")
       },
       ""
     )
@@ -818,29 +1004,31 @@ check_files <- function(
   }
   for (i in seq_along(lean$claims)) {
     cl <- lean$claims[[i]]
+    stated <- sprintf("claim%d %s", i, paste(cl$results, collapse = " "))
     files[[sprintf("Proof%d.lean", i)]] <- c(
       head(sprintf("claim %d", i), "Claims"),
-      sprintf(
-        "/-- Claim %d, %s: `%s`, for every input. -/",
-        i,
-        lean_comment(cl$claim$description),
-        lean_comment(cl$claim$text)
-      ),
-      sprintf("theorem claim%d_holds :", i),
-      paste0("    ", cl$statement, " := by"),
-      script(cl$queries),
+      if (is.null(cl$ok)) {
+        c(
+          sprintf(
+            "/-- Claim %d, %s: `%s`, for every input. -/",
+            i,
+            lean_comment(cl$claim$description),
+            lean_comment(cl$claim$text)
+          ),
+          sprintf("theorem claim%d_holds :", i),
+          paste0("    ", cl$statement, " := by"),
+          script(cl$queries)
+        )
+      } else {
+        stated <- sprintf("ok%d %s \u2227 %s", i, args, stated)
+        check_pair_proof(lean, cl, i, script)
+      },
       "",
       "/-- The theorem states the claim. -/",
       sprintf(
         "example : \u2200 %s, %s := claim%d_holds",
         paste(lean$params, collapse = " "),
-        paste(
-          c(
-            sprintf("(%s)", lean$hyps),
-            sprintf("claim%d %s", i, paste(cl$results, collapse = " "))
-          ),
-          collapse = " \u2192 "
-        ),
+        paste(c(sprintf("(%s)", lean$hyps), stated), collapse = " \u2192 "),
         i
       ),
       "",
@@ -856,7 +1044,8 @@ check_files <- function(
         lean,
         cl,
         i,
-        script(cl$exact$queries)
+        script(cl$exact$queries),
+        if (!is.null(cl$ok)) script(cl$run_queries)
       )
     }
     if (tr$opaque) {
@@ -909,6 +1098,50 @@ check_files <- function(
   lapply(files, function(x) paste0(paste(x, collapse = "\n"), "\n"))
 }
 
+# The theorems of a same() or same_total() claim `cl`, number `i`, whose
+# second query can fail (D25): `claim<i>_ok`, the second query gives a
+# result wherever the first does, on `run`; `claim<i>_rows`, the same rows,
+# on `query`; each closed by the script on its own, and `claim<i>_holds`,
+# the two.
+check_pair_proof <- function(lean, cl, i, script) {
+  hs <- sprintf("h%d", seq_along(lean$hyps))
+  bound <- paste(c(lean$args, hs), collapse = " ")
+  c(
+    sprintf(
+      "/-- Claim %d, %s: `%s`.",
+      i,
+      lean_comment(cl$claim$description),
+      lean_comment(cl$claim$text)
+    ),
+    "The second query gives a result wherever the first does, for every input. -/",
+    sprintf("theorem claim%d_ok :", i),
+    paste0("    ", cl$ok_statement, " := by"),
+    script(cl$run_queries),
+    "",
+    sprintf("/-- Claim %d: the same rows, for every input. -/", i),
+    sprintf("theorem claim%d_rows :", i),
+    paste0("    ", cl$rows_statement, " := by"),
+    script(cl$queries),
+    "",
+    sprintf(
+      "/-- Claim %d, %s: `%s`, for every input. -/",
+      i,
+      lean_comment(cl$claim$description),
+      lean_comment(cl$claim$text)
+    ),
+    sprintf("theorem claim%d_holds :", i),
+    paste0("    ", cl$statement, " :="),
+    sprintf(
+      "  fun %s => \u27e8claim%d_ok %s, claim%d_rows %s\u27e9",
+      bound,
+      i,
+      bound,
+      i,
+      bound
+    )
+  )
+}
+
 # The binders of a claim's results, `(res : ZuProof.Table Row3)`, and
 # `(res2 : ...)` for a claim comparing two queries.
 check_res_binders <- function(structs) {
@@ -925,7 +1158,8 @@ check_res_names <- function(structs) {
 # The two queries of each same() and same_total() claim among `claims`
 # (design §5.4): per claim, NULL, or a list of two sides, each a list of
 # `q`, the query (for same_total(), the query of its total), its `plan`,
-# its translation `tr` and `prefix`, where its names are from the first
+# its translation `tr`, `name`, the name the user's query is passed by,
+# and `prefix`, where its names are from the first
 # query's namespace: "" for the first query, `Other<k>.` for a query
 # translated in the namespace `Other<k>` nested in it, whose inputs are
 # the first query's rows (lean_translate()'s `shared`). The others are
@@ -962,7 +1196,7 @@ check_sides <- function(claims, q, schema, plan, tr, call = NULL) {
     )
   )
   k <- 0L
-  other <- function(q2, who) {
+  other <- function(q2, name) {
     k <<- k + 1L
     p <- zutable::zt_plan(q2, schema)
     t <- lean_translate(
@@ -972,18 +1206,23 @@ check_sides <- function(claims, q, schema, plan, tr, call = NULL) {
       env = environment(q2),
       shared = shared
     )
-    refuse_r(t, who)
-    list(q = q2, plan = p, tr = t, prefix = paste0("Other", k, "."))
+    refuse_r(t, sprintf("`%s`", name))
+    list(
+      q = q2,
+      plan = p,
+      tr = t,
+      prefix = paste0("Other", k, "."),
+      name = name
+    )
   }
-  main <- list(q = q, plan = plan, tr = tr, prefix = "")
+  main <- list(q = q, plan = plan, tr = tr, prefix = "", name = tr$query)
   lapply(claims, function(cl) {
-    who <- sprintf("`%s`", cl$other_name)
     switch(
       cl$form,
-      same = list(main, other(cl$other, who)),
+      same = list(main, other(cl$other, cl$other_name)),
       same_total = list(
-        other(claim_total(q, cl$col), sprintf("`%s`", tr$query)),
-        other(claim_total(cl$other, cl$col), who)
+        other(claim_total(q, cl$col), tr$query),
+        other(claim_total(cl$other, cl$col), cl$other_name)
       ),
       NULL
     )
@@ -1007,42 +1246,133 @@ check_others <- function(sides) {
 }
 
 # The round trip of a same() or same_total() claim's counterexample: both
-# queries of `sd` run by zutable on it. list(violated, error): `violated`
-# is TRUE when zutable gives both a result and they are not the same rows
-# (same_rows()); `error` holds zutable's value error when it gives one of
-# them none.
+# queries of `sd` run by zutable on it, the first, then the second where
+# the first gives a result. list(violated, error, raised): `raised` names
+# the query zutable gave no result (q1, or q2 of same(q1, q2)), `error` is
+# its error's message, and `violated` is TRUE when the claim fails there:
+# the first query gives a result and the second none, or rows that are
+# not the same (same_rows()) (D25).
 check_replay_pair <- function(sd, schema, tr, counterexample) {
   inputs <- if (is.data.frame(counterexample)) {
     stats::setNames(list(counterexample), tr$inputs[[1L]]$name)
   } else {
     counterexample
   }
-  res <- lapply(sd, function(x) {
-    tables <- check_zutables(x$q, schema, inputs)
-    tryCatch(do.call(x$q, tables), zutable_value_error = function(e) e)
-  })
-  for (r in res) {
-    if (inherits(r, "error")) {
-      return(list(violated = FALSE, error = conditionMessage(r)))
+  names <- c(sd[[1L]]$name, sd[[2L]]$name)
+  res <- list()
+  for (k in 1:2) {
+    x <- sd[[k]]
+    res[[k]] <- zt_try(do.call(x$q, check_zutables(x$q, schema, inputs)))
+    if (inherits(res[[k]], "error")) {
+      return(list(
+        violated = k == 2L,
+        error = conditionMessage(res[[k]]),
+        raised = names[[k]]
+      ))
     }
   }
-  list(violated = !same_rows(res[[1L]], res[[2L]]), error = NULL)
+  list(
+    violated = !same_rows(res[[1L]], res[[2L]]),
+    error = NULL,
+    raised = NULL
+  )
+}
+
+# `expr`, or the condition zutable raises instead of a result: a value
+# error, or a join's multiple error, the model's `Failure`s.
+zt_try <- function(expr) {
+  tryCatch(
+    expr,
+    zutable_value_error = identity,
+    zutable_multiple_error = identity
+  )
 }
 
 # ExactN.lean: claim `i` proven on the exact reading for every input of
 # it, then on every input of the query read exactly, through the
 # `exactRow<n>` maps and so `ZuProof.float64_exact` (design D16), whose
 # axioms Lean prints.
-check_exact_file <- function(head, tr, lean, cl, i, script) {
+check_exact_file <- function(head, tr, lean, cl, i, script, ok_script = NULL) {
   ns <- tr$namespace
   mapped <- sprintf("(%s.map %s)", lean$args, tr$exact$maps)
-  # The hypotheses, `h`, a conjunction: h.1, h.2.1, ..., as keys are.
+  args <- paste(lean$args, collapse = " ")
+  # The hypotheses, `h`, a conjunction: h.1, h.2.1, ..., as keys are; of
+  # `inputs`, `hi`.
+  access <- function(h, n) {
+    paste(
+      sprintf(
+        " %s",
+        sub("^k", h, vapply(seq_len(n), lean_key_access, "", n = n))
+      ),
+      collapse = ""
+    )
+  }
   n <- length(lean$exact$hyps)
-  hs <- paste0(
-    " ",
-    sub("^k", "h", vapply(seq_len(n), lean_key_access, "", n = n)),
-    collapse = ""
+  m <- length(lean$hyps)
+  exact_all <- sprintf(
+    "claim%d_exact_all %s%s",
+    i,
+    paste(mapped, collapse = " "),
+    access("h", n)
   )
+  holds <- if (is.null(cl$ok)) {
+    c(
+      sprintf(
+        "theorem claim%d_exact_holds : \u2200 %s, exactInputs %s \u2192",
+        i,
+        paste(lean$params, collapse = " "),
+        paste(mapped, collapse = " ")
+      ),
+      sprintf(
+        "    exactClaim%d %s :=",
+        i,
+        paste(cl$exact$applied, collapse = " ")
+      ),
+      sprintf("  fun %s %s => %s", args, if (n) "h" else "_", exact_all)
+    )
+  } else {
+    # The second query gives a result wherever the first does, as zutable
+    # runs them, on Float: the exact reading has no `run` (D25).
+    c(
+      sprintf(
+        "/-- Claim %d: the second query gives a result wherever the first does, for",
+        i
+      ),
+      "every input. -/",
+      sprintf("theorem claim%d_ok :", i),
+      paste0("    ", cl$ok_statement, " := by"),
+      ok_script,
+      "",
+      sprintf(
+        "/-- Claim %d for every input, its float64 read exactly. -/",
+        i
+      ),
+      sprintf(
+        "theorem claim%d_exact_holds : \u2200 %s, inputs %s \u2192 exactInputs %s \u2192",
+        i,
+        paste(lean$params, collapse = " "),
+        args,
+        paste(mapped, collapse = " ")
+      ),
+      sprintf(
+        "    ok%d %s \u2227 exactClaim%d %s :=",
+        i,
+        args,
+        i,
+        paste(cl$exact$applied, collapse = " ")
+      ),
+      sprintf(
+        "  fun %s %s %s => \u27e8claim%d_ok %s%s, %s\u27e9",
+        args,
+        if (m) "hi" else "_",
+        if (n) "h" else "_",
+        i,
+        args,
+        access("hi", m),
+        exact_all
+      )
+    )
+  }
   c(
     head,
     sprintf(
@@ -1055,29 +1385,13 @@ check_exact_file <- function(head, tr, lean, cl, i, script) {
     paste0("    ", cl$exact$statement, " := by"),
     script,
     "",
-    sprintf(
-      "/-- Claim %d for every input, its float64 read exactly. -/",
-      i
-    ),
-    sprintf(
-      "theorem claim%d_exact_holds : \u2200 %s, exactInputs %s \u2192",
-      i,
-      paste(lean$params, collapse = " "),
-      paste(mapped, collapse = " ")
-    ),
-    sprintf(
-      "    exactClaim%d %s :=",
-      i,
-      paste(cl$exact$applied, collapse = " ")
-    ),
-    sprintf(
-      "  fun %s %s => claim%d_exact_all %s%s",
-      paste(lean$args, collapse = " "),
-      if (n) "h" else "_",
-      i,
-      paste(mapped, collapse = " "),
-      hs
-    ),
+    if (is.null(cl$ok)) {
+      sprintf(
+        "/-- Claim %d for every input, its float64 read exactly. -/",
+        i
+      )
+    },
+    holds,
     "",
     sprintf("end %s", ns),
     "",
@@ -1260,8 +1574,8 @@ check_zutables <- function(q, schema, tables) {
 
 # Claim `cl` on the inputs `tables` as zutable runs the query: NA when an
 # assumption does not hold on them (the sample is discarded), else TRUE or
-# FALSE, TRUE when zutable raises a value error (no result, as Lean's tests
-# count it).
+# FALSE, TRUE when zutable raises a value error or a join's multiple error
+# (no result, as Lean's tests count it).
 check_holds_r <- function(q, schema, cl, assumptions, tables) {
   zt <- check_zutables(q, schema, tables)
   for (a in assumptions) {
@@ -1269,8 +1583,8 @@ check_holds_r <- function(q, schema, cl, assumptions, tables) {
       return(NA)
     }
   }
-  res <- tryCatch(do.call(q, zt), zutable_value_error = function(e) NULL)
-  is.null(res) || claim_eval(cl, res)
+  res <- zt_try(do.call(q, zt))
+  inherits(res, "error") || claim_eval(cl, res)
 }
 
 # Tier 2 in R (D19): claim `cl` on the random tables `samples`, the query
@@ -1329,7 +1643,7 @@ check_replay <- function(q, schema, tr, counterexample, cl) {
     counterexample
   }
   tables <- check_zutables(q, schema, inputs)
-  res <- tryCatch(do.call(q, tables), zutable_value_error = function(e) e)
+  res <- zt_try(do.call(q, tables))
   if (inherits(res, "error")) {
     return(list(violated = FALSE, error = conditionMessage(res)))
   }
@@ -1356,11 +1670,15 @@ print.zuproof_report <- function(x, ...) {
         x$tests
       ),
       false = paste0("false", if (!is.null(how)) paste0(",", how)),
-      unknown = sprintf(
-        "unknown%s: too few of %d random tables met the assumptions",
-        if (is.null(how)) "" else paste0(",", how),
-        x$tests
-      ),
+      unknown = if ("test" %in% cl$stopped) {
+        sprintf("unknown: testing %s", check_stopped(x$timeout))
+      } else {
+        sprintf(
+          "unknown%s: too few of %d random tables met the assumptions",
+          if (is.null(how)) "" else paste0(",", how),
+          x$tests
+        )
+      },
       cl$status
     )
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
@@ -1378,6 +1696,9 @@ print.zuproof_report <- function(x, ...) {
     }
     if (!is.null(cl$refused)) {
       cat("    no proof: ", conditionMessage(cl$refused), "\n", sep = "")
+    }
+    if ("proof" %in% cl$stopped && !identical(cl$status, "proven")) {
+      cat("    no proof: ", check_stopped(x$timeout), "\n", sep = "")
     }
     if (identical(cl$status, "false")) {
       ce <- cl$counterexample
@@ -1406,6 +1727,18 @@ print.zuproof_report <- function(x, ...) {
         cat(
           "    zutable does not fail the claim on it: zuproof's model and",
           "zutable disagree; please report it\n"
+        )
+      } else if (!is.null(cl$replay$raised)) {
+        # same(q1, q2) where q2 raises and q1 does not (D25).
+        cat(
+          sprintf(
+            "    zutable raises an error in %s, where %s gives a result: %s",
+            cl$replay$raised,
+            x$query,
+            cl$replay$error
+          ),
+          "\n",
+          sep = ""
         )
       }
     }

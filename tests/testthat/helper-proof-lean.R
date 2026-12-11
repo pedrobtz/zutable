@@ -79,3 +79,78 @@ recording_lake <- function(dir) {
   }
   lake
 }
+
+# A stand-in for lake that runs past a time limit (#22): given the
+# arguments `<seconds> <marker> <status>`, it prints "started", runs a child
+# process that sleeps `seconds` and then writes the file `marker`, prints
+# "finished" and exits with `status`. A marker missing after the sleep
+# means the child was stopped with lake, so nothing was left running.
+sleeping_lake <- function(dir) {
+  if (is_windows()) {
+    lake <- file.path(dir, "lake.cmd")
+    writeLines(
+      c(
+        "@echo off",
+        "echo started",
+        # ping waits a second between its n echoes: a sleep that starts at
+        # once, as PowerShell does not. %~ drops the quotes shQuote() adds.
+        "set /a n=%~1+1",
+        "set \"m=%~2\"",
+        "set \"m=%m:/=\\%\"",
+        "cmd /c \"ping -n %n% 127.0.0.1 >nul & echo late>\"%m%\"\"",
+        "echo finished",
+        "exit /b %~3"
+      ),
+      lake
+    )
+  } else {
+    lake <- file.path(dir, "lake")
+    writeLines(
+      c(
+        "#!/bin/sh",
+        "echo started",
+        "sh -c \"sleep $1; echo late > '$2'\"",
+        "echo finished",
+        "exit \"$3\""
+      ),
+      lake
+    )
+    Sys.chmod(lake, "0755")
+  }
+  lake
+}
+
+# A stand-in for lake that check() runs (#22), in `dir`/bin where the
+# option zuproof.elan_home finds it: per call, the first of `rules` whose
+# name, a shell pattern, matches its arguments joined by spaces: a list of
+# `sleep` (seconds), `output` (lines) and `status`. Unix shells only.
+scripted_lake <- function(dir, rules) {
+  bin <- file.path(dir, "bin")
+  dir.create(bin, recursive = TRUE, showWarnings = FALSE)
+  arms <- unlist(lapply(names(rules), function(pattern) {
+    rule <- rules[[pattern]]
+    c(
+      sprintf("  %s)", gsub(" ", "\\ ", pattern, fixed = TRUE)),
+      if (!is.null(rule$sleep)) sprintf("    sleep %s", rule$sleep),
+      if (length(rule$output)) {
+        sprintf("    echo '%s'", rule$output)
+      },
+      sprintf("    exit %d ;;", as.integer(rule$status %||% 0L))
+    )
+  }))
+  lake <- file.path(bin, "lake")
+  writeLines(
+    c(
+      "#!/bin/sh",
+      "case \"$*\" in",
+      arms,
+      "  *)",
+      "    echo \"unexpected: $*\"",
+      "    exit 99 ;;",
+      "esac"
+    ),
+    lake
+  )
+  Sys.chmod(lake, "0755")
+  lake
+}

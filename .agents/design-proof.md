@@ -7,7 +7,10 @@ The RFC called the package `zulean`; it was renamed `zuproof` the same day
 - **Status:** Accepted 2026-12-10: the maintainer confirmed D1 to D11
   and decided Q1, Q5, Q6 and Q8 (D12 to D15). D16 to D24 were decided
   on 2026-12-11, when Stage 5 stopped before it was built
-  ([#7](https://github.com/pedrobtz/zuproof/issues/7)). This RFC
+  ([#7](https://github.com/pedrobtz/zuproof/issues/7)), and D25 and D26
+  the same day, after Stage 6
+  ([#26](https://github.com/pedrobtz/zuproof/issues/26),
+  [#22](https://github.com/pedrobtz/zuproof/issues/22)). This RFC
   reverses the direction of RFC 0084 (`zulinq`): the query is written in
   R and checked in Lean, rather than written in Lean and run in R. D11
   records what that means for 0084.
@@ -477,8 +480,8 @@ like the query does:
 | --- | --- |
 | `all(p)` | `∀ t, ∀ r ∈ q t, p r` |
 | `!anyDuplicated(k)` | `∀ t, ((q t).map k).Nodup` |
-| `zuproof::same(q1, q2)` | `∀ t, q1 t = q2 t` |
-| `zuproof::same_total(q1, q2, col)` | `∀ t, total col (q1 t) = total col (q2 t)` |
+| `zuproof::same(q1, q2)` | `∀ t, q1 t gives a result → q2 t = q1 t` (D25) |
+| `zuproof::same_total(q1, q2, col)` | `∀ t, q1 t gives a result → total col (q2 t) = total col (q1 t)` (D25) |
 
 `∀ t` ranges over every list of rows of the input schema, NOT NULL
 columns included. Claims about input assumptions, such as unique keys in
@@ -533,10 +536,34 @@ take the same arguments, and is recorded as it is when `same()` is called.
   so the theorem is `∀ t1 ..., hyps → R(query t1 ...) = R(Other1.query
   ...)`. Tier 2 runs both queries' `run` on each random table and, like a
   claim, counts a table where either has no result (a value error) as no
-  test.
+  test. D25 (2026-12-11) changed both tiers, below.
 - An `r()` node in either query is refused, `zuproof_unsupported_error`
   of kind `same`: comparing axioms needs the tier-2-in-R path of D19 for
   two queries, which v0.1.0 does not need.
+
+Decided 2026-12-11 (D25, issue #26): `same(q1, q2)` is a refinement.
+`q2` gives a result wherever `q1` does, with the same rows; where `q1`
+raises a value error nothing is claimed. Equivalence is `same(q1, q2)`
+and `same(q2, q1)`. `same_total()` follows the same rule.
+
+- Tier 2 counts a table where `q1` succeeds and `q2` raises as a
+  counterexample, and a table where `q1` raises as no test.
+- When `q2`'s `run` has a check that can fail (`lean_translate()`'s
+  `checks`), tier 1 conjoins `(run t1 ...).isOk = true →
+  (Other1.run ...).isOk = true` to the rows statement, and the proof
+  module proves the two parts as `claimN_ok`, on `run`, and
+  `claimN_rows`, on `query`. On the exact reading the `ok` part is
+  proven on `Float`, where `run` lives. When `q2` has no check, the
+  statement is unchanged. Lemmas in the `zuproof` simp set reduce `isOk`
+  of a `run` to its checks (`toBool_guard`, `toBool_guardMultiple`), so
+  the automatic script proves the part for a rewrite that keeps or drops
+  a check, such as a filter moved before a checked `select`.
+- The counterexample is replayed through `zutable`. The replay
+  (`check_replay_pair()`) runs `q1`, then `q2`, and reports which raised
+  (`raised`): the claim is violated when `q2` raises where `q1` gives a
+  result, and the report prints `zutable`'s error. `zutable`'s
+  `zutable_multiple_error` (a join's `multiple = "error"`) is a value
+  error here, as `zutable_value_error` is.
 
 ### 5.5 Three tiers of checking
 
@@ -615,6 +642,27 @@ does not case-split `Float` values: the lemma that splits an `Option` a
 definition binds is stated for `Rat` alone, after the split on `Float`
 ran for minutes. `ZuProof.Sample.float64` draws from -1.5, both zeros,
 0.5, 1, 2, `NaN`, both infinities and ±1e300.
+
+Decided 2026-12-11 (D26, issue #22): every proof and test run has a
+wall-clock limit, `check(timeout = 120)`, in seconds.
+
+- A proof run (`ProofN` or `ExactN`) that reaches the limit is stopped
+  and the claim is not proven; the report prints "no proof: stopped
+  after N s" under it, as D20's reasons are printed, and tier 2 runs.
+- A test run that reaches it gives `unknown`, printed "unknown: testing
+  stopped after N s".
+- The runs every claim needs, the `Claims` module and a level-3 `r()`
+  node's `Diff` module, stop `check()` with `zuproof_lean_error` (field
+  `timeout`) when they reach it.
+- The first build of a project compiles the model and Plausible, minutes
+  on a new machine. `check()` builds the `ZuProof` library first, with
+  no limit, so the limit counts only a query's own modules. A failed
+  build of it is a `zuproof_lean_error` too.
+- The report keeps the limit (`timeout`) and, per claim, which runs were
+  stopped (`stopped`: `"proof"`, `"test"`).
+- `grind` is not bounded (`grind (ematch := 2)` was left out): a bound
+  that is not calibrated against the whole suite could fail proofs that
+  pass now, and the limit already stops a run that does not end.
 
 ### 5.6 User translations for r() nodes
 
@@ -777,6 +825,18 @@ not collide. `lake` runs with the project as its working directory,
 since elan reads `lean-toolchain` from there, and its output is read as
 UTF-8.
 
+Built 2026-12-11 (D26): `lake_run()` takes a limit in seconds, which
+`system2(timeout = )` enforces; 0 or `Inf` is none, and a fraction of a
+second is not one R can set. R stops the process group when the limit is
+reached (SIGINT, then SIGTERM and SIGKILL; a job object on Windows), so
+the `lean` processes `lake` started are stopped with it. A run is read as
+stopped only when its status is 124 and it took the limit, so a `lake`
+that exits 124 by itself is not. The output goes to a file, read back as
+UTF-8, not through a pipe: on Windows R stops a piped command at the
+limit with `TerminateProcess()` on that process alone and never
+terminates its job (`src/gnuwin32/run.c`, R 4.6.2), so `lean` ran on
+until R exited; the Windows legs found it.
+
 ## 6. Where the guarantee can fail
 
 - **The model differs from `zutable`.** Covered by §7. A difference
@@ -799,7 +859,10 @@ UTF-8.
   per step (§5.1), so a claim proven about the exact query is sound where
   `zutable` returns a result. A claim that holds only because overflowing
   inputs have no result, such as a sum below `2^31`, needs the step's
-  checks as a hypothesis (2026-12-10, Stage 2).
+  checks as a hypothesis (2026-12-10, Stage 2). For `same(q1, q2)` an
+  input on which `q2` overflows and `q1` does not is a counterexample
+  (D25), so a rewrite that overflows where the original does not, such
+  as `(v + 2147483647L) - 2147483647L` for `v`, is false.
 - **Inputs outside the schema.** `zutable` enforces schemas, including
   NOT NULL, before planning. Claims hold for every input that passes,
   which is every input `zutable` accepts.
@@ -810,6 +873,10 @@ UTF-8.
   a function that differs from its translation on inputs the test does
   not draw makes a proof about it wrong, and the report names its axiom
   (Stage 5b).
+- **Time.** A claim whose proof does not end within `check()`'s limit is
+  tested, not proven (D26). The limit changes which tier a claim
+  reaches, never what a proof means; a slower machine proves fewer
+  claims, not different ones.
 - **Hypotheses.** A claim proven under `assume()` holds only where the
   assumption does. `zuproof` can emit a runtime check for each hypothesis
   (Q4).
@@ -1129,6 +1196,29 @@ has the measurements.
   user translations for `r()`** (D17 to D19, D21, the three levels of
   §5.6). The order is 5a, 5b, then Stage 6; 5b precedes Stage 7, which
   reuses D17's directory.
+- **D25.** 2026-12-11. `same(q1, q2)` is a refinement: `q2` gives a
+  result wherever `q1` does, with the same rows, and where `q1` raises a
+  value error nothing is claimed. Tier 2 counts a table where `q1`
+  succeeds and `q2` raises as false, and one where `q1` raises as no
+  test. Tier 1 conjoins `(run t).isOk → (Other1.run t).isOk` when `q2`'s
+  `run` has a check that can fail, and is unchanged otherwise.
+  `same_total()` follows the same rule. The counterexample is replayed
+  through `zutable`, which shows `q2` raising where `q1` gives a result.
+  Reason: before, a table on which either query raised was no test, so
+  a rewrite that overflows `int32`, or a join that raises on a second
+  match, where the original gives rows was `tested`, and `same()` read
+  as "same rows" promised what it did not check. Equivalence is the
+  claim both ways. Issue #26.
+- **D26.** 2026-12-11. `check(timeout = 120)` limits each proof or test
+  run, in wall-clock seconds, in `lake_run()` through `system2(timeout =
+  )`. A proof stopped there is not proven, with the reason "stopped
+  after N s", and tier 2 runs; a test stopped there gives `unknown` with
+  the reason; the `Claims` or `Diff` build stopped there is a
+  `zuproof_lean_error`. The build of the `ZuProof` library, which
+  compiles Plausible on a new machine, runs first with no limit, so the
+  limit is the same on a cold cache and a warm one. `grind` is left
+  unbounded. Reason: a `grind` that case-splits `Float` values ran for
+  minutes in Stage 5a, and `check()` waited for it. Issue #22.
 
 ## 12. Open questions
 

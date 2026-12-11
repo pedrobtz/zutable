@@ -72,3 +72,19 @@
   `q1`, which `check(q1, schema)` proves, tests, or finds false with a
   counterexample on which `zutable` gives the two queries different rows
   (#8). Queries with different columns, or an `r()` node, are refused.
+* `same(q1, q2)` now means that `q2` gives a result wherever `q1` does,
+  with the same rows; where `q1` raises an error nothing is claimed. An
+  input on which `q2` raises an error and `q1` does not, such as an
+  `int32` overflow the rewrite introduces or a join with `multiple =
+  "error"` on a second match, makes the claim false, and the report
+  replays it through `zutable`, printing the error. Equivalence is the
+  claim both ways. `same_total()` follows the same rule (#26).
+* A counterexample whose replay raises `zutable_multiple_error` is read
+  as `zutable` giving no result, as a `zutable_value_error` is, instead of
+  stopping `check()` (#26).
+* `check(timeout = 120)` limits each proof and each test to that many
+  seconds. A proof stopped there is not proven, the report says "stopped
+  after 120 s", and the claim is tested; a test stopped there gives
+  `unknown`; a build every claim needs stopped there stops `check()` with
+  a `zuproof_lean_error`. The first build of Lean's libraries, which can
+  take minutes, is not limited (#22).

@@ -92,13 +92,13 @@ assume <- function(q, expr) {
 
 #' State that two queries give the same result
 #'
-#' `same(q1, q2)` claims that the queries `q1` and `q2` give the same rows,
-#' in the same order, for every input: the same columns, of the same types,
-#' with the same values, compared as [identical()] compares them (`NA` equal
-#' to `NA` and `NaN` to `NaN`, `-0` equal to `0`, `NA` not equal to `NaN`).
-#' `same_total(q1, q2, col)` claims that they give the same total of the
-#' column `col`: `zutable`'s `sum(col)` of each result, compared the same
-#' way.
+#' `same(q1, q2)` claims that the query `q2` gives a result wherever `q1`
+#' does, and the same rows, in the same order: the same columns, of the
+#' same types, with the same values, compared as [identical()] compares them
+#' (`NA` equal to `NA` and `NaN` to `NaN`, `-0` equal to `0`, `NA` not equal
+#' to `NaN`). `same_total(q1, q2, col)` claims that `q2` gives a result
+#' wherever `q1` does, and the same total of the column `col`: `zutable`'s
+#' `sum(col)` of each result, compared the same way.
 #'
 #' Both are claims about `q1`, recorded under the name it is passed by, as
 #' [claim()] records one: `check(q1, schema)` checks them, on input tables
@@ -107,11 +107,14 @@ assume <- function(q, expr) {
 #' repeated call replaces the earlier one. `q2` is recorded as it is when
 #' `same()` is called.
 #'
-#' A proof is about the two queries' exact results. A random table on which
-#' `zutable` raises a value error in either query (an `int32` out of range)
-#' has no result to compare, and tests nothing, as for [claim()]. A
+#' Where `zutable` raises an error in `q1` (an `int32` out of range, a
+#' join's `multiple = "error"`), the claim says nothing, as for [claim()].
+#' Where it raises one in `q2` and not in `q1`, the claim is false: a
+#' rewrite that newly fails is not the same query. The claim goes one way:
+#' that the two are equivalent is `same(q1, q2)` and `same(q2, q1)`. A
 #' counterexample is run through `zutable`, which gives the two queries
-#' different rows (or totals) on it.
+#' different rows (or totals) on it, or raises an error in `q2` where `q1`
+#' gives a result.
 #'
 #' Refused, with an error of class `zuproof_claim_error`: queries that do
 #' not take the same arguments, and, by [check()], for `same()`, queries
@@ -634,7 +637,10 @@ claim_uses_float64 <- function(typed) {
 #   no NA, and each assumption;
 # - claims: per claim, `form`, a Prop on `res` (and `res2`, for a claim
 #   comparing two queries), and `statement`, the theorem: for every input
-#   meeting the hypotheses, the form holds on the query's exact result;
+#   meeting the hypotheses, the form holds on the query's exact result; for
+#   a claim comparing two queries where the second can fail, `ok`, that it
+#   gives a result wherever the first does, `ok_statement` and
+#   `rows_statement`, the theorem's two parts (pair_lean(), D25);
 #   `structs`, the row structures of the results the form takes;
 #   `results`, those results on the inputs (`(query t1)`); `runs`, the
 #   same as zutable runs them (`run t1`); `queries`, the definitions the
@@ -738,6 +744,16 @@ claims_lean <- function(
         p$exact$statement <- statement(ex_params, ex_hyps, p$exact$concl)
       }
       p$statement <- statement(params, hyps, p$concl)
+      if (!is.null(p$ok)) {
+        # The theorem is the two parts, each proven on its own (D25).
+        p$rows_statement <- p$statement
+        p$ok_statement <- statement(params, hyps, p$ok)
+        p$statement <- statement(
+          params,
+          hyps,
+          sprintf("(%s) \u2227\n      (%s)", p$ok, p$concl)
+        )
+      }
       return(p)
     }
     typed <- claim_typed(cl, q, schema, plan, "result")
@@ -792,12 +808,16 @@ claims_lean <- function(
 
 # The Lean pieces of a same() or same_total() claim `cl` (design §5.4) on
 # its two queries `sd` (check_sides()), as claims_lean() lists them, with
-# `concl` the conclusion of its statement. The form says the two results
-# are the same rows: each row as a list of `ZuProof.Key`, a float64 by
-# `Zt.key64` (identical()'s equality: NaN with NaN, -0 with 0) on Float,
-# as the rational on the exact reading. `vars` and `mapped` are the
-# inputs, and the inputs read exactly, named by input; `exact` and
-# `refusal`, the first query's exact reading or why it has none.
+# `concl` the conclusion of its statement about the rows. The form says the
+# two results are the same rows: each row as a list of `ZuProof.Key`, a
+# float64 by `Zt.key64` (identical()'s equality: NaN with NaN, -0 with 0)
+# on Float, as the rational on the exact reading. `ok` says that the second
+# query gives a result wherever the first does, `(run t1).isOk = true ->
+# (Other1.run t1).isOk = true`, or is NULL when the second cannot fail
+# (D25); `run_queries` names the two runs for the script. `vars` and
+# `mapped` are the inputs, and the inputs read exactly, named by input;
+# `exact` and `refusal`, the first query's exact reading or why it has
+# none.
 pair_lean <- function(cl, sd, vars, mapped, exact, refusal) {
   res <- c("res", "res2")
   rows <- lapply(sd, function(x) x$tr$result)
@@ -836,24 +856,32 @@ pair_lean <- function(cl, sd, vars, mapped, exact, refusal) {
       applied = vapply(sd, call, "", query = "Exact.query", args = mapped)
     )
   }
+  runs <- vapply(
+    sd,
+    function(x) {
+      sprintf(
+        "%srun %s",
+        x$prefix,
+        paste(vars[vapply(x$tr$inputs, `[[`, "", "name")], collapse = " ")
+      )
+    },
+    ""
+  )
+  # The second query gives a result wherever the first does (#26): said
+  # only when its run has a check that can fail, else it always does.
+  ok <- if (isTRUE(sd[[2L]]$tr$checks)) {
+    sprintf("(%s).isOk = true \u2192 (%s).isOk = true", runs[[1L]], runs[[2L]])
+  }
   list(
     claim = cl,
     form = pair_form(rows, structs, res, "float"),
     concl = pair_form(rows, structs, results, "float"),
+    ok = ok,
     structs = structs,
     results = results,
-    runs = vapply(
-      sd,
-      function(x) {
-        sprintf(
-          "%srun %s",
-          x$prefix,
-          paste(vars[vapply(x$tr$inputs, `[[`, "", "name")], collapse = " ")
-        )
-      },
-      ""
-    ),
+    runs = runs,
     queries = paste0(vapply(sd, `[[`, "", "prefix"), "query"),
+    run_queries = paste0(vapply(sd, `[[`, "", "prefix"), "run"),
     exact = ex,
     exact_refusal = ex_refusal
   )

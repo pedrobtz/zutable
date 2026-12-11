@@ -430,4 +430,66 @@ grind_pattern mem_joinFull => r ∈ joinFull m kx ky f fx fy xs ys
 
 end steps
 
+/-! ## Where `run` gives a result
+
+`same(q1, q2)` claims that `q2` gives a result wherever `q1` does (design
+D25): `(run t).isOk = true → (Other1.run t).isOk = true`. A `run` is its
+steps' checks bound in `Except`, each a `guard` or a `guardMultiple`, then
+`pure` of the result, which `simp` writes as a `map`. These take
+`isOk` through them, to whether every row passes its checks. -/
+
+section run
+
+variable {ε : Type}
+
+@[zuproof] theorem isOk_eq_toBool (x : Except ε α) : x.isOk = x.toBool := rfl
+
+@[zuproof] theorem toBool_pure (a : α) : (pure a : Except ε α).toBool = true :=
+  rfl
+
+@[zuproof] theorem toBool_map (f : α → β) (x : Except ε α) :
+    (f <$> x).toBool = x.toBool := by
+  cases x <;> rfl
+
+/-- A check bound before a step that does not read its value. -/
+@[zuproof] theorem toBool_bind_const (x : Except ε α) (y : Except ε β) :
+    (x >>= fun _ => y).toBool = (x.toBool && y.toBool) := by
+  cases x <;> rfl
+
+/-- A step's checks pass when no row of its input fails one. -/
+@[zuproof] theorem toBool_guard (fails : α → Option Failure) (t : Table α) :
+    (guard fails t).toBool = t.all fun r => (fails r).isNone := by
+  unfold guard
+  cases h : t.findSome? fails with
+  | none =>
+    rw [List.findSome?_eq_none_iff] at h
+    simp only [Except.toBool]
+    symm
+    simp only [List.all_eq_true]
+    intro r hr
+    simp [h r hr]
+  | some e =>
+    obtain ⟨r, hr, hf⟩ := List.exists_of_findSome?_eq_some h
+    simp only [Except.toBool]
+    symm
+    simp only [List.all_eq_false]
+    exact ⟨r, hr, by simp [hf]⟩
+
+/-- `multiple = "error"` passes when no row matches several. -/
+@[zuproof] theorem toBool_guardMultiple [BEq κ] (kx : α → Option κ)
+    (ky : β → Option κ) (xs : Table α) (ys : Table β) :
+    (guardMultiple kx ky xs ys).toBool =
+      !(xs.any fun x => 1 < (joinMatches kx ky x ys).length) := by
+  unfold guardMultiple
+  cases xs.any (fun x => 1 < (joinMatches kx ky x ys).length) <;> rfl
+
+/-- A row's checks pass when each of them does. -/
+@[zuproof] theorem firstFail_isNone (fs : List (Option Failure)) :
+    (firstFail fs).isNone = fs.all (·.isNone) := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih => cases f <;> simp_all [firstFail, List.findSome?]
+
+end run
+
 end ZuProof

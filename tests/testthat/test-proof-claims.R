@@ -145,7 +145,7 @@ test_that("zutable types a claim's arguments: a condition is bool, a float64 key
   expect_no_error(claims_lean(q, s, plan, tr, list(), list(test_claim(all(f)))))
 })
 
-test_that("check() refuses a query not passed by name, and bad tests or seed", {
+test_that("check() refuses a query not passed by name, and bad tests, seed or timeout", {
   withr::defer(claims_clear())
   local_no_toolchain()
   q <- function(x) x[v > 0L]
@@ -173,6 +173,13 @@ test_that("check() refuses a query not passed by name, and bad tests or seed", {
   }
   for (b in Filter(function(x) !identical(x, 0), bad)) {
     expect_error(check(q, s, seed = b), class = "zuproof_type_error")
+  }
+  # A time limit is whole seconds from 1, or Inf for none (#22).
+  for (b in c(Filter(function(x) !identical(x, Inf), bad), list(-Inf, NULL))) {
+    expect_error(check(q, s, timeout = b), class = "zuproof_type_error")
+  }
+  for (ok in list(1, 1L, .Machine$integer.max, Inf)) {
+    expect_error(check(q, s, timeout = ok), class = "zuproof_toolchain_error")
   }
   # The limits themselves pass the checks, and stop at the toolchain.
   expect_error(check(q, s, tests = 1), class = "zuproof_toolchain_error")
@@ -587,6 +594,7 @@ test_that("known-true claims are proven by the automatic script (Lean)", {
     expect_identical(
       args,
       c(
+        "build ZuProof",
         sprintf("build Checks.%s.Claims", lean_module(q)),
         sprintf("build Checks.%s.Proof%d", lean_module(q), seq_along(r$claims))
       )
@@ -645,10 +653,10 @@ test_that("claims the script cannot close are tested, never proven (Lean)", {
     expect_identical(unname(r$status), "tested", label = q)
     expect_identical(
       vapply(r$log, function(l) l$args[[1L]], ""),
-      c("build", "build", "lean"),
+      c("build", "build", "build", "lean"),
       label = q
     )
-    expect_identical(r$log[[2L]]$status, 1L)
+    expect_identical(r$log[[3L]]$status, 1L)
     out <- utils::capture.output(print(r))
     expect_false(any(grepl("proven$", out)))
     expect_match(out[[2L]], "tested: no counterexample in 50 random tables")
@@ -807,8 +815,9 @@ test_that("a claim over sqrt() is refused on that claim, tested, and the others 
   args <- vapply(r$log, function(l) paste(l$args, collapse = " "), "")
   mod <- lean_module("squares")
   expect_identical(
-    args[1:3],
+    args[1:4],
     c(
+      "build ZuProof",
       sprintf("build Checks.%s.Claims", mod),
       sprintf("build Checks.%s.Proof1", mod),
       sprintf("lean Checks/%s/Test1.lean", mod)

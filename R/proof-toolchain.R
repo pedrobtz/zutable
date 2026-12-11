@@ -146,35 +146,59 @@ local_envvars <- function(vars, frame = parent.frame()) {
 }
 
 # Runs `command` with `args` (each passed as one argument, or as written
-# when `quote` is FALSE) in `dir`: a list
-# of `status` and `output`, its stdout and stderr lines as UTF-8.
-run_command <- function(command, args, dir, quote = TRUE) {
+# when `quote` is FALSE) in `dir`, for at most `timeout` seconds (0 or Inf:
+# no limit): a list of `status`, `output`, its stdout and stderr lines as
+# UTF-8, and `timed_out`, whether it was stopped at the limit.
+#
+# The limit is system2()'s (#22): R stops the command and the processes it
+# started (on Unix SIGINT to its process group, then SIGTERM and SIGKILL;
+# on Windows its job object), keeps what it printed, and gives status 124.
+# A command can exit with 124 itself, so the status counts as the limit's
+# only when the limit had passed. The output goes to a file, not to R
+# through a pipe: on Windows, R stops a piped command at the limit but not
+# its job, so the lean processes lake started ran on until R exited
+# (src/gnuwin32/run.c, threadedwait(), R 4.6.2).
+run_command <- function(command, args, dir, quote = TRUE, timeout = 0) {
   old <- setwd(dir)
   on.exit(setwd(old), add = TRUE)
-  output <- suppressWarnings(system2(
+  out <- tempfile("zuproof-run-", fileext = ".txt")
+  on.exit(unlink(out), add = TRUE)
+  limit <- if (is.finite(timeout)) timeout else 0
+  start <- proc.time()[["elapsed"]]
+  status <- suppressWarnings(system2(
     command,
     if (quote) shQuote(args) else args,
-    stdout = TRUE,
-    stderr = TRUE
+    stdout = out,
+    stderr = out,
+    timeout = limit
   ))
-  status <- attr(output, "status") %||% 0L
-  output <- as.character(output)
-  Encoding(output) <- "UTF-8"
-  list(status = as.integer(status), output = output)
+  took <- proc.time()[["elapsed"]] - start
+  status <- as.integer(status)
+  output <- if (file.exists(out)) {
+    readLines(out, warn = FALSE, encoding = "UTF-8")
+  } else {
+    character()
+  }
+  list(
+    status = status,
+    output = output,
+    timed_out = limit > 0 && identical(status, 124L) && took + 0.5 >= limit
+  )
 }
 
 # Runs `lake` of the toolchain `tc` with `args` in the Lake project `dir`,
 # with LAKE_CACHE_DIR set to zuproof's cache and ELAN_HOME to the
 # toolchain's elan home (left as it is for a `lake` found on the PATH), both
-# restored on exit. `lake` runs in `dir`: elan picks the Lean
-# release from the lean-toolchain file of the working directory.
-lake_run <- function(tc, dir, args) {
+# restored on exit, for at most `timeout` seconds (run_command()). `lake`
+# runs in `dir`: elan picks the Lean release from the lean-toolchain file of
+# the working directory.
+lake_run <- function(tc, dir, args, timeout = 0) {
   vars <- c(LAKE_CACHE_DIR = file.path(zuproof_cache(), "lake"))
   if (!is.na(tc$elan_home)) {
     vars[["ELAN_HOME"]] <- tc$elan_home
   }
   local_envvars(vars)
-  run_command(tc$lake, args, dir)
+  run_command(tc$lake, args, dir, timeout = timeout)
 }
 
 #' Install and remove the Lean toolchain zuproof manages

@@ -169,7 +169,10 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   the name the query is passed by; from Stage 6 so do `same()` and
   `same_total()` (`claim_pair()`, forms `same` and `same_total`,
   `claim_total()` the query of a total), whose statement `pair_lean()`
-  writes (rows as `ZuProof.Key` lists), and `same_rows()` decides in R. `claim_typed()` has `zutable` type a
+  writes (rows as `ZuProof.Key` lists, and from D25 the `ok` conjunct
+  `(run ...).isOk = true → (Other<k>.run ...).isOk = true` when the
+  second query's `run` has checks, `lean_translate()`'s `checks`), and
+  `same_rows()` decides in R. `claim_typed()` has `zutable` type a
   claim's arguments, as the last `project` of `q(...)[, .(...)]`;
   `claims_lean()` writes the statements (D15: `p r = some true`, keys as
   `Nodup` of an `Option` tuple, NOT NULL columns and assumptions as
@@ -192,7 +195,15 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   `TestN`; the report's `translations` and `glosses`. From Stage 6:
   `check_sides()` translates the second query of each `same()` claim as
   `Other<k>` in `Query.lean`, and `check_replay_pair()` runs both queries
-  on a counterexample.
+  on a counterexample. From D25: a pair's `ProofN` proves `claimN_ok` on
+  `run` and `claimN_rows` on `query` (`check_pair_proof()`), its test
+  counts `q2` raising where `q1` does not as false, and the replay names
+  the query that raised (`raised`); `zt_try()` reads
+  `zutable_value_error` and `zutable_multiple_error` as no result. From
+  D26: `check(timeout = 120)` (`check_timeout()`), `lake build ZuProof`
+  first with no limit, then every run under the limit: a stopped proof
+  or test is recorded in the claim's `stopped`, a stopped `Claims` or
+  `Diff` build raises `zuproof_lean_error` (field `timeout`).
 - `R/axioms.R`: `axioms_read()`, the set `#print axioms` printed for a
   theorem (each proof file prints its own, after `end <ns>`), and how the
   report lists it (`axioms_beyond_lean()`, `axioms_describe()`, the
@@ -201,8 +212,11 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   what `ZuProof.RSource` writes.
 - `R/toolchain.R`: the lookup (`lean_toolchain()`), `lake_run()` (working
   directory the project, `ELAN_HOME` and `LAKE_CACHE_DIR` set and restored
-  by `local_envvars()`), and `install_elan()` with the pinned elan release
-  and its SHA-256s.
+  by `local_envvars()`; a wall-clock `timeout` through `system2()`, its
+  result's `timed_out`, D26; output through a file, since on Windows R
+  leaves a piped command's children running at the limit), and
+  `install_elan()` with the pinned elan
+  release and its SHA-256s.
 
 `lean/` is the Lake project `zuproof` (D6, D12), pinned to Lean and
 Plausible `v4.36.0` (D13):
@@ -222,7 +236,9 @@ Plausible `v4.36.0` (D13):
   vocabulary: `Zt/Arith`, `Compare`,
   `String`, `Date`, `Aggregate`, `Cast`, `Float64`, the last generic over
   the reading),
-  `Lemmas` (proven once, in the `zuproof` simp set), `Tactic`
+  `Lemmas` (proven once, in the `zuproof` simp set; D25's `isOk` of a
+  `run` reduced to its checks, `toBool_guard`, `toBool_guardMultiple`),
+  `Tactic`
   (`zuproof_auto [q]`, the automatic script), `RSource` (tables printed as
   R source, for goldens and counterexamples), `Sample` (Plausible's random
   tables and the `#zuproof` lines `check()` reads; `Sample.tables`, the
@@ -356,6 +372,17 @@ engine, and `lean_harness()` runs plans of two inputs. `same_schema()`
 (`helper-check.R`) and `axioms_fixture()` (`helper-axioms.R`) live in
 helpers because the shuffle reorders a test file's top-level code.
 
+D25 and D26 (#26, #22) add, in `test-same.R`, the `ok` conjunct's text
+and proof module, the replay naming the query that raised, and in Lean
+the two reproducers (an `int32` overflow, a join's `multiple = "error"`)
+found false and replayed, a computed-and-dropped column that was proven
+before the conjunct, and rewrites still proven; in `test-toolchain.R`,
+`lake_run()`'s limit straddled with a sleeping stand-in (all OSes),
+`check()`'s stopped proof, test, `Claims` and `Diff` runs with a scripted
+one (not Windows), and a real proof stopped at 5 s; in `test-claims.R`,
+`timeout`'s refusals. Helpers: `sleeping_lake()` and `scripted_lake()`
+(`helper-lean.R`). `check()`'s log starts with `build ZuProof`.
+
 ## Continuous integration
 
 Calls the shared r-actions workflows `r-cmd-check.yml`, `coverage.yml`,
@@ -366,7 +393,7 @@ scaffold's own `pkgdown.yaml`. `zutable` is installed by every job from
 `lake build` and `lake test`, sets up R, fails when `tools/golden.sh`
 changes the committed `lean/Golden/Gen/` or goldens, runs
 the Lean tests from R (`test-translate-lean.R`, `test-claims.R`,
-`test-axioms.R`, `test-lean-as.R`, `test-toolchain.R`) with
+`test-same.R`, `test-axioms.R`, `test-lean-as.R`, `test-toolchain.R`) with
 `ZUPROOF_LEAN_REQUIRED=true`, and runs
 `tools/lake-timing.R`; it is gated by
 r-actions' `changes.yml` (`skip-ci:lean` skips it). `platforms.yaml`

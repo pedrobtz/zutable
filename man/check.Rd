@@ -4,7 +4,7 @@
 \alias{check}
 \title{Check the claims about a query in Lean}
 \usage{
-check(q, schema, tests = 100L, seed = NULL, lean = NULL)
+check(q, schema, tests = 100L, seed = NULL, lean = NULL, timeout = 120)
 }
 \arguments{
 \item{q}{The query: a function of its input tables, made of \code{zutable}
@@ -30,6 +30,9 @@ project. Each module's path must be ASCII Lean identifiers
 roots Lean, Plausible and zuproof's project take: \code{Lean}, \code{Init},
 \code{Std}, \code{Lake}, \code{Plausible}, \code{ZuProof}, \code{Checks}, \code{Golden}, \code{Test} and
 \code{GenGolden}.}
+
+\item{timeout}{The time limit of each run of Lean, in seconds: a whole
+number from 1, or \code{Inf} for none.}
 }
 \value{
 A report, of class \code{zuproof_report}, which prints the claims and
@@ -38,11 +41,15 @@ claim's status named by its description; \code{claims}, per claim its
 \code{description}, \code{claim}, \code{status}, the Lean \code{statement}; for a proven
 claim its \code{reading} (\code{"float"} or \code{"exact"}) and \code{axioms}, the axioms
 the proof rests on as Lean's \verb{#print axioms} lists them; for a claim
-with no exact reading, \code{refused}, the condition saying why; and for a
-false claim its \code{counterexample} (a data frame, or a list of them
-named by input for a query of several inputs) and \code{replay} (whether
-\code{zutable}'s result on it violates the claim); for a claim tested in
-\code{zutable}, \code{note}; \code{assumptions}; \code{seed}; \code{tests}; \code{translations}, per
+with no exact reading, \code{refused}, the condition saying why; for a
+claim whose proof or test was stopped at the time limit, \code{stopped},
+\code{"proof"}, \code{"test"} or both; and for a false claim its
+\code{counterexample} (a data frame, or a list of them named by input for a
+query of several inputs) and \code{replay}: \code{violated}, whether \code{zutable}'s
+result on it violates the claim, and \code{error}, the message of the error
+\code{zutable} raised instead of a result, if any (for \code{\link[=same]{same()}}, also
+\code{raised}, the query it raised in); for a claim tested in \code{zutable},
+\code{note}; \code{assumptions}; \code{seed}; \code{tests}; \code{timeout}; \code{translations}, per
 \code{r()} node its \code{text}, \code{level} (1, not modelled; 2, \code{\link[=lean_as]{lean_as()}}; 3,
 its body), \code{definition} and \code{inputs}, the number its differential test
 ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name; and
@@ -67,7 +74,8 @@ The report shows it as a data frame, and \code{check()} runs it through
 \code{zutable} to confirm that \code{zutable} also gives a result on which the
 claim fails;
 \item \strong{unknown}: Plausible found too few random tables that meet the
-claim's hypotheses (NOT NULL columns, \code{\link[=assume]{assume()}}).
+claim's hypotheses (NOT NULL columns, \code{\link[=assume]{assume()}}), or its test ran
+past the time limit.
 }
 }
 \section{What runs where}{
@@ -78,6 +86,15 @@ one file per proof attempt and per test, and runs \code{lake} there. The
 project depends on zuproof's Lean model, \code{ZuProof}, and on Plausible,
 which the first \code{check()} downloads and builds: a minute or so, once.
 Later checks build only what changed.
+
+Each later run of Lean, a proof attempt or a test, is stopped after
+\code{timeout} seconds, with the processes it started. A proof stopped there
+is not proven, the report says "stopped after \code{timeout} s", and the
+claim is tested; a test stopped there leaves the claim unknown, with the
+same reason. Building the query and its claims, and the differential test of
+its \code{r()} translations, have the same limit, and running past it stops
+\code{check()} with an error of class \code{zuproof_lean_error}. The first build,
+of the model and Plausible, has none.
 
 It needs a Lean toolchain: see \code{\link[=install_elan]{install_elan()}} for where it looks, and
 for how to install one. Without one it stops with an error of class
@@ -134,7 +151,8 @@ the report notes "tested in zutable; r() not modelled".
 A \code{\link[=same]{same()}} or \code{\link[=same_total]{same_total()}} claim about \code{q} compares it with a second
 query, translated beside it on the same input tables. Its proof, tests
 and counterexample are those of a claim, the counterexample run through
-\code{zutable} with both queries.
+\code{zutable} with both queries: on it, \code{zutable} gives them different rows,
+or raises an error in the second query where the first gives a result.
 }
 
 \examples{

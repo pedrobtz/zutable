@@ -179,13 +179,16 @@ test_that("D16: design \u00a71's loss is proven never negative under float64_exa
   expect_identical(cl$reading, "exact")
   expect_identical(
     vapply(r$log, function(l) paste(l$args, collapse = " "), ""),
-    sprintf(
-      "build Checks.%s.%s",
-      lean_module("loss_by_desk"),
-      c("Claims", "Proof1", "Exact1")
+    c(
+      "build ZuProof",
+      sprintf(
+        "build Checks.%s.%s",
+        lean_module("loss_by_desk"),
+        c("Claims", "Proof1", "Exact1")
+      )
     )
   )
-  expect_identical(vapply(r$log, `[[`, 0L, "status"), c(0L, 1L, 0L))
+  expect_identical(vapply(r$log, `[[`, 0L, "status"), c(0L, 0L, 1L, 0L))
   # The report's list is Lean's, as a set, and beyond Lean's own it is
   # float64_exact alone.
   oracle <- project_axioms(r, "Exact1", "claim1_exact_holds")

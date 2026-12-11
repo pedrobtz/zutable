@@ -454,7 +454,8 @@ built; the analysis is on
   `Rat` only. Stated for every `Option`, `grind` case-split `Float`
   values in the `Float` pass for minutes. `check()` puts no time limit
   on a proof:
-  [#22](https://github.com/pedrobtz/zuproof/issues/22).
+  [#22](https://github.com/pedrobtz/zuproof/issues/22), since fixed by
+  `check(timeout = )` (design D26).
 - DuckDB's `cast(x, int32)` of a `float64` rounds a fraction and accepts
   `-2^31`: filed as
   [zutable#127](https://github.com/pedrobtz/zutable/issues/127) and listed
