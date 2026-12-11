@@ -406,6 +406,45 @@ test_that("check() tries a hand proof before the script, and reports it proven o
   )
 })
 
+test_that("a probe that does not answer for every claim stops check() with a Lean error", {
+  skip_on_os("windows") # scripted_lake() is a shell script
+  withr::defer(claims_clear())
+  dir <- withr::local_tempdir()
+  withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
+  withr::local_options(zuproof.elan_home = dir)
+  user <- local_proofs(list(
+    q = proof_file(
+      "q",
+      "theorem Proof.«v positive» : Claim.«v positive» := by simp"
+    )
+  ))
+  s <- zutable::schema(v = int32)
+  q <- function(x) x[v > 0L, .(v)]
+  claim(q, "v positive", all(v > 0L))
+  claim(q, "one row per v", !anyDuplicated(v))
+  # Claim 2's line is missing, and claim 1's is there twice: no proof
+  # runs on what Lean did not say.
+  for (said in list(
+    "#zuproof hand 1 float",
+    c("#zuproof hand 1 float", "#zuproof hand 1 none", "#zuproof hand 2 none"),
+    c("#zuproof hand 1 float", "#zuproof hand 2 maybe")
+  )) {
+    scripted_lake(
+      dir,
+      list(
+        "build ZuProof" = list(),
+        "build *.Claims" = list(),
+        "lean */Hands.lean" = list(output = said)
+      )
+    )
+    cnd <- expect_error(
+      check(q, s, seed = 1L, lean = user),
+      class = "zuproof_lean_error"
+    )
+    expect_identical(cnd$output, said)
+  }
+})
+
 test_that("a hand proof stopped at the time limit is broken, and says so (#9, D26)", {
   skip_on_os("windows") # scripted_lake() is a shell script
   withr::defer(claims_clear())
