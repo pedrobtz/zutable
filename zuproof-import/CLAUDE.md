@@ -57,7 +57,9 @@ design's risk example through all three tiers: a claim proven by hand in
 `Proofs/<query>.lean` of `check(lean = )`'s directory, checked against
 the statement as generated now and reported `broken` when it no longer
 proves it (D27); the Get started vignette runs every chunk that needs no
-toolchain. Stage 8 completes `.agents/assurance.md`. The roadmap in
+toolchain. Stage 8 completes `.agents/assurance.md`. Stage 9 ran the
+full r-actions profile, every R CMD check leg and the macOS and Windows
+Lean legs, green with nothing to fix. The roadmap in
 `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
