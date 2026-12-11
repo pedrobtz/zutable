@@ -225,6 +225,11 @@ vector representation and one Arrow format string.
   held in `POSIXct` too and keep their unit in the schema. Nanoseconds
   are not: at a 2026 date the same test recovered 0.4% of nanosecond
   counts, so `timestamp("ns")` needs `zutempo`.
+- **A `date` is whole days within 2³¹ − 2 of 1970-01-01** (D66), the
+  years −5877641 to 5881580: DuckDB's finite `DATE`, which Arrow's
+  `date32` holds. A value outside it, an infinite one included, is a
+  `zutable_value_error` where it enters, and so is arithmetic or
+  truncation whose result leaves it.
 - **A `POSIXct` with no time zone is `timestamp("us", "UTC")`** (D38).
   Its stored value is already an instant counted from 1970 in UTC; an
   empty `tzone` only means "print in local time". Declaring the session's
@@ -1015,6 +1020,7 @@ overturn it.
   engine and whatever the session's collation. `upper()` and `lower()`
   use R's `toupper()` and `tolower()`, which map non-ASCII letters as the
   platform's locale does; ASCII agrees everywhere. 2026-11-17, Stage 3.
+  ASCII is mapped by its own table since D67.
 - **D46 (C).** NA rules are SQL's: a missing operand gives a missing
   result, so `NA^0` and `1^NA` are `NA` (R gives 1), and `paste0()` gives
   `NA` when a part is `NA` (R writes `"NA"`); aggregates skip missing
@@ -1238,6 +1244,45 @@ maintainer's agreement to the recommendations of 2026-11-26.
     new kind can occur; a new element does not change it.
 
   2026-12-10, #116.
+
+- **D66 (C).** The range of a date (#128). A `date` is whole days within
+  2³¹ − 2 of 1970-01-01, the years −5877641 to 5881580.
+  - **Why 2³¹ − 2.** Arrow's `date32` holds any `int32`, but DuckDB, the
+    engine and the vocabulary's oracle (§14), reads 2³¹ − 1 days, and its
+    negative, as `infinity` and `-infinity`, so its finite `DATE` stops one
+    day short of the `int32` limit (checked with DuckDB 2.0.1 on
+    2026-12-11). With 2³¹ − 1 allowed, `cast(d, string)` and `d - 1L` would
+    differ between the executors at that one value. `zuproof`'s model,
+    which follows this design, needs the range to be finite too.
+  - **On entry.** A date outside the range, `Inf` and `-Inf` included, is
+    a `zutable_value_error`, as D63's `NaN` is, by every route a value
+    enters: `zutable()`, `as_zutable()`, `conform()`, the replacement
+    functions, `:=`, an `r()` result and a caller's constant (a
+    constant's `NaN` and fraction of a day are refused there too, as on the
+    other routes).
+  - **Computed dates.** `date + int32`, `int32 + date`, `date - int32` and
+    `date_trunc()` of a date whose result leaves the range are a
+    `zutable_value_error` in the local executor, as `int32` overflow is
+    (§4.3), and an error in DuckDB too. The emitted SQL counts the days in
+    `BIGINT` and checks the range itself, since DuckDB's own date
+    arithmetic let a result of −2³¹ days through on one build (the
+    sanitizer legs'). `date_trunc()` of a date is spelled in DuckDB's date
+    functions, not its own `date_trunc()`, which goes through `TIMESTAMP`
+    and fails for dates beyond about 290,000 years. The other functions that give a date
+    choose among their inputs (`min`, `coalesce`, `ifelse`, ...) or start
+    from a type whose range lies inside this one (`cast()` from `string`,
+    which reads four-digit years, or from `timestamp`).
+
+  2026-12-11, #128.
+- **D67 (C).** Case mapping of ASCII ignores the locale (#130). `upper()`
+  and `lower()` map the 26 ASCII letters by their own table, whatever
+  `LC_CTYPE` is, as DuckDB's do; only a string holding a non-ASCII
+  character also goes through R's `toupper()` or `tolower()`, after the
+  ASCII letters are mapped, and that mapping of its non-ASCII letters is
+  still the platform's (D45). Under `tr_TR` the C library's tables map
+  `i` to `İ` and `I` to `ı` (glibc; macOS's R uses its own tables and
+  does not), which would make an ASCII query's result depend on the
+  machine. 2026-12-11, #130.
 
 ## 16. Order of work
 

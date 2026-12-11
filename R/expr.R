@@ -187,6 +187,8 @@ zt_constant_value <- function(value, expr, ctx, allow_vector = FALSE) {
   value <- zt_entry_column(value, sprintf("the constant `%s`", paste(deparse(expr), collapse = " ")),
                            ctx$call)
   type <- infer_type(value, "constant", ctx$call)
+  zt_check_time_values(value, type, sprintf("the constant `%s`", paste(deparse(expr), collapse = " ")),
+                       ctx$call)
   zt_lit_node(value, type = type)
 }
 
@@ -496,6 +498,7 @@ zt_special_forms <- list(
         "the set of %%in%% is not %s", format(x$type)
       ), call = ctx$call)
     }
+    zt_check_time_values(v, x$type, "the set of %in%", ctx$call)
     zt_node("call", fn = "%in%", args = list(x, zt_lit_node(v, x$type)),
             type = zt_type("bool"), nullable = x$nullable,
             aggregate = x$aggregate)
@@ -552,8 +555,9 @@ zt_eval_r <- function(node, cols, n) {
                                   paste(deparse(node$expr), collapse = " "),
                                   format(node$type), p), call = zt_eval_call())
   }
-  zt_check_time_nan(out, node$type, sprintf("r(%s)", paste(deparse(node$expr), collapse = " ")),
-                    zt_eval_call())
+  zt_check_time_values(out, node$type,
+                       sprintf("r(%s)", paste(deparse(node$expr), collapse = " ")),
+                       zt_eval_call())
   # Strings leave r() in UTF-8, as a table's do, so a key's text, not its
   # encoding, decides equality (#50).
   if (is.character(out) && !is.object(out)) {

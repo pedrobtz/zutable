@@ -32,8 +32,8 @@ zt_nrow_of <- function(x) {
 #' Values enter exactly or not at all: strings are converted to UTF-8, a
 #' `POSIXct` with no time zone is given `"UTC"` (it already counts from
 #' 1970 in UTC), and a value a type cannot hold, such as a date with a
-#' fraction of a day or `NA` in a `not_null()` field, is a
-#' `zutable_value_error`.
+#' fraction of a day, an infinite date or one more than 2^31 - 2 days from
+#' 1970-01-01, or `NA` in a `not_null()` field, is a `zutable_value_error`.
 #'
 #' @param ... Named column vectors.
 #' @param x A data frame, a list of columns, or a zutable.
@@ -177,7 +177,7 @@ zt_normalise <- function(x, field, call) {
   if (is.character(x) && !is.object(x)) {
     x <- zt_enter_strings(x, sprintf("column `%s`", what), call)
   }
-  zt_check_time_nan(x, type, sprintf("column `%s`", what), call)
+  zt_check_time_values(x, type, sprintf("column `%s`", what), call)
   if (identical(type$id, "timestamp") && !identical(type$unit, "ns")) {
     attr(x, "tzone") <- type$tz %||% "UTC"
     us <- posixct_to_us(x, what, call)
@@ -188,12 +188,6 @@ zt_normalise <- function(x, field, call) {
         what, type$unit
       ), call = call)
     }
-  }
-  if (identical(type$id, "date") &&
-      any(unclass(x) != trunc(unclass(x)), na.rm = TRUE)) {
-    zutable_abort("value", sprintf(
-      "column `%s` is date: a value has a fraction of a day", what
-    ), call = call)
   }
   if (identical(type$id, "struct")) {
     for (n in names(type$fields)) {
@@ -208,16 +202,36 @@ zt_normalise <- function(x, field, call) {
   x
 }
 
-# D63: NaN is float64's value (D47), not a date's or a time's; it is
-# refused where such a vector enters.
-zt_check_time_nan <- function(x, type, what, call) {
-  if (type$id %in% c("date", "timestamp") && !identical(type$unit, "ns") &&
-      any(is.nan(unclass(x)))) {
+# The values a date or a time cannot be, refused wherever such a vector
+# enters: a column, an r() result, a caller's constant. NaN is float64's
+# value (D47), not a time (D63). A date is whole days within
+# zt_date_limit of 1970-01-01 (D66), so neither infinity is one.
+zt_check_time_values <- function(x, type, what, call) {
+  if (!type$id %in% c("date", "timestamp") || identical(type$unit, "ns")) {
+    return(invisible())
+  }
+  v <- as.double(unclass(x))
+  if (any(is.nan(v))) {
     zutable_abort("value", sprintf(
       "%s is %s: a value is NaN, which is not a time; use NA for a missing one",
       what, format(type)
     ), call = call)
   }
+  if (!identical(type$id, "date")) return(invisible())
+  out <- !is.na(v) & !(abs(v) <= zt_date_limit)
+  if (any(out)) {
+    i <- which(out)[[1L]]
+    zutable_abort("value", sprintf(paste(
+      "%s is date: value %d is %s days from 1970-01-01; a date is within",
+      "2^31 - 2 days of it (years -5877641 to 5881580)"
+    ), what, i, format(v[[i]], digits = 15L)), call = call)
+  }
+  if (any(v != trunc(v), na.rm = TRUE)) {
+    zutable_abort("value", sprintf(
+      "%s is date: a value has a fraction of a day", what
+    ), call = call)
+  }
+  invisible()
 }
 
 zt_any_missing <- function(x) {

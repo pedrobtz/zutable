@@ -124,6 +124,20 @@ zt_strip <- function(x) {
 
 zt_as_date <- function(x) structure(as.double(x), class = "Date")
 
+# A computed date, or a value error when it leaves the range of D66, as
+# zt_int_result() is for int32.
+zt_date_result <- function(x) {
+  x <- as.double(x)
+  bad <- !is.na(x) & abs(x) > zt_date_limit
+  if (any(bad)) {
+    zutable_abort("value", sprintf(paste(
+      "date overflow: %s days from 1970-01-01 is outside +/-(2^31 - 2),",
+      "the range of a date (years -5877641 to 5881580)"
+    ), format(x[bad][[1L]], digits = 15L)), call = zt_eval_call())
+  }
+  zt_as_date(x)
+}
+
 zt_arith_entry <- function(op) {
   f <- match.fun(op)
   sigs <- list(
@@ -152,7 +166,7 @@ zt_arith_entry <- function(op) {
       out <- zt_na_wins(f(a, b), a, b)
       switch(r$id,
         int32 = zt_int_result(out),
-        date = zt_as_date(out),
+        date = zt_date_result(out),
         out
       )
     },
@@ -162,9 +176,8 @@ zt_arith_entry <- function(op) {
       if (all(ids == "date") && op == "-") {
         return(sprintf("CAST((%s - %s) AS INTEGER)", a[[1L]], a[[2L]]))
       }
-      if (any(ids == "date")) {
-        return(sprintf("(%s %s %s)", a[[1L]], op, a[[2L]]))
-      }
+      if (ids[[1L]] == "date") return(zt_sql_date_shift(a[[1L]], op, a[[2L]]))
+      if (ids[[2L]] == "date") return(zt_sql_date_shift(a[[2L]], op, a[[1L]]))
       if (r$id == "int32") {
         # Computed in BIGINT and range-checked, as the local executor does.
         return(sprintf("CAST((CAST(%s AS BIGINT) %s %s) AS INTEGER)",
@@ -207,7 +220,7 @@ zt_trunc_unit <- function(unit, x, type) {
       week = day - (day + 3) %% 7,
       day = day
     )
-    return(zt_as_date(out))
+    return(zt_date_result(out))
   }
   # D63: truncate the local wall clock, then find its instant; no local
   # time is formatted to text and read back (#58).
@@ -230,6 +243,35 @@ zt_trunc_unit <- function(unit, x, type) {
   )
   out <- zt_wall_to_instant(start, tz, prefer = wall - secs)
   .POSIXct(out, tz)
+}
+
+# date_trunc() of a date in DuckDB's date functions, which hold every date
+# of D66; its own date_trunc() goes through TIMESTAMP, whose range is
+# about 290,000 years. A start before the range is DuckDB's out-of-range
+# error, as it is a value error locally; a unit no date has is an error.
+zt_sql_date_trunc <- function(unit, d) {
+  sprintf(paste(
+    "(CASE %1$s WHEN 'day' THEN %2$s",
+    "WHEN 'week' THEN %3$s",
+    "WHEN 'month' THEN make_date(year(%2$s), month(%2$s), 1)",
+    "WHEN 'quarter' THEN make_date(year(%2$s), 3 * quarter(%2$s) - 2, 1)",
+    "WHEN 'year' THEN make_date(year(%2$s), 1, 1)",
+    "ELSE error(concat('date_trunc() has no unit ', %1$s, ' for date')) END)"
+  ), unit, d, zt_sql_date_shift(d, "-", sprintf("(isodow(%s) - 1)", d)))
+}
+
+# A date moved by a number of days in DuckDB, counted in BIGINT and
+# checked against the range of D66 here, not left to DuckDB's own date
+# arithmetic, which let a result of -2^31 days through on the sanitizer
+# legs' build.
+zt_sql_date_shift <- function(d, op, n) {
+  days <- sprintf("(CAST((%s - DATE '1970-01-01') AS BIGINT) %s CAST(%s AS BIGINT))",
+                  d, op, n)
+  sprintf(paste(
+    "(CASE WHEN abs(%1$s) > %2$.0f",
+    "THEN error('date overflow: a date is within 2^31 - 2 days of 1970-01-01')",
+    "ELSE DATE '1970-01-01' + CAST(%1$s AS INTEGER) END)"
+  ), days, zt_date_limit)
 }
 
 zt_date_part <- function(part, x, type) {
@@ -286,6 +328,27 @@ zt_restore <- function(value, like, type) {
                           tzone = type$tz %||% "UTC"),
     value
   )
+}
+
+# upper() and lower() (D45, D67): ASCII letters by their own table, in
+# every locale, and only text holding a non-ASCII character through the
+# platform's mapping, which then finds no ASCII letter of the other case
+# to change. Strings are marked UTF-8 (D58), so chartr() maps characters,
+# not bytes, whatever LC_CTYPE is.
+zt_case_map <- function(x, upper) {
+  lower_az <- "abcdefghijklmnopqrstuvwxyz"
+  upper_az <- "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  wide <- !is.na(x) & grepl("[^\001-\177]", x, useBytes = TRUE)
+  out <- if (upper) chartr(lower_az, upper_az, x) else chartr(upper_az, lower_az, x)
+  if (any(wide)) out[wide] <- enc2utf8(zt_platform_case(out[wide], upper))
+  out
+}
+
+# R's toupper() or tolower(): the platform's mapping of a character, which
+# for an ASCII letter depends on the locale where the C library's does
+# (i to dotted capital I under tr_TR on glibc).
+zt_platform_case <- function(x, upper) {
+  if (upper) toupper(x) else tolower(x)
 }
 
 zt_quote_sql_string <- function(x) paste0("'", gsub("'", "''", x, fixed = TRUE), "'")
@@ -477,13 +540,15 @@ zt_vocab_list <- list(
     sql = function(a, t, r) sprintf("CAST(length(%s) AS INTEGER)", a[[1L]]),
     synonyms = "length", doc = "number of characters"),
   vocab_entry("upper", list(sig("string", "string")),
-    impl = function(v, t, r, n) toupper(v[[1L]]),
+    impl = function(v, t, r, n) zt_case_map(v[[1L]], upper = TRUE),
     sql = function(a, t, r) sprintf("upper(%s)", a[[1L]]),
-    synonyms = "toupper"),
+    synonyms = "toupper",
+    doc = "ASCII letters alike in every locale; other letters as the platform maps them"),
   vocab_entry("lower", list(sig("string", "string")),
-    impl = function(v, t, r, n) tolower(v[[1L]]),
+    impl = function(v, t, r, n) zt_case_map(v[[1L]], upper = FALSE),
     sql = function(a, t, r) sprintf("lower(%s)", a[[1L]]),
-    synonyms = "tolower"),
+    synonyms = "tolower",
+    doc = "ASCII letters alike in every locale; other letters as the platform maps them"),
   vocab_entry("substr", list(sig(c("string", "int32", "int32"), "string")),
     impl = function(v, t, r, n) substr(v[[1L]], v[[2L]], v[[3L]]),
     sql = function(a, t, r) sprintf(paste0(
@@ -556,9 +621,7 @@ zt_vocab_list <- list(
       zt_trunc_unit(unit, v[[2L]], t[[2L]])
     },
     sql = function(a, t, r) {
-      if (identical(r$id, "date")) {
-        return(sprintf("CAST(date_trunc(%s, %s) AS DATE)", a[[1L]], a[[2L]]))
-      }
+      if (identical(r$id, "date")) return(zt_sql_date_trunc(a[[1L]], a[[2L]]))
       sprintf("date_trunc(%s, %s)", a[[1L]], a[[2L]])
     },
     arg_names = c("unit", "x"),

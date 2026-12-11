@@ -354,6 +354,14 @@ int64_na_bits <- function() {
           endian = "little")
 }
 
+# --- the range of a date -------------------------------------------------
+
+# D66: a date is whole days within 2^31 - 2 of 1970-01-01, DuckDB's finite
+# DATE, which Arrow's date32 holds; DuckDB reads 2^31 - 1 days either way as
+# infinity. Arithmetic or truncation that leaves the range is a value error,
+# as int32 overflow is.
+zt_date_limit <- 2^31 - 2
+
 # --- POSIXct as microseconds ----------------------------------------------
 
 # The limit of §4.1: a POSIXct within 2^33 seconds of 1970 holds the whole

@@ -18,7 +18,10 @@ Where R and SQL differ the vocabulary chooses one rule, the same in
 every engine: a double's \code{NA} is the missing value and \code{NaN} a value,
 equal to itself and above every number; strings compare by bytes;
 aggregates skip missing values and give \code{NA} over none; \code{int32}
-arithmetic that overflows is an error; \code{paste0()} gives \code{NA} when any
+arithmetic that overflows is an error, and so is date arithmetic or
+truncation that leaves a date's range, 2^31 - 2 days either side of
+1970-01-01; \code{upper()} and \code{lower()} map ASCII letters the same in every
+locale; \code{paste0()} gives \code{NA} when any
 part is \code{NA}; \code{ifelse()} gives \code{NA} for an \code{NA} condition, while
 \code{case()} skips it; \code{substr()} takes R's start and stop. A literal takes
 the type of its context when it is exactly representable there, so
@@ -56,8 +59,8 @@ Every function allowed in a clause, with the argument and result types it takes.
 \item{\code{coalesce}}{ The first value that is not missing. Types: (T, ...) -> T.}
 \item{\code{ifelse}}{ An NA condition gives NA, as in R. Types: (bool, T, T) -> T.}
 \item{\code{nchar}}{ Number of characters. Also spelt \code{length}. Types: (string) -> int32.}
-\item{\code{upper}}{ Also spelt \code{toupper}. Types: (string) -> string.}
-\item{\code{lower}}{ Also spelt \code{tolower}. Types: (string) -> string.}
+\item{\code{upper}}{ ASCII letters alike in every locale; other letters as the platform maps them. Also spelt \code{toupper}. Types: (string) -> string.}
+\item{\code{lower}}{ ASCII letters alike in every locale; other letters as the platform maps them. Also spelt \code{tolower}. Types: (string) -> string.}
 \item{\code{substr}}{ Characters start to stop, as R's substr(). Types: (string, int32, int32) -> string.}
 \item{\code{concat}}{ Joins strings; NA if any is NA. Also spelt \code{paste0}. Types: (string, ...) -> string.}
 \item{\code{trim}}{ Removes spaces, tabs and line breaks at both ends. Also spelt \code{trimws}. Types: (string) -> string.}
