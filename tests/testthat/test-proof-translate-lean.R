@@ -4,7 +4,7 @@
 # same input. The input compared is the one Lean echoes back, so both sides
 # are known to have run on the same rows. Needs Lean; skips without it.
 
-for (set in c("core", "vocab", "float64")) {
+for (set in c("core", "vocab", "float64", "steps")) {
   local({
     set <- set
     test_that(
