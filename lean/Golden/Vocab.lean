@@ -131,6 +131,11 @@ def ij (name : String) (i j : Int) : String × Table X :=
 def strs (name : String) (vals : List String) : String × Table X :=
   (name, vals.map fun v => { na with s := some v })
 
+/-- One-row inputs, `d` and `e` set and `i` zero, for `d - e` near the
+`int32` limit. -/
+def de (name : String) (d e : Int) : String × Table X :=
+  (name, [{ na with d := some ⟨d⟩, e := some ⟨e⟩, i := some 0 }])
+
 /-! ## The inputs of each plan -/
 
 /-- The inputs of the plan named `plan`: the general ones, and for a plan
@@ -149,6 +154,12 @@ def inputsFor (plan : String) : List (String × Table X) :=
       ij "max_plus_1" 1073741824 2, ij "min_plus_1" (-1073741823) 2,
       ij "min" (-2147483647) 1, ij "min_minus_1" (-1073741824) 2,
       ij "square" 46341 46341]
+  | "date_arith" => general ++ [de "max_minus_1" 1073741823 (-1073741823),
+      de "max" 1073741824 (-1073741823), de "max_plus_1" 1073741824 (-1073741824),
+      de "min_plus_1" (-1073741823) 1073741823, de "min" (-1073741823) 1073741824,
+      de "min_minus_1" (-1073741824) 1073741824]
+  | "round" => general ++ [ij "max" 2147483645 (-1), ij "max_plus_1" 2147483646 (-1),
+      ij "min" (-2147483645) (-1), ij "min_minus_1" (-2147483646) (-1)]
   | "neg" => general ++ [ij "max" 2147483647 0, ij "min" (-2147483647) 0]
   | "math" | "cast_int32" =>
       general ++ [ij "extremes" 2147483647 0, ij "extremes_negative" (-2147483647) 0]
