@@ -16,7 +16,7 @@ one sub-issue per stage.
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | [#17](https://github.com/pedrobtz/zuproof/pull/17) | 2026-12-10 |
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | [#18](https://github.com/pedrobtz/zuproof/pull/18) | 2026-12-10 |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | [#19](https://github.com/pedrobtz/zuproof/pull/19) | 2026-12-11 |
-| 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
+| 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | [#23](https://github.com/pedrobtz/zuproof/pull/23) | 2026-12-11 |
 | 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | | |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
