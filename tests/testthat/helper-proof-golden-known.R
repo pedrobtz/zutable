@@ -72,6 +72,14 @@ golden_known <- list(
     plans = "cast_string_date",
     engines = "duckdb",
     tables = c("short_year", "leading_space", "one_digit_month")
+  ),
+  list(
+    issue = 127L,
+    what = "DuckDB's cast(float64, int32) rounds a fraction, takes -2^31",
+    set = "float64",
+    plans = "cast",
+    engines = "duckdb",
+    tables = c("fraction", "min_minus_1")
   )
 )
 
@@ -100,13 +108,24 @@ golden_columns <- function(set, plan, case, engine) {
 }
 
 # Runs a golden case on an engine: list(result) or list(error), where
-# error is the condition's class (local) or message (duckdb).
+# error is the condition's class (local) or message (duckdb). zutable
+# raises no warning of its own; base R's arithmetic inside its vocabulary
+# does (`^` on (-Inf)^1e300, its fmod losing the exponent's parity) and
+# still gives the value the model has, which is what is compared, so a
+# base R warning (simpleWarning) is muffled and any other let through.
 golden_run <- function(engine, plan, case, con = NULL, emit = NULL) {
   if (identical(engine, "duckdb")) {
     return(duck_run(con, plan, case, emit))
   }
   tryCatch(
-    list(result = plan(golden_table(case$input$x))),
+    withCallingHandlers(
+      list(result = plan(golden_table(case$input$x))),
+      warning = function(w) {
+        if (identical(class(w)[[1L]], "simpleWarning")) {
+          invokeRestart("muffleWarning")
+        }
+      }
+    ),
     error = function(e) list(error = class(e)[[1L]])
   )
 }

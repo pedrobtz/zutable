@@ -184,5 +184,62 @@ golden_plans <- list(
     },
     # Two keys, one an expression, and a key read outside an aggregate.
     keys = function(x) x[, .(n = count(), b2 = b), by = .(y = year(d), b)]
+  ),
+  # float64 (Stage 5a): every zt_vocab entry on float64, and the int32
+  # operand of a mixed signature (`i + y`, `x == j`), widened. Each plan
+  # reads x(b bool, i, j int32, x, y float64), lean/Golden/Float64.lean.
+  float64 = list(
+    add = function(x) x[, .(r = x + y, ri = i + y, rj = x + j)],
+    sub = function(x) x[, .(r = x - y, ri = i - y, rj = x - j, n = -x)],
+    mul = function(x) x[, .(r = x * y, ri = i * y, rj = x * j)],
+    div = function(x) x[, .(r = x / y, ri = i / y, rj = x / j)],
+    int_div = function(x) x[, .(r = x %/% y, ri = i %/% y, rj = x %/% j)],
+    mod = function(x) x[, .(r = x %% y, ri = i %% y, rj = x %% j)],
+    pow = function(x) x[, .(r = x^y, ri = i^y, rj = x^j)],
+    math = function(x) {
+      x[, .(
+        a = abs(x),
+        sq = sqrt(x),
+        ex = exp(x),
+        lg = log(x),
+        fl = floor(x),
+        ce = ceiling(x)
+      )]
+    },
+    round = function(x) x[, .(r1 = round(x), r2 = round(x, j))],
+    eq = function(x) x[, .(r = x == y, ri = i == y, rj = x == j)],
+    ne = function(x) x[, .(r = x != y, ri = i != y, rj = x != j)],
+    lt = function(x) x[, .(r = x < y, ri = i < y, rj = x < j)],
+    le = function(x) x[, .(r = x <= y, ri = i <= y, rj = x <= j)],
+    gt = function(x) x[, .(r = x > y, ri = i > y, rj = x > j)],
+    ge = function(x) x[, .(r = x >= y, ri = i >= y, rj = x >= j)],
+    between = function(x) {
+      x[, .(
+        r = between(x, y, 2.5),
+        ri = between(i, x, y),
+        rj = between(x, i, j)
+      )]
+    },
+    is_na = function(x) x[, .(r = is.na(x))],
+    coalesce = function(x) x[, .(r = coalesce(x, y, 0.5))],
+    ifelse = function(x) x[, .(r = ifelse(b, x, y))],
+    `in` = function(x) x[, .(r = x %in% c(0.5, -1, 0))],
+    case = function(x) x[, .(r = case(x > 1 ~ y, b ~ x, .default = 0.25))],
+    cast = function(x) x[, .(rf = cast(x, float64), ri = cast(x, int32))],
+    count = function(x) x[, .(n = count(x), nd = count_distinct(x)), by = b],
+    sum_mean = function(x) x[, .(sm = sum(x), mn = mean(x)), by = b],
+    min_max = function(x) x[, .(lo = min(x), hi = max(x)), by = b],
+    first_last = function(x) x[, .(fi = first(x), la = last(x)), by = b],
+    # A float64 key: NaN one group, -0 and 0 one group, NA another.
+    by_x = function(x) x[, .(n = count(), s = sum(y)), by = x],
+    aggregate_all = function(x) {
+      x[, .(
+        sm = sum(x),
+        mn = mean(x),
+        lo = min(x),
+        hi = max(x),
+        nd = count_distinct(x)
+      )]
+    }
   )
 )

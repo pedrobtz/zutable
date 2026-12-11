@@ -271,6 +271,32 @@ A Lean library, `ZuProof`, shipped in the package repository under
   three-valued `x >= lo & x <= hi`, as both executors and SQL's `BETWEEN`
   compute it.
 
+Built 2026-12-11 (Stage 5a): `float64`'s vocabulary, written once,
+generic over a reading `φ` of `float64` (the class `ZuProof.F64` in
+`ZuProof.Float64`), and used at two: `Float`, what `zutable` computes,
+and `Rat`, D16's exact reading. On `Float` the definitions follow
+`zutable` D47 and D48 and R: `NaN` is a value, equal to itself and above
+every number; `-0` equals `0`; `%/%` is `floor(x / y)` and `%%`
+`x - y * floor(x / y)`; `^` is R's `R_pow()`, whose results differ from
+C's `pow()` where an operand is not finite or the base is zero;
+`round(x)` is half to even and `round(x, d)` R 4's `fround()`. A mixed
+`int32` and `float64` signature is the `float64` one with the `int32`
+operand widened exactly (`Zt.widen`). A `float64` key groups by
+`Zt.key64`, its bits with every `NaN` one key and `-0` with `0`, and the
+key column is the value of the group's first row, as `zutable` gives it.
+`cast(x, int32)` of a `float64` takes a whole number within the range and
+is otherwise the step's value error; `cast(x, string)` of a `float64` is
+not modelled, since `zutable` writes a double's shortest round-trip
+digits and Lean's `Float` prints six decimals. `sum()` adds in row order,
+where R adds in `long double` on platforms that have one: they agree
+within the goldens' tolerance unless partial sums cancel values of very
+different sizes, so the aggregate goldens draw from moderate values.
+Likewise `^`: where R has a `long double`, it computes `powl()`, which
+can differ from the model's `pow()` by one unit in the last place
+(`0.15 ^ 3`), within the same tolerance. On
+`Rat`, `sqrt`, `exp`, `log` and `^` have no definition (D20), and
+division by zero is Lean's `0`.
+
 The model is a specification, not an engine: it is written to be read
 next to `zutable`'s design document and to be easy to prove things
 about, not to be fast.
@@ -337,8 +363,8 @@ same in every locale and under any `options()`.
 
 Refused with `zuproof_unsupported_error`, naming what: the steps
 `distinct`, `sort`, `limit` and `join` (Stage 6), windows and `r()`
-expressions (Stage 5b), a column of a type outside the model, a
-vocabulary call on `float64` and grouping by it (Stage 5a), a
+expressions (Stage 5b), a column of a type outside the model,
+`cast(x, string)` of a `float64` (§5.1), a
 `date_trunc()` unit the model lacks, `upper()` and `lower()` of a constant
 beyond ASCII, and `%in%` with `NA` in its set. A plan of another version
 than 1, or of a shape version 1 does not have, is a `zuproof_plan_error`;
@@ -351,6 +377,20 @@ where `zutable` folds a constant at plan time, so does the Lean source.
 `sum(1L)` is folded to `1L`, which is not what `zutable`'s design says
 ([zutable#126](https://github.com/pedrobtz/zutable/issues/126)); the model
 agrees with `zutable`'s executor there because both run that plan.
+
+Built 2026-12-11 (Stage 5a): a plan whose steps compute or carry a
+`float64` is translated twice, by the same fold (`lean_reading()`): on
+`Float` as before, and in `namespace Exact` (a `noncomputable section`)
+over `Rat`, with structures, steps and `query` but no `run`, and beside
+it `exactRow<n>`, which reads an input row through
+`ZuProof.float64_exact`. A `float64` constant is exact in it, an odd
+integer times a power of two from its bits (`lean_rat()`). A plan with
+`sqrt`, `exp`, `log` or `^` (on `int32` too), or a constant `NaN` or
+infinity, has no exact reading: a comment in the file says why, and
+`lean_translate()` returns the refusal, kind `exact`. Every call typed
+`float64` is ascribed (`(... : Option Float)`), so Lean never infers the
+reading. An exact reading is also written when only a claim computes a
+`float64` (`check()` asks for it).
 
 ### 5.3 Where the vocabulary's Lean names live
 
@@ -475,6 +515,23 @@ Decided 2026-12-11, for Stages 5a and 5b:
   `claim_eval()`, D15's `isTRUE()`. The status is `tested`, with the note
   "tested in zutable; r() not modelled" (D19).
 
+Built 2026-12-11 (Stage 5a): tier 1 builds `ProofN`, the claim on
+`Float`, and when that fails and the claim has an exact reading,
+`ExactN`: `claimN_exact_all`, the claim for every input of the exact
+reading, closed by the same script, and `claimN_exact_holds`, the claim
+on every input of the query read through `exactRow<n>`, which is what
+makes `float64_exact` an axiom of the proof. D20's "skips tier 1" is
+built as skipping the exact pass: the `Float` pass needs no exact reading
+and still runs, so a claim that does not look at values (one row per
+key) on a query with `sqrt()` is proven with no axiom. A claim whose
+exact reading is refused (its own arguments, the query, or an assumption
+needing what the reading lacks) records the refusal, which the report
+prints, and goes to tier 2. The `Float` pass is cheap only while `grind`
+does not case-split `Float` values: the lemma that splits an `Option` a
+definition binds is stated for `Rat` alone, after the split on `Float`
+ran for minutes. `ZuProof.Sample.float64` draws from -1.5, both zeros,
+0.5, 1, 2, `NaN`, both infinities and ±1e300.
+
 ### 5.6 User translations for r() nodes
 
 An `r(f(x), type)` node calls a function the vocabulary does not cover.
@@ -531,6 +588,21 @@ Until Stage 5a (2026-12-11), the report lists no axioms: it shows each
 claim's status, the assumptions, the seed and the number of tables, and a
 counterexample under a false claim. It neither prints an axioms line nor
 says "none beyond Lean's own", which only `#print axioms` may say.
+
+Built 2026-12-11 (Stage 5a): each proof module ends, after its namespace,
+with `#print axioms` of its theorem's full name, and `check()` reads the
+message from `lake build`'s output (`axioms_read()`), the first time and
+when Lake replays it, as a set: the names between the brackets, split at
+commas outside guillemets, over the lines Lean breaks a long list into.
+The last message about the theorem counts, since the query's name, the
+theorem's namespace, may hold the message's own words. The report keeps
+the whole set (`axioms`) and the reading (`"float"` or `"exact"`) per
+proven claim, and prints the set less Lean's three, "none beyond Lean's
+own" when that is empty. A claim proven on the exact reading whose inputs
+hold no `float64` (the query computes one from `int32`) has no
+`float64_exact` in its set, so the report adds the gloss on its own
+line: "exact reading: float64 read as exact rationals: no rounding, NaN
+or infinities".
 
 ### 5.8 Running Lean from R
 

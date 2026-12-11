@@ -1,4 +1,5 @@
 import ZuProof.Types
+import ZuProof.Float64
 import ZuProof.Row
 import ZuProof.Table
 import ZuProof.Zt

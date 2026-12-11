@@ -1,8 +1,8 @@
-# Writes lean/Golden/Gen/Core.lean and lean/Golden/Gen/Vocab.lean: the
+# Writes lean/Golden/Gen/Core.lean, Vocab.lean and Float64.lean: the
 # golden plans of tests/testthat/helper-golden-plans.R, translated into
 # Lean by zuproof's translator (design §5.2, §7), which the golden generator
-# (lean/GenGolden.lean) runs on the inputs of lean/Golden/Core.lean and
-# lean/Golden/Vocab.lean. tools/golden.sh runs it first; lean.yaml fails
+# (lean/GenGolden.lean) runs on the inputs of lean/Golden/Core.lean,
+# Vocab.lean and Float64.lean. tools/golden.sh runs it first; lean.yaml fails
 # when what it writes differs from the committed files.
 #
 #   Rscript tools/golden-plans.R      # from the package root
@@ -19,8 +19,8 @@ helpers <- new.env()
 sys.source("tests/testthat/helper-golden.R", helpers)
 sys.source("tests/testthat/helper-golden-plans.R", helpers)
 
-# The input of each set's plans: the columns of Golden.Core.X and
-# Golden.Vocab.X, in order.
+# The input of each set's plans: the columns of Golden.Core.X,
+# Golden.Vocab.X and Golden.Float64.X, in order.
 schemas <- list(
   core = schema(g = string, v = int32, f = bool),
   vocab = schema(
@@ -32,7 +32,8 @@ schemas <- list(
     t = string,
     d = date,
     e = date
-  )
+  ),
+  float64 = schema(b = bool, i = int32, j = int32, x = float64, y = float64)
 )
 
 lean_entries <- function(entries) {
@@ -62,7 +63,7 @@ for (set in names(schemas)) {
         "  Golden.TPlan.of %s %s %s %s.run",
         lean_string(name),
         lean_string(helpers$golden_query(plans[[name]])),
-        if (set == "vocab") lean_entries(tr$entries) else "[]",
+        if (set != "core") lean_entries(tr$entries) else "[]",
         tr$namespace
       )
     )

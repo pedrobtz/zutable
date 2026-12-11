@@ -9,7 +9,7 @@ test_that("DuckDB gives the model's rows on every golden case", {
   skip_if_no_duckdb()
   emit <- duck_emitter()
   con <- duck_connect()
-  for (set in c("core", "vocab")) {
+  for (set in c("core", "vocab", "float64")) {
     compared <- 0L
     for (path in golden_files(set)) {
       g <- read_golden(path)

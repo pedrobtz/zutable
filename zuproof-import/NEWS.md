@@ -22,3 +22,18 @@
   SHA-256, and the Lean toolchain zuproof needs into zuproof's cache
   directory, without changing the `PATH`; `uninstall_elan()` removes it.
   Nothing installs unless you call it (#6).
+* `float64` is in the model (#7): its whole vocabulary, the mixed `int32`
+  and `float64` signatures and grouping by a `float64`, with `zutable`'s
+  rules for `NaN` (a value, equal to itself, above every number), `-0`
+  and R's rounding, checked against `zutable` on golden tables. `check()`
+  tries a claim on Lean's `Float` first, where a claim that does not look
+  at values (one row per key) needs no axiom, then on the query's exact
+  reading over rationals, its inputs read through the axiom
+  `ZuProof.float64_exact`. A claim whose exact reading needs `sqrt()`,
+  `exp()`, `log()` or `^` is not proven, the report says why, and it is
+  tested, now on random tables with `NaN`, both infinities, `-0` and large
+  values. `cast()` of a `float64` to `string` is refused.
+* The report lists the axioms each proof rests on, as Lean's
+  `#print axioms` prints them, beyond Lean's own `propext`,
+  `Classical.choice` and `Quot.sound`, so `sorryAx` would show;
+  `ZuProof.float64_exact` is printed with what it means (#7).

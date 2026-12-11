@@ -16,7 +16,7 @@ one sub-issue per stage.
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | [#17](https://github.com/pedrobtz/zuproof/pull/17) | 2026-12-10 |
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | [#18](https://github.com/pedrobtz/zuproof/pull/18) | 2026-12-10 |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | [#19](https://github.com/pedrobtz/zuproof/pull/19) | 2026-12-11 |
-| 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
+| 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | [#23](https://github.com/pedrobtz/zuproof/pull/23) | 2026-12-11 |
 | 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | | |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
@@ -432,6 +432,35 @@ built; the analysis is on
   fail.
 - The report's axiom list for each fixture matches Lean's output exactly,
   as a set.
+
+**Deviations.**
+
+- D20's "tier 1 skipped" is built as skipping the exact pass. The `Float`
+  pass needs no exact reading, so it still runs, and a claim on a query
+  with `sqrt()` that does not look at values (one row per key) is proven
+  with no axiom. Besides `sqrt`, `exp`, `log` and `^`, a `NaN` or infinite
+  constant has no exact reading, and `^` on `int32` is refused too
+  (design §5.2, §5.5).
+- `cast(x, string)` of a `float64` stays refused. `zutable` writes a
+  double's shortest round-trip digits, which the model does not compute
+  yet (design §5.1).
+- `sum()` and `mean()` on `float64` add in row order, but R adds in
+  `long double` where it has one. They agree within the goldens'
+  tolerance unless partial sums cancel values of very different sizes,
+  so the aggregate goldens draw from moderate values. R's `^` takes
+  `powl()` there too, one unit in the last place from `pow()` at
+  `0.15 ^ 3`, within the same tolerance (design §5.1, §7).
+- The lemma that splits an `Option` a definition binds is stated for
+  `Rat` only. Stated for every `Option`, `grind` case-split `Float`
+  values in the `Float` pass for minutes. `check()` puts no time limit
+  on a proof:
+  [#22](https://github.com/pedrobtz/zuproof/issues/22).
+- DuckDB's `cast(x, int32)` of a `float64` rounds a fraction and accepts
+  `-2^31`: filed as
+  [zutable#127](https://github.com/pedrobtz/zutable/issues/127) and listed
+  in `helper-golden-known.R`.
+- An extra test: assumptions and NOT NULL columns are hypotheses of the
+  exact reading, in `tests/testthat/test-axioms.R`.
 
 **Design.** [§5.5](design.md#55-three-tiers-of-checking),
 [§5.7](design.md#57-the-report-and-its-axioms),

@@ -43,8 +43,10 @@ exports `claim()`, `assume()` and `check()` (design §5.4 to §5.8, D15):
 `check()` writes a Lake project in the cache directory, proves each claim
 with the automatic script or tests it with Plausible, and replays a
 counterexample through `zutable`; and `install_elan()` and
-`uninstall_elan()` (D14). The roadmap in `.agents/roadmap.md` takes it to
-v0.1.0.
+`uninstall_elan()` (D14). Stage 5a adds `float64` (D16, D20): its
+vocabulary and keys on `Float`, the exact reading over `Rat` beside it,
+tier 1 on both, and the axioms of each proof from `#print axioms` in the
+report. The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -94,10 +96,12 @@ none, so the package is not `compiled`.
 
 `R/vocabulary.R` holds the vocabulary name table (design §5.3):
 `vocab_lean_table`, one row per `zt_vocab` entry and signature in scope
-(`entry`, `args` as `?vocabulary` writes them, `lean`), and
-`vocab_lean_match(entry, types)` and `vocab_lean_name()` to look a call
-up, with the translator's lists of aggregates, `int32`-checked entries,
-casts and `date_trunc()` units.
+(`entry`, `args` as `?vocabulary` writes them, `lean`, `t` the types a
+`T` ranges over, `widen` for a mixed `int32` and `float64` signature),
+and `vocab_lean_match(entry, types)` and `vocab_lean_name()` to look a
+call up, with the translator's lists of aggregates, `int32`-checked
+entries, casts, `date_trunc()` units and `vocab_float_only` (the
+definitions the exact reading refuses).
 
 The translator (design §5.2), Stage 3:
 
@@ -108,12 +112,19 @@ The translator (design §5.2), Stage 3:
   version, then folds over the nodes, dispatching on `kind`
   (`lean_filter()`, `lean_project()`, `lean_aggregate_step()`), and
   translates expressions in `lean_expr()` (column, literal, call; calls in
-  `lean_call()` and `lean_aggregate_call()`). It returns the namespace's
-  lines, the vocabulary entries the plan calls, and its input and result
-  row structures.
+  `lean_call()` and `lean_aggregate_call()`). Each reading of `float64`
+  (`lean_reading()`, "float" or "exact", Stage 5a) is one fold: a plan
+  whose steps compute or carry a `float64` gets the exact one too, in
+  `namespace Exact` (`noncomputable section`), with `exactRow<n>` mapping
+  an input row through `ZuProof.float64_exact`, or a `-- No exact
+  reading` comment and `exact_refusal` (kind `exact`). A `float64` key
+  groups on `Float` by `Zt.key64`, its column the group's first value. It
+  returns the namespace's lines, the vocabulary entries the plan calls,
+  its input and result row structures, and `exact`.
 - `R/lean-text.R`: how values and names are spelled in Lean, from bits and
   code points (`lean_value()`, `lean_string()`, `lean_ident()`,
-  `lean_fields()`, `lean_cell()`), and `lean_tokens`, the identifier-like
+  `lean_fields()`, `lean_cell()`, `lean_rat()` a double as an exact
+  rational from its bits), and `lean_tokens`, the identifier-like
   tokens of Lean v4.36.0 (a Lean test checks the list).
 - `R/errors.R`: `zuproof_abort()`, conditions of class
   `zuproof_<kind>_error` and `zuproof_error`: `type`, `plan`,
@@ -128,14 +139,23 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   claim's arguments, as the last `project` of `q(...)[, .(...)]`;
   `claims_lean()` writes the statements (D15: `p r = some true`, keys as
   `Nodup` of an `Option` tuple, NOT NULL columns and assumptions as
-  hypotheses); `claim_eval()` is D15's `isTRUE()` in R.
+  hypotheses; on `Float` a `float64` key through `Zt.key64`, and each form
+  again on the exact reading, or the refusal); `claim_eval()` is D15's
+  `isTRUE()` in R.
 - `R/check.R`: `check()` writes the project
   (`R_user_dir("zuproof", "cache")/project`, a query's modules under
-  `Checks/Q<md5 of its name>/`: `Query`, `Claims`, `ProofN`, `TestN`),
-  runs `lake build` per proof, `lake lean` per test, reads the `#zuproof`
-  lines `ZuProof.Sample.report` prints, replays a counterexample through
-  `zutable` (`check_replay()`), and returns a `zuproof_report` (statuses
-  `proven`, `tested`, `false`, `unknown`; no axioms until Stage 5a).
+  `Checks/Q<md5 of its name>/`: `Query`, `Claims`, `ProofN`, `ExactN`,
+  `TestN`), runs `lake build` per proof (`ProofN` on `Float`, then
+  `ExactN` on the exact reading), `lake lean` per test, reads the
+  `#zuproof` lines `ZuProof.Sample.report` prints, replays a
+  counterexample through `zutable` (`check_replay()`), and returns a
+  `zuproof_report` (statuses `proven`, `tested`, `false`, `unknown`; per
+  proven claim its `reading` and `axioms`, per claim with no exact reading
+  `refused`).
+- `R/axioms.R`: `axioms_read()`, the set `#print axioms` printed for a
+  theorem (each proof file prints its own, after `end <ns>`), and how the
+  report lists it (`axioms_beyond_lean()`, `axioms_describe()`, the
+  gloss of `ZuProof.float64_exact`).
 - `R/rsource.R`: reads the tables Lean prints as R source, accepting only
   what `ZuProof.RSource` writes.
 - `R/toolchain.R`: the lookup (`lean_toolchain()`), `lake_run()` (working
@@ -146,24 +166,29 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
 `lean/` is the Lake project `zuproof` (D6, D12), pinned to Lean and
 Plausible `v4.36.0` (D13):
 
-- `ZuProof/` the model: `Types` (`Ty`, the `int32` range, `Date`,
+- `ZuProof/` the model: `Float64` (D16: `axiom float64_exact`, the class
+  `F64` of the two readings of `float64`, `Float` and `Rat`, with
+  `zutable`'s `NaN` rules, R's rounding and `Float64.key`), `Types` (`Ty`,
+  the `int32` range, `Date`,
   `Failure`), `Row` (`Cell`, `Column`, the class `Row`), `Table` (`Table`,
   `filter`, `project`, `aggregate`, `aggregateAll`, `aggregateHaving`,
   `aggregateAllHaving`, `groups`, `guard`, `firstFail`), `Zt` (the
   vocabulary: `Zt/Arith`, `Compare`,
-  `String`, `Date`, `Aggregate`, `Cast`),
+  `String`, `Date`, `Aggregate`, `Cast`, `Float64`, the last generic over
+  the reading),
   `Lemmas` (proven once, in the `zuproof` simp set), `Tactic`
   (`zuproof_auto [q]`, the automatic script), `RSource` (tables printed as
   R source, for goldens and counterexamples), `Sample` (Plausible's random
   tables and the `#zuproof` lines `check()` reads). `ZuProof` imports
   Plausible.
 - `Golden/` test code: `Write` (golden files as R source, re-exporting
-  `ZuProof.RSource`; `TPlan`, a translated plan as the generator runs it), `Core` and
-  `Vocab` (the input tables of the Stage 1 and Stage 2 plans), `Gen/Core`
-  and `Gen/Vocab` (the plans, generated by `tools/golden-plans.R`: never
-  edit them).
+  `ZuProof.RSource`; `TPlan`, a translated plan as the generator runs it), `Core`,
+  `Vocab` and `Float64` (the input tables of the Stage 1, 2 and 5a
+  plans), `Gen/Core`, `Gen/Vocab` and `Gen/Float64` (the plans, generated
+  by `tools/golden-plans.R`: never edit them).
 - `GenGolden.lean` the `gen_golden` executable; `Test/` the Lean tests,
-  which pass when they build.
+  which pass when they build (`Test/Float`: the kernel computes IEEE
+  rounding, so a law axiom on `float64_exact` would prove `False`, D16).
 
 ## Invariants that are easy to break
 
@@ -232,8 +257,19 @@ in a cache path with a space and `é`) and `test-install.R`
 `local_no_toolchain()` and `fake_lake()` (`helper-lean.R`),
 `local_check_env()` (`helper-check.R`: the cache under `tempdir()`,
 `zuproof.lean_path` at `lean/`). Runtime: about twenty seconds without
-Lean, most of it the vocab goldens on both executors, and two to three
+Lean, most of it the vocab goldens on both executors, and about three
 minutes more with it, most of that the claims project's first build.
+
+Stage 5a adds `golden/float64/` and `test-golden-float64.R` (the
+`float64` vocabulary against the local executor; the same goldens on
+DuckDB and through the translator's Lean test), `test-axioms.R`
+(`axioms_read()` on recorded outputs; Lean: fixture proofs against
+`Lean.collectAxioms`, design §1's claim proven under `float64_exact`
+alone, a `float64` key proven on `Float` with no axiom, assumptions as
+hypotheses of the exact reading) and, in
+`test-claims.R`, the `sqrt()` refusal and the wider random pool. A
+golden run muffles base R's own warnings (`golden_run()`): zutable raises
+none, and R's `^` warns on `(-Inf)^1e300` while giving the model's value.
 
 ## Continuous integration
 
@@ -245,7 +281,7 @@ scaffold's own `pkgdown.yaml`. `zutable` is installed by every job from
 `lake build` and `lake test`, sets up R, fails when `tools/golden.sh`
 changes the committed `lean/Golden/Gen/` or goldens, runs
 the Lean tests from R (`test-translate-lean.R`, `test-claims.R`,
-`test-toolchain.R`) with `ZUPROOF_LEAN_REQUIRED=true`, and runs
+`test-axioms.R`, `test-toolchain.R`) with `ZUPROOF_LEAN_REQUIRED=true`, and runs
 `tools/lake-timing.R`; it is gated by
 r-actions' `changes.yml` (`skip-ci:lean` skips it). `platforms.yaml`
 calls r-actions' `platforms.yml` on macOS and Windows, full profile only:

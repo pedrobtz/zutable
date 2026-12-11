@@ -1,7 +1,9 @@
 import Golden.Core
 import Golden.Vocab
+import Golden.Float64
 import Golden.Gen.Core
 import Golden.Gen.Vocab
+import Golden.Gen.Float64
 
 /-!
 # The golden generator
@@ -13,13 +15,15 @@ import Golden.Gen.Vocab
 - `<dir>/vocab/<plan>.txt`, one file per Stage 2 plan, the same, with the
   vocabulary entries the plan exercises and, for an input on which
   `zutable` raises a value error, that failure instead of a result;
+- `<dir>/float64/<plan>.txt`, one file per Stage 5a plan, the same, for
+  the vocabulary on `float64`;
 - `<dir>/writer.txt`, values whose R spelling the R suite knows, to check
   the writer itself.
 
 The plans are the translator's: `Golden/Gen/` is what `zuproof`'s
 translator writes for the R plans of `tests/testthat/helper-golden-plans.R`
-(`tools/golden-plans.R`); `Golden.Core` and `Golden.Vocab` hold their
-inputs. `tools/golden.sh` runs both into `tests/testthat/golden/`, and
+(`tools/golden-plans.R`); `Golden.Core`, `Golden.Vocab` and
+`Golden.Float64` hold their inputs. `tools/golden.sh` runs both into `tests/testthat/golden/`, and
 `lean.yaml` fails when the files they write differ from the committed
 ones.
 -/
@@ -52,7 +56,8 @@ def main (args : List String) : IO UInt32 := do
   let root := System.FilePath.mk dir
   let sets : List (String × Nat × List TPlan × (String → List (String × GTable))) := [
     ("core", Golden.Core.seed, Golden.Gen.Core.plans, fun _ => Golden.Core.inputTables),
-    ("vocab", Golden.Vocab.seed, Golden.Gen.Vocab.plans, Golden.Vocab.inputTables)]
+    ("vocab", Golden.Vocab.seed, Golden.Gen.Vocab.plans, Golden.Vocab.inputTables),
+    ("float64", Golden.Float64.seed, Golden.Gen.Float64.plans, Golden.Float64.inputTables)]
   for (set, seed, plans, inputs) in sets do
     IO.FS.createDirAll (root / set)
     for p in plans do

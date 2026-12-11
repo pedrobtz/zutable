@@ -349,10 +349,15 @@ claim_typed <- function(cl, q, schema, plan, target) {
 }
 
 # The Lean text of a claim's form on the table `res` (a Lean term) of row
-# structure `row`: list(prop, entries), where prop is the Prop.
-claim_lean_form <- function(cl, typed, row, res) {
+# structure `row`, on a reading of float64 (lean_translate()):
+# list(prop, entries), where prop is the Prop. A float64 key compares as
+# zutable groups it: on Float by `Zt.key64` (NaN with NaN, -0 with 0), on
+# the exact reading as a Rat. On the exact reading, a call only Float has
+# is refused with a `zuproof_unsupported_error` of kind "exact".
+claim_lean_form <- function(cl, typed, row, res, reading = "float") {
   st <- new.env(parent = emptyenv())
   st$entries <- list()
+  st$reading <- reading
   st$checks <- list(row = character(), group = character())
   ctx <- lean_row_ctx(row, typed$node$id)
   types <- vapply(typed$exprs, lean_type_of, "")
@@ -368,24 +373,11 @@ claim_lean_form <- function(cl, typed, row, res) {
       claim = cl$text
     )
   }
-  if (identical(cl$form, "unique")) {
-    for (t in types) {
-      if (identical(t, "float64")) {
-        zuproof_abort(
-          "unsupported",
-          sprintf(
-            paste(
-              "the claim `%s` compares float64 keys, which zuproof's model",
-              "does not (design D8)"
-            ),
-            cl$text
-          ),
-          kind = "claim"
-        )
-      }
-    }
-  }
   texts <- vapply(typed$exprs, lean_expr, "", ctx = ctx, st = st)
+  if (identical(cl$form, "unique") && identical(reading, "float")) {
+    keys <- types == "float64"
+    texts[keys] <- sprintf("(ZuProof.Zt.key64 %s)", texts[keys])
+  }
   forall <- "\u2200"
   exists <- "\u2203"
   mem <- "\u2208"
@@ -419,6 +411,34 @@ claim_lean_form <- function(cl, typed, row, res) {
   list(prop = body, entries = st$entries)
 }
 
+# A claim's form on the exact reading: list(prop), or list(refusal), the
+# condition saying why it has none.
+claim_exact_form <- function(cl, typed, row, res) {
+  tryCatch(
+    list(prop = claim_lean_form(cl, typed, row, res, "exact")$prop),
+    zuproof_unsupported_error = function(cnd) {
+      if (!identical(cnd$kind, "exact")) {
+        stop(cnd)
+      }
+      list(refusal = cnd)
+    }
+  )
+}
+
+# Whether a typed claim computes a float64: its arguments, or a call in
+# them.
+claim_uses_float64 <- function(typed) {
+  has <- function(x) {
+    if (!is.list(x)) {
+      return(FALSE)
+    }
+    type <- x[["type"]]
+    (is.list(type) && identical(type[["id"]], "float64")) ||
+      any(vapply(x, has, NA))
+  }
+  any(vapply(typed$exprs, has, NA))
+}
+
 # The Lean pieces of a query's claims (design §5.4): a list of
 #
 # - params: the binders of the inputs, `(t1 : ZuProof.Table Row1)`;
@@ -427,7 +447,12 @@ claim_lean_form <- function(cl, typed, row, res) {
 #   no NA, and each assumption;
 # - claims: per claim, `form`, a Prop on `res`, and `statement`, the
 #   theorem: for every input meeting the hypotheses, the form holds on the
-#   query's exact result.
+#   query's exact result; `exact`, the same on the exact reading (design
+#   D13, D16), with its own params and hyps, or NULL; and `exact_refusal`,
+#   why a claim on a query with a float64 has no exact reading, or NULL;
+# - exact: the exact reading's params and hyps, or NULL;
+# - float64: whether a claim or assumption computes a float64, which
+#   check() gives an exact reading when the query has none.
 claims_lean <- function(q, schema, plan, tr, claims, assumptions) {
   ids <- vapply(tr$inputs, `[[`, 0L, "id")
   params <- sprintf(
@@ -457,28 +482,79 @@ claims_lean <- function(q, schema, plan, tr, claims, assumptions) {
       }
     }
   }
+  exact <- tr$exact
+  refusal <- tr$exact_refusal
+  ex_hyps <- hyps
+  float64 <- FALSE
   for (a in assumptions) {
     typed <- claim_typed(a, q, schema, plan, "input")
+    float64 <- float64 || claim_uses_float64(typed)
     hyps <- c(hyps, claim_lean_form(a, typed, tr$inputs[[1L]], args[[1L]])$prop)
+    if (!is.null(exact) && is.null(refusal)) {
+      ex <- claim_exact_form(a, typed, exact$inputs[[1L]], args[[1L]])
+      refusal <- ex$refusal
+      ex_hyps <- c(ex_hyps, ex$prop)
+    }
+  }
+  if (!is.null(refusal)) {
+    exact <- NULL
+  }
+  ex_params <- if (!is.null(exact)) {
+    sprintf(
+      "(t%d : ZuProof.Table %s)",
+      ids,
+      vapply(exact$inputs, `[[`, "", "struct")
+    )
+  }
+  statement <- function(params, hyps, concl) {
+    paste0(
+      forall,
+      " ",
+      paste(params, collapse = " "),
+      ",\n      ",
+      paste0(c(sprintf("(%s)", hyps), concl), collapse = " \u2192\n      ")
+    )
   }
   result <- sprintf("(query %s)", paste(args, collapse = " "))
   out <- lapply(claims, function(cl) {
     typed <- claim_typed(cl, q, schema, plan, "result")
+    float64 <<- float64 || claim_uses_float64(typed)
     form <- claim_lean_form(cl, typed, tr$result, "res")$prop
     concl <- claim_lean_form(cl, typed, tr$result, result)$prop
+    ex <- NULL
+    ex_refusal <- refusal
+    if (!is.null(exact)) {
+      ex_form <- claim_exact_form(cl, typed, exact$result, "res")
+      ex_refusal <- ex_form$refusal
+      if (is.null(ex_refusal)) {
+        ex_concl <- claim_exact_form(
+          cl,
+          typed,
+          exact$result,
+          sprintf("(Exact.query %s)", paste(args, collapse = " "))
+        )$prop
+        ex <- list(
+          form = ex_form$prop,
+          statement = statement(ex_params, ex_hyps, ex_concl)
+        )
+      }
+    }
     list(
       claim = cl,
       form = form,
-      statement = paste0(
-        forall,
-        " ",
-        paste(params, collapse = " "),
-        ",\n      ",
-        paste0(c(sprintf("(%s)", hyps), concl), collapse = " \u2192\n      ")
-      )
+      statement = statement(params, hyps, concl),
+      exact = ex,
+      exact_refusal = ex_refusal
     )
   })
-  list(params = params, args = args, hyps = hyps, claims = out)
+  list(
+    params = params,
+    args = args,
+    hyps = hyps,
+    claims = out,
+    exact = if (!is.null(exact)) list(params = ex_params, hyps = ex_hyps),
+    float64 = float64
+  )
 }
 
 # A claim evaluated by zutable on a table `x` (a zutable): isTRUE() of its

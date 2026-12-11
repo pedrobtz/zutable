@@ -4,7 +4,7 @@
 # same input. The input compared is the one Lean echoes back, so both sides
 # are known to have run on the same rows. Needs Lean; skips without it.
 
-for (set in c("core", "vocab")) {
+for (set in c("core", "vocab", "float64")) {
   local({
     set <- set
     test_that(
@@ -102,6 +102,33 @@ test_that("lean_source() of the snapshot plans compiles as written, and runs as 
       )
     )
   )
+  # float64: the special values, and a table whose `y` casts to int32.
+  floats <- list(
+    table = "floats",
+    input = list(
+      x = list(
+        types = c(
+          b = "bool",
+          i = "int32",
+          j = "int32",
+          x = "float64",
+          y = "float64"
+        ),
+        nullable = c(b = TRUE, i = TRUE, j = TRUE, x = TRUE, y = TRUE),
+        columns = list(
+          b = c(TRUE, TRUE, FALSE, NA, TRUE, TRUE, TRUE),
+          i = c(1L, 1L, 2L, NA, 2L, 1L, 2L),
+          j = c(0L, 2L, -1L, 3L, NA, 1L, 2L),
+          x = c(0.5, -0, 0, NaN, 1e300, 2.675, -Inf),
+          y = c(3, -1, 0, 7, NA, 2, 1)
+        )
+      )
+    )
+  )
+  float64 <- c(
+    read_golden(golden_path("float64", "by_x.txt"))$cases,
+    list(floats)
+  )
   schemas <- translate_schemas()
   for (s in names(schemas)) {
     in_schema <- Filter(function(p) identical(p$schema, schemas[[s]]), plans)
@@ -109,6 +136,7 @@ test_that("lean_source() of the snapshot plans compiles as written, and runs as 
       s,
       core = c(core, list(digits)),
       vocab = vocab,
+      float64 = float64,
       names = list(names_case)
     )
     res <- expect_lean_runs_as_zutable(
