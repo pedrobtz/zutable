@@ -49,14 +49,19 @@ golden_query <- function(plan) {
   deparse1(b)
 }
 
-# A golden table as a zutable with the golden's schema.
-golden_table <- function(spec) {
+# A golden table's schema, as zutable::schema() writes it.
+golden_schema <- function(spec) {
   fields <- Map(
     function(type, nullable) if (nullable) type else zutable::not_null(type),
     spec$types,
     spec$nullable[names(spec$types)]
   )
-  s <- do.call(zutable::schema, fields)
+  do.call(zutable::schema, fields)
+}
+
+# A golden table as a zutable with the golden's schema.
+golden_table <- function(spec) {
+  s <- golden_schema(spec)
   df <- as.data.frame(spec$columns, stringsAsFactors = FALSE, optional = TRUE)
   zutable::as_zutable(df, schema = s)
 }

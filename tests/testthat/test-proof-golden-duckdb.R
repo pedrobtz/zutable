@@ -58,7 +58,7 @@ for (k in Filter(function(k) "duckdb" %in% k$engines, golden_known)) {
   })
 }
 
-test_that("duck_sql() keeps zutable's row order: input order, groups by first row", {
+test_that("duck_plan_sql() keeps zutable's row order: input order, groups by first row", {
   skip_if_no_duckdb()
   emit <- duck_emitter()
   con <- duck_connect()
