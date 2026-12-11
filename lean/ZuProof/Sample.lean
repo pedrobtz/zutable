@@ -96,4 +96,30 @@ def Sample.report (claim : String) (result : IO (TestResult p)) : IO Unit := do
       IO.println x
     IO.println "#zuproof end"
 
+/-- An input table as R source, as `Sample`'s `Repr` writes it. -/
+def Sample.rsource [Row α] (s : Sample α) : String :=
+  match RSource.rTable (RSource.encode s.rows) 0 with
+  | .ok text => text
+  | .error e => s!"ERROR {e}"
+
+/-- Draws `n` samples of a query's inputs with `g`, as Plausible draws
+them for a claim: from `seed`, at the sizes Plausible's `checkIO` gives
+with `maxSize`. Prints each sample in the lines `zuproof`'s R side reads
+when it tests a query with an `r()` node it does not model in `zutable`
+itself (tier 2 in R, design D19): `#zuproof sample <k>`, then each input
+after `#zuproof var` as `t1 := <R source>`, then `#zuproof end`. -/
+def Sample.tables (n seed : Nat) (g : Gen (List (String × String)))
+    (maxSize : Nat := 30) : IO Unit := do
+  let samples ← runRandWith seed (do
+    let mut out : Array (List (String × String)) := #[]
+    for k in [0:n] do
+      out := out.push (← g.resize fun _ => k * maxSize / n)
+    return out)
+  for (s, k) in samples.toList.zipIdx 1 do
+    IO.println s!"#zuproof sample {k}"
+    for (name, text) in s do
+      IO.println "#zuproof var"
+      IO.println s!"{name} := {text}"
+    IO.println "#zuproof end"
+
 end ZuProof

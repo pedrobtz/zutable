@@ -137,6 +137,16 @@ attribute [zuproof] Zt.widen Zt.addF Zt.subF Zt.mulF Zt.divF Zt.negF Zt.eqF
 @[zuproof] theorem F64.ceil_rat (a : Rat) : F64.ceil a = (a.ceil : Rat) := rfl
 @[zuproof] theorem F64.abs_rat (a : Rat) : F64.abs a = if a < 0 then -a else a := rfl
 
+/-- `F64.abs`, `floor` and `ceil` on `Rat` unapplied, as a definition maps
+them over an `Option` (`x.map F64.abs`, a `lean_as()` translation's, design
+§5.6), where the applied lemmas do not reach. -/
+@[zuproof] theorem F64.abs_rat_fun :
+    (F64.abs : Rat → Rat) = fun a => if a < 0 then -a else a := rfl
+@[zuproof] theorem F64.floor_rat_fun :
+    (F64.floor : Rat → Rat) = fun a => (a.floor : Rat) := rfl
+@[zuproof] theorem F64.ceil_rat_fun :
+    (F64.ceil : Rat → Rat) = fun a => (a.ceil : Rat) := rfl
+
 /-- Three-valued `|` is `TRUE` when one side is. -/
 @[zuproof] theorem Zt.or_eq_some_true (x y : Option Bool) :
     Zt.or x y = some true ↔ x = some true ∨ y = some true := by
@@ -203,6 +213,15 @@ theorem bind_cases {β : Type} (x : Option Rat) (_f : Rat → Option β) :
   cases x <;> simp
 
 grind_pattern bind_cases => Option.bind x _f
+
+/-- A comparison's value by its proposition, for `grind`, which does not
+take `some (decide p) ≠ some true` to `¬p` itself: "a is never negative"
+on `abs()`, or a `lean_as()` definition that maps one (design §5.6). -/
+theorem some_decide_cases (p : Prop) [Decidable p] :
+    (p ∧ some (decide p) = some true) ∨ (¬p ∧ some (decide p) = some false) := by
+  by_cases h : p <;> simp [h]
+
+grind_pattern some_decide_cases => some (decide p)
 
 /-- `ifelse()` by its condition, for `grind`. -/
 theorem ifelse_cases {τ : Type} (c : Option Bool) (y n : Option τ) :
