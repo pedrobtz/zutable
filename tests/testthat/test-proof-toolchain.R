@@ -175,6 +175,8 @@ test_that("the lakefile requires ZuProof from a local copy or the pinned revisio
   withr::local_options(zuproof.lean_path = NULL)
   withr::local_envvar(ZUPROOF_LEAN_PATH = NA)
   git <- lean_lakefile()
+  # A commit, not a branch or a tag, which can move (design §5.8).
+  expect_match(zuproof_lean_rev, "^[0-9a-f]{40}$")
   expect_match(git, sprintf("git = \"%s\"", zuproof_lean_git), fixed = TRUE)
   expect_match(git, sprintf("rev = \"%s\"", zuproof_lean_rev), fixed = TRUE)
   expect_match(git, "subDir = \"lean\"", fixed = TRUE)
@@ -199,6 +201,64 @@ test_that("toml_string() escapes what TOML's basic strings need", {
   expect_identical(toml_string("a\"b\\c"), "\"a\\\"b\\\\c\"")
   expect_identical(toml_string("tab\there"), "\"tab\\u0009here\"")
   expect_identical(toml_string("\u00e9"), "\"\u00e9\"")
+})
+
+# The pinned ZuProof (design \u00a75.8) ----------------------------------------------
+
+test_that("the pinned commit's lean/ is the lean/ beside this R code", {
+  lean <- root_file("lean")
+  git <- Sys.which("git")
+  if (!nzchar(git)) {
+    testthat::skip("no git")
+  }
+  root <- normalizePath(dirname(lean), winslash = "/")
+  run_git <- function(...) {
+    suppressWarnings(system2(git, c("-C", shQuote(root), ...), stdout = TRUE, stderr = TRUE))
+  }
+  inside <- run_git("rev-parse", "--is-inside-work-tree")
+  if (!identical(inside, "true")) {
+    testthat::skip("the package root is not a git work tree")
+  }
+  found <- run_git("cat-file", "-e", paste0(zuproof_lean_rev, "^{commit}"))
+  if (!is.null(attr(found, "status"))) {
+    # A shallow clone (actions/checkout's default) may not have it; a full
+    # one, lean.yaml's, must.
+    if (identical(run_git("rev-parse", "--is-shallow-repository"), "true")) {
+      testthat::skip("the pinned commit is not in this shallow clone")
+    }
+    testthat::fail(sprintf(
+      "the pinned commit %s is not in the repository",
+      zuproof_lean_rev
+    ))
+    return(invisible())
+  }
+  diff <- run_git("diff", "--stat", zuproof_lean_rev, "--", "lean")
+  expect_identical(attr(diff, "status"), NULL)
+  expect_identical(diff, character())
+})
+
+test_that("check()'s lakefile resolves to the pinned commit (Lean, network)", {
+  skip_if_no_lean()
+  testthat::skip_on_cran()
+  tc <- lean_toolchain()
+  withr::local_options(zuproof.lean_path = NULL)
+  withr::local_envvar(
+    ZUPROOF_LEAN_PATH = NA,
+    R_USER_CACHE_DIR = withr::local_tempdir()
+  )
+  project <- check_project()
+  expect_match(
+    paste(readLines(file.path(project, "lakefile.toml")), collapse = "\n"),
+    sprintf("rev = \"%s\"", zuproof_lean_rev),
+    fixed = TRUE
+  )
+  out <- lake_run(tc, project, c("update", "--keep-toolchain"))
+  expect_identical(out$status, 0L, info = paste(out$output, collapse = "\n"))
+  manifest <- readLines(file.path(project, "lake-manifest.json"), encoding = "UTF-8")
+  expect_true(any(grepl(sprintf("\"rev\": \"%s\"", zuproof_lean_rev), manifest, fixed = TRUE)))
+  expect_true(file.exists(
+    file.path(project, ".lake", "packages", "zuproof", "lean", "ZuProof.lean")
+  ))
 })
 
 test_that("check() runs in a cache directory with a space and letters beyond ASCII (Lean)", {

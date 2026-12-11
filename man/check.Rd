@@ -158,10 +158,12 @@ It needs a Lean toolchain: see \code{\link[=install_elan]{install_elan()}} for w
 for how to install one. Without one it stops with an error of class
 \code{zuproof_toolchain_error}; \code{\link[=lean_source]{lean_source()}} needs none.
 
-The option \code{zuproof.lean_path} (or the environment variable
-\code{ZUPROOF_LEAN_PATH}), the \code{lean} directory of a copy of zuproof's
-repository, makes the project use that copy of \code{ZuProof} rather than
-the one zuproof's release pins.
+The first \code{check()} fetches \code{ZuProof}, zuproof's Lean model, from
+zuproof's GitHub repository, at the commit this version of zuproof pins,
+and with it Plausible, so it needs the network once. The option
+\code{zuproof.lean_path} (or the environment variable \code{ZUPROOF_LEAN_PATH}),
+the \code{lean} directory of a copy of zuproof's repository, makes the project
+use that copy of \code{ZuProof} instead.
 }
 
 \section{float64}{

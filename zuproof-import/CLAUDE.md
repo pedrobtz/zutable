@@ -59,15 +59,18 @@ the statement as generated now and reported `broken` when it no longer
 proves it (D27); the Get started vignette runs every chunk that needs no
 toolchain. Stage 8 completes `.agents/assurance.md`. Stage 9 ran the
 full r-actions profile, every R CMD check leg and the macOS and Windows
-Lean legs, green with nothing to fix. The roadmap in
-`.agents/roadmap.md` takes it to v0.1.0.
+Lean legs, green with nothing to fix. Stage 10 readied v0.1.0: version,
+`NEWS.md`, `cran-comments.md`, `inst/WORDLIST`, and `ZuProof` pinned by
+commit (D28). The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
 The current version's parent issue is
 [#1](https://github.com/pedrobtz/zuproof/issues/1) for `v0.1.0`. Sibling
 packages that depend on this one: none. It depends on `zutable`, which is on
-neither CRAN nor r-universe yet (`Remotes:`). Its plan accessor,
+neither CRAN nor r-universe yet (`Remotes:`), so v0.1.0 goes to
+r-universe only, keeping `Remotes:`; CRAN waits for `zutable`. Its plan
+accessor,
 `zutable::zt_plan()` (request L0 in the design's §8, `zutable` D65,
 [pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116)),
 is what the translator reads.
@@ -299,6 +302,12 @@ Plausible `v4.36.0` (D13):
 - Nothing installs from `check()`, tests or examples (D14). Tests that
   look for a toolchain isolate `HOME`, `ELAN_HOME` and `PATH`
   (`local_no_toolchain()`), never this machine's `~/.elan`.
+- `zuproof_lean_rev` (`R/check.R`), the commit whose `ZuProof` a
+  release's `check()` fetches, has the same `lean/` as the checkout (D28;
+  `test-toolchain.R` checks it with `git diff` in `lean.yaml`). A pull
+  request that changes `lean/` commits that change first, then moves the
+  pin to that commit in a later commit; merged with a merge commit, never
+  squashed or rebased.
 - `zutable`'s design document decides the semantics the Lean model follows
   (D4); a disagreement between model and executor is settled there, not by
   changing whichever side is easier.

@@ -87,10 +87,12 @@
 #' for how to install one. Without one it stops with an error of class
 #' `zuproof_toolchain_error`; [lean_source()] needs none.
 #'
-#' The option `zuproof.lean_path` (or the environment variable
-#' `ZUPROOF_LEAN_PATH`), the `lean` directory of a copy of zuproof's
-#' repository, makes the project use that copy of `ZuProof` rather than
-#' the one zuproof's release pins.
+#' The first `check()` fetches `ZuProof`, zuproof's Lean model, from
+#' zuproof's GitHub repository, at the commit this version of zuproof pins,
+#' and with it Plausible, so it needs the network once. The option
+#' `zuproof.lean_path` (or the environment variable `ZUPROOF_LEAN_PATH`),
+#' the `lean` directory of a copy of zuproof's repository, makes the project
+#' use that copy of `ZuProof` instead.
 #'
 #' @section float64:
 #' A claim on a query that computes a `float64` is tried twice. First on
@@ -824,10 +826,13 @@ check_project <- function(lib = NULL) {
 }
 
 # Where the project gets ZuProof: a local copy (option zuproof.lean_path,
-# or ZUPROOF_LEAN_PATH), else zuproof's repository at the revision this
-# release pins.
+# or ZUPROOF_LEAN_PATH), else zuproof's repository at the commit this
+# release pins (design §5.8): a commit whose lean/ is the lean/ beside this
+# R code, which a test checks with git. A change to lean/ is committed
+# first, and the pin moved to that commit in a later commit of the same
+# pull request, which a merge (not a squash) keeps on the default branch.
 zuproof_lean_git <- "https://github.com/pedrobtz/zuproof"
-zuproof_lean_rev <- "main"
+zuproof_lean_rev <- "9c008a91f2f20f63f0a4d08e2933b36bf802e67d"
 
 lean_lakefile <- function(lib = NULL) {
   path <- getOption("zuproof.lean_path")
