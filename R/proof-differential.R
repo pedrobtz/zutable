@@ -240,7 +240,7 @@ diff_format <- function(x, type) {
     int32 = sprintf("%dL", x),
     bool = if (x) "TRUE" else "FALSE",
     string = encodeString(enc2utf8(x), quote = "\""),
-    date = sprintf("as.Date(%s)", format(unclass(x), scientific = FALSE)),
+    date = sprintf("as.Date(%.0f)", unclass(x)),
     as.character(x)
   )
 }

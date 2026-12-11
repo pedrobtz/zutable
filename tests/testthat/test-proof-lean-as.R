@@ -176,6 +176,63 @@ test_that("outputs compare bit for bit, all NaNs equal and NA apart from NaN", {
   )
 })
 
+test_that("an error message writes values exactly, the same in any locale and options", {
+  values <- list(
+    float64 = c(
+      NA,
+      NaN,
+      -0,
+      0,
+      0.1,
+      1 / 3,
+      -1e300,
+      2^-1074,
+      Inf,
+      -Inf,
+      123456789.125
+    ),
+    int32 = c(NA, 0L, -2147483647L, 123456789L),
+    bool = c(NA, TRUE, FALSE),
+    string = c(NA, "", "a\"b", "\u00e9\U0001F600"),
+    date = structure(c(NA, 0, -1, 2147483647), class = "Date")
+  )
+  formatted <- function() {
+    lapply(names(values), function(t) {
+      v <- values[[t]]
+      vapply(seq_along(v), function(i) diff_format(v[[i]], t), "")
+    })
+  }
+  plain <- formatted()
+  expect_identical(
+    plain[[1L]],
+    c(
+      "NA",
+      "NaN",
+      "-0",
+      "0",
+      "0.1",
+      "0.3333333333333333",
+      "-1e+300",
+      "4.94065645841247e-324",
+      "Inf",
+      "-Inf",
+      "123456789.125"
+    )
+  )
+  # Each float64 reads back as the same double.
+  back <- as.numeric(plain[[1L]][-(1:2)])
+  expect_identical(back, values$float64[-(1:2)])
+  expect_identical(1 / back[[1L]], -Inf)
+  expect_identical(plain[[2L]], c("NA", "0L", "-2147483647L", "123456789L"))
+  expect_identical(
+    plain[[5L]],
+    c("NA", "as.Date(0)", "as.Date(-1)", "as.Date(2147483647)")
+  )
+  withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+  withr::local_locale(c(LC_COLLATE = "C", LC_CTYPE = "C"))
+  expect_identical(formatted()[-4L], plain[-4L])
+})
+
 # check(lean = ) -----------------------------------------------------------------
 
 test_that("check() refuses a lean directory that is not one, or modules Lean cannot name", {
@@ -290,6 +347,37 @@ test_that("lean_as(): a difference on one edge input stops check(), with the inp
     conditionMessage(cnd),
     "R gives NA, Lean gives NaN",
     fixed = TRUE
+  )
+  # A function R fails on, with the first input it fails on alone.
+  fussy <- function(x) {
+    if (any(is.nan(x))) {
+      stop("no NaN here")
+    }
+    x
+  }
+  lean_as(fussy, "Fixture.same", type = float64(float64))
+  q3 <- function(t) t[, .(x, y = r(fussy(x), float64))]
+  claim(q3, "y", all(is.na(x) | !is.na(y)))
+  cnd <- expect_error(
+    check(q3, s, tests = 5L, seed = 1L, lean = dir),
+    class = "zuproof_translation_error"
+  )
+  expect_identical(cnd$reason, "R error")
+  expect_true(is.nan(cnd$input$a1))
+  expect_match(conditionMessage(cnd$r_error), "no NaN here", fixed = TRUE)
+  # A definition the directory does not have: Lean cannot evaluate it.
+  lean_as(fussy, "Fixture.missing", type = float64(float64))
+  cnd <- expect_error(
+    check(q3, s, tests = 5L, seed = 1L, lean = dir),
+    class = "zuproof_translation_error"
+  )
+  expect_identical(cnd$reason, "lean")
+  expect_identical(cnd$definition, "Fixture.missing")
+  expect_true(any(grepl("Fixture.missing", cnd$output, fixed = TRUE)))
+  # And none at all: a lean_as() node needs `lean`.
+  expect_error(
+    check(q3, s, tests = 5L, seed = 1L),
+    class = "zuproof_type_error"
   )
 })
 
