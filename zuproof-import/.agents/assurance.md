@@ -42,7 +42,7 @@ One row per boundary the package crosses. An oracle knows the answer:
 | `lake` subprocess | bytes the other side received: a recording stand-in for `lake` echoes the arguments, working directory, `ELAN_HOME` and `LAKE_CACHE_DIR` it was given, with spaces and letters beyond ASCII, and the session's are restored after; the real `lake` runs `check()` in a cache directory with a space and `é` on Linux, macOS and Windows | `tests/testthat/test-toolchain.R`, `tools/ci/platform.sh` |
 | elan release download | test vectors: the pinned SHA-256 of each asset; a fixture archive whose checksum differs is refused before anything runs or is installed, and an installed fixture writes only under the redirected `R_user_dir()` | `tests/testthat/test-install.R` |
 | `#print axioms` output to the report | fixture proofs whose axiom sets are known, as Lean prints them | gap #7 |
-| R function vs `lean_as()` definition | equivalent inputs compared: R function and Lean definition on random inputs | gap #7 |
+| R function vs `lean_as()` definition | equivalent inputs compared: R function and Lean definition on random inputs | gap #20 |
 <!-- markdownlint-enable MD013 -->
 
 ## Limits

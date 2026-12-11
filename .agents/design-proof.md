@@ -5,9 +5,11 @@ The RFC called the package `zulean`; it was renamed `zuproof` the same day
 (D12).
 
 - **Status:** Accepted 2026-12-10: the maintainer confirmed D1 to D11
-  and decided Q1, Q5, Q6 and Q8 (D12 to D15). This RFC reverses the
-  direction of RFC 0084 (`zulinq`): the query is written in R and
-  checked in Lean, rather than written in Lean and run in R. D11
+  and decided Q1, Q5, Q6 and Q8 (D12 to D15). D16 to D24 were decided
+  on 2026-12-11, when Stage 5 stopped before it was built
+  ([#7](https://github.com/pedrobtz/zuproof/issues/7)). This RFC
+  reverses the direction of RFC 0084 (`zulinq`): the query is written in
+  R and checked in Lean, rather than written in Lean and run in R. D11
   records what that means for 0084.
 - **Date:** 2026-12-10.
 - **Packages:** `zuproof`. The name was free on CRAN, GitHub and
@@ -41,7 +43,8 @@ library(zutable)
 
 loss_by_desk <- function(positions) {
   positions[where  = desk != "XVA",
-            select = .(loss = sum(pmax(pnl_stress - pnl_base, 0))),
+            select = .(loss = sum(ifelse(pnl_stress - pnl_base > 0,
+                                         pnl_stress - pnl_base, 0))),
             by     = desk]
 }
 
@@ -53,9 +56,15 @@ zuproof::claim(loss_by_desk, "one row per desk",
 zuproof::check(loss_by_desk, schema = schema(positions))
 #> loss_by_desk
 #>   loss is never negative   proven
+#>     axioms: ZuProof.float64_exact (float64 read as exact rationals:
+#>             no rounding, NaN or infinities)
 #>   one row per desk         proven
-#>   axioms: none beyond Lean's own
+#>     axioms: none beyond Lean's own
 ```
+
+`ifelse(d > 0, d, 0)` is `pmax(d, 0)`, which `zutable`'s vocabulary does
+not have (D23). It matches `pmax()` on `NA` and `NaN`: in `zutable`,
+`NA > 0` is `NA` and `NaN > 0` is `TRUE`.
 
 ### 1.1 What can be guaranteed
 
@@ -68,9 +77,12 @@ outside it, and §6 treats each:
    wrong program. The model is one shared piece, tested against
    `zutable`'s local executor and its DuckDB emitter on random tables
    (§7), and every user's proof relies on the same model.
-2. **`float64`.** Lean knows almost nothing about `Float`. A property
-   over `float64` columns is tested, or proven over real numbers under
-   an assumption the report names (D8).
+2. **`float64`.** Lean's `Float` is IEEE arithmetic the kernel can
+   compute, but proofs about its values are impractical. A property over
+   `float64` columns is proven on `Float` when it does not look at the
+   values, otherwise proven over exact rationals under an axiom the report
+   names, `ZuProof.float64_exact`, which proves the formula and not the
+   rounding (D8, D16), or tested.
 3. **R functions the vocabulary does not cover.** An `r()` node is a
    function Lean knows nothing about until the user says something about
    it (§5.6), and what the user says is reported (§5.7).
@@ -251,9 +263,11 @@ A Lean library, `ZuProof`, shipped in the package repository under
   signatures differ in kind has one definition each (`+` is `Zt.add`,
   `Zt.dateAdd` and `Zt.intAddDate`). `float64` results (`/`, `^`, `sqrt`,
   `exp`, `log`, `sum` and `mean` of `int32`) are Lean's `Float`, computed
-  by the C library as R does; proving claims about them waits for D8 and
-  Mathlib. `upper()` and `lower()` map ASCII letters only, the part
-  `zutable` D45 fixes; the goldens use ASCII for them. `between()` is the
+  by the C library as R does; claims about them are proven through D16's
+  exact reading over `Rat` (Stage 5a), except over `sqrt`, `exp`, `log`
+  and `^`, which wait for Mathlib (D20). `upper()` and `lower()` map
+  ASCII letters only, the part `zutable` D45 fixes; the goldens use ASCII
+  for them. `between()` is the
   three-valued `x >= lo & x <= hi`, as both executors and SQL's `BETWEEN`
   compute it.
 
@@ -277,7 +291,8 @@ def loss_by_desk : Table positions_s → Table result_s :=
   ZuProof.filter (fun r => Zt.ne r.desk (some "XVA")) >>>
   ZuProof.aggregate (key := fun r => r.desk)
     (fun g => { loss := Zt.sum (g.map fun r =>
-        Zt.pmax (Zt.sub r.pnl_stress r.pnl_base) (some 0)) })
+        Zt.ifelse (Zt.gt (Zt.sub r.pnl_stress r.pnl_base) (some 0))
+          (Zt.sub r.pnl_stress r.pnl_base) (some 0)) })
 ```
 
 The syntax is illustrative; Stage 2 fixes it. Each plan node maps to
@@ -322,13 +337,14 @@ same in every locale and under any `options()`.
 
 Refused with `zuproof_unsupported_error`, naming what: the steps
 `distinct`, `sort`, `limit` and `join` (Stage 6), windows and `r()`
-expressions (Stage 5), a column of a type outside the model, a vocabulary
-call on `float64` and grouping by it, a `date_trunc()` unit the model
-lacks, `upper()` and `lower()` of a constant beyond ASCII, and `%in%` with
-`NA` in its set. A plan of another version than 1, or of a shape version 1
-does not have, is a `zuproof_plan_error`; wrong arguments to
-`lean_source()` a `zuproof_type_error`. `upper()` and `lower()` of a
-column are translated, and agree with `zutable` on ASCII text only (§5.1).
+expressions (Stage 5b), a column of a type outside the model, a
+vocabulary call on `float64` and grouping by it (Stage 5a), a
+`date_trunc()` unit the model lacks, `upper()` and `lower()` of a constant
+beyond ASCII, and `%in%` with `NA` in its set. A plan of another version
+than 1, or of a shape version 1 does not have, is a `zuproof_plan_error`;
+wrong arguments to `lean_source()` a `zuproof_type_error`. `upper()` and
+`lower()` of a column are translated, and agree with `zutable` on ASCII
+text only (§5.1).
 
 The translator follows the plan `zt_plan()` returns, not the query's text:
 where `zutable` folds a constant at plan time, so does the Lean source.
@@ -385,7 +401,7 @@ Built 2026-12-11 (Stage 4), in `R/claims.R`, with the forms D15 fixes;
   the last `project` step, whose earlier steps must be `q`'s own plan. An
   argument that is not a `select` expression, an aggregate in it, or a
   condition not of type `bool` is refused with `zuproof_claim_error`.
-  Keys of type `float64` are refused until Stage 5 reads them over `Rat`.
+  Keys of type `float64` are refused until Stage 5a reads them over `Rat`.
 - The statement is on the model's exact result, `query t1 ...`. `all(p)`
   is `∀ r ∈ res, P = some true`, `any(p)` is `∃ r ∈ res, P = some true`,
   and the key forms are `(res.map fun r => K).Nodup` over the keys as an
@@ -411,7 +427,8 @@ Built 2026-12-11 (Stage 4), in `R/claims.R`, with the forms D15 fixes;
    random tables, with `NA`s, empty groups, duplicate keys and ties. A
    counterexample is printed back as a small R data.frame.
 3. **Proven by hand.** The user, or a colleague who writes Lean, proves
-   the generated statement in `lean/Proofs/<query>.lean`. `zuproof`
+   the generated statement in `Proofs/<query>.lean`, under the directory
+   of Lean modules passed as `check(lean = )` (D17). `zuproof`
    regenerates statements, never proofs, and reports a proof that no
    longer matches its statement as broken.
 
@@ -441,14 +458,34 @@ Built 2026-12-11 (Stage 4), in `R/check.R` and `ZuProof.Sample`:
   (`ZuProof.RSource`, the golden writer), read by an evaluator that
   accepts only what that writer prints.
 
+Decided 2026-12-11, for Stages 5a and 5b:
+
+- A claim on a `float64` query goes through tier 1 twice: on the `Float`
+  query as it is, which needs no axiom when the claim does not look at
+  values, then on its exact reading over `Rat` under
+  `ZuProof.float64_exact` (D16).
+- A claim whose exact reading needs `sqrt`, `exp`, `log` or `^` skips
+  tier 1, with the reason recorded on that claim and printed in the
+  report, and still goes through tier 2; `check()` never stops for one
+  claim (D20). `ZuProof.Sample.float64` draws from a pool that includes
+  `NaN`, both infinities, `-0` and large values.
+- When the query has a level-1 `r()` node (§5.6), tier 2 runs in R:
+  tables drawn by the same seeded generator, the query run through
+  `zutable`, `r()` node included, and each result judged by
+  `claim_eval()`, D15's `isTRUE()`. The status is `tested`, with the note
+  "tested in zutable; r() not modelled" (D19).
+
 ### 5.6 User translations for r() nodes
 
 An `r(f(x), type)` node calls a function the vocabulary does not cover.
 The user can say how much Lean should know about it, at three levels:
 
-1. **Opaque (default).** `f` becomes a Lean `opaque` constant of the
-   declared type. Claims that do not depend on its values, such as one
-   row per key, can still be proven.
+1. **Opaque (default).** `f` becomes a Lean `axiom` of the declared
+   type, so `#print axioms` names it. It is a function of the whole
+   column, and of the group's column inside an aggregate, not of a row,
+   because `zutable` evaluates `r()` that way (D18). Claims that do not
+   depend on its values, such as one row per key, can still be proven;
+   tier 2 runs in R (D19).
 2. **Claimed equal.** The user gives a Lean definition and claims the R
    function computes it:
 
@@ -456,32 +493,41 @@ The user can say how much Lean should know about it, at three levels:
    zuproof::lean_as(loss, "Risk.loss", type = float64(float64, float64))
    ```
 
-   In Lean this is an `axiom` stating `R.loss = Risk.loss`. `zuproof`
-   tests the claim on random inputs, running the R function and the Lean
-   definition, and fails on a difference.
+   In Lean this is an `axiom` stating `R.loss = Risk.loss`. `lean_as()`
+   takes the name only: the definition is in the directory of Lean
+   modules passed as `check(lean = )` (D17). `zuproof` tests the claim on
+   10000 inputs, running the R function and the Lean definition, and
+   stops `check()` with `zuproof_translation_error` on a difference
+   (D21). For a `float64` signature the definition is generic over the
+   number type, so `Float` and D16's `Rat` reading share it.
 3. **Derived.** If `f`'s body uses only vocabulary functions, as in
-   `function(x, y) pmax(y - x, 0)`, `zuproof` translates it like a plan
-   expression, with the same trust as the core.
+   `function(x, y) ifelse(y - x > 0, y - x, 0)`, `zuproof` translates it
+   like a plan expression, with the same trust as the core.
 
-A package can declare its translations with a roxygen tag,
-`@lean Risk.loss`, read when `zuproof` loads the package's claims.
+The RFC's roxygen tag, `@lean Risk.loss`, is not in 0.1.0 (D22).
 
 ### 5.7 The report and its axioms
 
 For every proven claim `zuproof` runs Lean's `#print axioms` and lists
-every axiom beyond Lean's own (`propext`, `Classical.choice`,
-`Quot.sound`). Each level-2 translation and each D8 assumption is an
-axiom, so the report shows exactly what a proof rests on:
+every axiom it prints except Lean's own three, `propext`,
+`Classical.choice` and `Quot.sound`, so `sorryAx` and the axioms
+`native_decide` generates (`*._native.native_decide.ax_*`) show. Lean
+prints the list unordered, so it is read as a set. Each level-1 `r()`
+node, each level-2 translation and the `float64` reading are axioms, so
+the report shows exactly what a proof rests on:
 
 ```text
 loss is never negative   proven
   axioms: Risk.loss_eq (tested on 10000 inputs)
 ```
 
+`ZuProof.float64_exact` is printed with the gloss "float64 read as exact
+rationals: no rounding, NaN or infinities" (D16).
+
 The list comes from Lean, not from `zuproof`'s bookkeeping, so a reviewer
 can rerun `#print axioms` without trusting `zuproof`.
 
-Until Stage 5 (2026-12-11), the report lists no axioms: it shows each
+Until Stage 5a (2026-12-11), the report lists no axioms: it shows each
 claim's status, the assumptions, the seed and the number of tables, and a
 counterexample under a false claim. It neither prints an axioms line nor
 says "none beyond Lean's own", which only `#print axioms` may say.
@@ -513,12 +559,16 @@ UTF-8.
 - **The model differs from `zutable`.** Covered by §7. A difference
   found there is a bug in the model or in `zutable`, decided against
   `zutable`'s design document, which outranks both implementations.
-- **`float64`.** `Float` in Lean is opaque arithmetic. Claims over
-  `float64` columns stop at tier 2 by default. A user may opt into
-  proving them over real numbers: the model then reads `float64`
-  operations as exact real arithmetic under an axiom,
-  `ZuProof.float_as_real`, which the report lists (D8). That proves the
-  formula, not the rounding.
+- **`float64`.** Lean's `Float` is a structure over an IEEE model whose
+  `+ - * / < ≤ sqrt ofBits` the kernel evaluates (only `exp`, `log` and
+  `pow` are opaque), as of v4.36.0. A claim that does not look at
+  `float64` values is proven on `Float` with no axiom. Otherwise tier 1
+  reads the query over exact rationals under
+  `axiom ZuProof.float64_exact : Float → Rat`, which the report lists
+  (D16). The axiom is an unknown reading with no laws, so it is
+  consistent (`fun _ => 0` satisfies it), and a proof under it holds for
+  every rational reading of the inputs. That proves the formula, not the
+  rounding, `NaN` or the infinities, which tier 2 tests (D20).
 - **Integer overflow.** `zutable` errors on `int32` overflow. The model
   does the same, so a claim proven about a result also holds whenever
   `zutable` returns one; inputs that overflow have no result to claim
@@ -673,13 +723,15 @@ has the measurements.
   repository and is excluded from the R tarball. It may also be
   published on Reservoir.
 - **D7.** User translations have three levels, and level 2 is an
-  `axiom` in Lean, so `#print axioms` reports it.
+  `axiom` in Lean, so `#print axioms` reports it. Level 1 is one too
+  since D18.
 - **D8.** `float64` is Lean's `Float`. Proofs about `float64` are
   allowed only under a named axiom that reads `float64` operations as
   exact arithmetic, which the report lists. Revised by D13: the model's
   exact reading is generic over an ordered field and instantiated at
   core's `Rat`; real numbers (and `sqrt`, `exp`, `log`, `^`) need the
-  opt-in Mathlib package.
+  opt-in Mathlib package. Reshaped by D16: the axiom is a reading with
+  no laws, `ZuProof.float64_exact`.
 - **D9.** A Lean toolchain is optional. Without it `zuproof`
   exports Lean sources and nothing else.
 - **D10.** Superseded by D12. The RFC named the package `zulean`, after
@@ -700,7 +752,7 @@ has the measurements.
   (`omega`, `decide`, `simp`, `grind`) the model needs, and Plausible
   depends on core alone, while Mathlib costs about 7.5 GB per Lake
   workspace and tens of minutes on a first build. Every finite double is
-  rational, so `Rat` is a sound exact reading for `+ - * /`, `pmax`,
+  rational, so `Rat` is a sound exact reading for `+ - * /`, `ifelse`,
   `sum`, `mean` and comparisons. The spike (roadmap Stage 1) can reopen
   this if the automatic script closes too few claims without Mathlib.
   **Confirmed by the spike, 2026-12-10.** `lean-toolchain` pins
@@ -728,7 +780,7 @@ has the measurements.
   Cold is a first build with the toolchain already installed: it
   clones Plausible and compiles ZuProof. The toolchain itself is a
   one-off download, 76 s on the same machine. `float64` claims were not
-  tried: they need D8's reading over `Rat` (Stage 5).
+  tried: they need D8's reading over `Rat` (Stage 5a, D16).
 - **D14 (Q6).** `check()` looks for the toolchain in order: the option
   `zuproof.elan_home` or `ZUPROOF_ELAN_HOME`, elan's `ELAN_HOME`,
   `Sys.which("lake")`, `~/.elan/bin` (often not on the `PATH` in GUI
@@ -762,6 +814,74 @@ has the measurements.
   NA-dropping aggregates; aggregates inside `p` are refused;
   `anyDuplicated()` with a second argument is refused in favour of
   `all_unique()`.
+- **D16.** D8 reshaped, 2026-12-11. The `float64` axiom is
+  `axiom ZuProof.float64_exact : Float → Rat`, an unknown reading with no
+  laws, consistent because `fun _ => 0` satisfies it. Tier 1 translates
+  `float64` operations over `Rat`, D13's exact reading, on inputs read
+  through it, after first trying the `Float` query as it is, which needs
+  no axiom for claims that do not look at values. The report glosses it
+  "float64 read as exact rationals: no rounding, NaN or infinities". The
+  axiom list is every axiom `#print axioms` prints except `propext`,
+  `Classical.choice` and `Quot.sound`, so `sorryAx` and `native_decide`'s
+  `*._native.native_decide.ax_*` show. Reason: in Lean v4.36.0 `Float`
+  is no longer opaque but a structure over an IEEE model, with
+  `+ - * / < ≤ sqrt ofBits` visible to the kernel (only `exp`, `log` and
+  `pow` are opaque), so `decide` proves
+  `Float.ofInt (2^53) = Float.ofInt (2^53 + 1)`, and any axiom of laws
+  (`toRat (ofInt n) = n`, or one for `+`) derives `False`, with
+  `#print axioms` listing only that axiom. A Lean test asserts that the
+  kernel proves `2^53 + 1 = 2^53` on `Float`, so a law axiom never
+  returns. Stage 5a.
+- **D17.** 2026-12-11. The Lean definitions `lean_as()` names come from
+  a new argument, `check(..., lean = NULL)`: a directory of the user's
+  Lean modules, added to the generated Lake project as a `lean_lib` whose
+  `srcDir` is that directory. The build output stays in the cache
+  project; nothing is written to the user's directory. `lean_as()` stays
+  name-only. Stage 7's hand proofs, `Proofs/`, live in the same
+  directory. Stage 5b.
+- **D18.** 2026-12-11. A level-1 `r()` node is declared with `axiom`,
+  not `opaque`, so `#print axioms` names it, and as a function of the
+  whole column (of the group's column inside an aggregate), not of a
+  row. Reason: `zutable` evaluates `r()` on the whole column, and per
+  group inside an aggregate (its `zt_eval_r()`), so a row-wise reading
+  proves false claims: `r(seq_along(v), int32)` gives 1, 2, 3 for equal
+  `v`. Stage 5b.
+- **D19.** 2026-12-11. Tier 2 for a query with a level-1 `r()` node runs
+  in R: tables drawn by the same seeded generator, the query run through
+  `zutable` with the `r()` node, each result judged with `claim_eval()`
+  (D15's `isTRUE()`). The status is `tested`, with the note "tested in
+  zutable; r() not modelled". Reason: an axiom has no value to evaluate,
+  and an `opaque` evaluates to its `Inhabited` default, so tier 2 in Lean
+  would test another query. Stage 5b.
+- **D20.** 2026-12-11. A claim whose exact reading needs `sqrt`, `exp`,
+  `log` or `^` is refused on that claim: tier 1 is skipped with the
+  reason, recorded and printed in the report, and tier 2 still runs.
+  `check()` never stops for one claim. `ZuProof.Sample.float64`'s pool
+  is widened to `NaN`, both infinities, `-0` and large values, which D16's
+  reading leaves to tier 2. Stage 5a.
+- **D21.** 2026-12-11. The `lean_as()` differential test runs 10000
+  inputs: an edge grid crossed per argument (`NA`, `NaN`, both
+  infinities, `±0`, `±1`, the `int32` limits, subnormals, `""`, text
+  beyond ASCII) plus random bit patterns, compared bit for bit (all
+  `NaN`s equal, `NA` distinct from `NaN`), plus a call on the reversed
+  vector to catch a function that is not row-wise. A difference stops
+  `check()` with a new `zuproof_translation_error` carrying the first
+  differing input and both outputs. For a `float64` signature the Lean
+  definition is generic over the number type, so `Float` and `Rat` share
+  it. Stage 5b.
+- **D22.** 2026-12-11. The `@lean` roxygen tag is dropped from 0.1.0
+  and listed under After 0.1.0 in the roadmap. Reason: installed
+  packages keep no roxygen comments, and a `lean_as()` call does the
+  same job.
+- **D23.** 2026-12-11. The design's examples use `ifelse(d > 0, d, 0)`,
+  not `pmax(d, 0)`: `pmax()` is not in `zutable`'s vocabulary
+  (`zt_plan()` raises `zutable_type_error` for it and for `greatest()`).
+  In `zutable` the two agree on `NA` and `NaN`.
+- **D24.** 2026-12-11. Stage 5 is split: **Stage 5a, `float64` and
+  axioms** (D16, D20, the axiom list and its parser) and **Stage 5b,
+  user translations for `r()`** (D17 to D19, D21, the three levels of
+  §5.6). The order is 5a, 5b, then Stage 6; 5b precedes Stage 7, which
+  reuses D17's directory.
 
 ## 12. Open questions
 
