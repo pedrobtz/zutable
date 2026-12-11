@@ -550,12 +550,15 @@ and before Stage 7, which reuses the directory.
   `F64.abs`, `floor` and `ceil` on `Rat` unapplied, and a `grind`
   pattern taking `some (decide p) ≠ some true` to `¬p`.
 - Extra tests: the bit-for-bit comparison (`NaN` payloads, `NA` against
-  `NaN`, `-0`), the differential's inputs (every D21 edge, the grid
-  crossed, 10000 rows), `lean_as()` and `check(lean = )` refusals, the
+  `NaN`, `-0`), the values in the error message under a hostile locale
+  and options, the differential's inputs (every D21 edge, the grid
+  crossed, 10000 rows), an R function that fails and a definition Lean
+  cannot evaluate, `lean_as()` and `check(lean = )` refusals, the
   lakefile, level resolution, level-1 nodes compiled and run against
   `zutable` (whole column, per group, recycled, with a check), and the
   refusal of `r()` in claims, in `tests/testthat/test-lean-as.R`,
-  `test-translate.R` and `test-claims.R`.
+  `test-translate.R` and `test-claims.R`; the inputs' count around the
+  grid's size and 10000, in `lean/Test/Differential.lean`.
 
 **Design.** [§5.5](design.md#55-three-tiers-of-checking),
 [§5.6](design.md#56-user-translations-for-r-nodes),
