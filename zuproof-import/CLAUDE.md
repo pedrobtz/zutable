@@ -213,7 +213,9 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
 - `R/toolchain.R`: the lookup (`lean_toolchain()`), `lake_run()` (working
   directory the project, `ELAN_HOME` and `LAKE_CACHE_DIR` set and restored
   by `local_envvars()`; a wall-clock `timeout` through `system2()`, its
-  result's `timed_out`, D26), and `install_elan()` with the pinned elan
+  result's `timed_out`, D26; output through a file, since on Windows R
+  leaves a piped command's children running at the limit), and
+  `install_elan()` with the pinned elan
   release and its SHA-256s.
 
 `lean/` is the Lake project `zuproof` (D6, D12), pinned to Lean and

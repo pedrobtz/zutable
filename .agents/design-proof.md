@@ -831,7 +831,11 @@ second is not one R can set. R stops the process group when the limit is
 reached (SIGINT, then SIGTERM and SIGKILL; a job object on Windows), so
 the `lean` processes `lake` started are stopped with it. A run is read as
 stopped only when its status is 124 and it took the limit, so a `lake`
-that exits 124 by itself is not.
+that exits 124 by itself is not. The output goes to a file, read back as
+UTF-8, not through a pipe: on Windows R stops a piped command at the
+limit with `TerminateProcess()` on that process alone and never
+terminates its job (`src/gnuwin32/run.c`, R 4.6.2), so `lean` ran on
+until R exited; the Windows legs found it.
 
 ## 6. Where the guarantee can fail
 
