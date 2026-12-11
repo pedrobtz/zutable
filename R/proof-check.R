@@ -100,7 +100,14 @@
 #'   its body), `definition` and `inputs`, the number its differential test
 #'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name; and
 #'   `project`, the Lake project's directory.
-#' @seealso [claim()] and [assume()] to state what to check.
+#' @section Two queries:
+#' A [same()] or [same_total()] claim about `q` compares it with a second
+#' query, translated beside it on the same input tables. Its proof, tests
+#' and counterexample are those of a claim, the counterexample run through
+#' `zutable` with both queries.
+#'
+#' @seealso [claim()] and [assume()] to state what to check, [same()] and
+#'   [same_total()] to compare two queries.
 #' @export
 #' @examples
 #' \dontrun{
@@ -124,12 +131,30 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
   env <- environment(q)
   tr <- lean_translate(plan, name, env = env)
   entry <- claims_of(name)
-  claims <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
+  sides <- check_sides(entry$claims, q, schema, plan, tr, call)
+  claims <- claims_lean(
+    q,
+    schema,
+    plan,
+    tr,
+    entry$claims,
+    entry$assumptions,
+    sides
+  )
   if (claims$float64 && is.null(tr$exact) && is.null(tr$exact_refusal)) {
     # A claim computes a float64 the query does not: the query's exact
     # reading, for the claim's.
     tr <- lean_translate(plan, name, exact = TRUE, env = env)
-    claims <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
+    sides <- check_sides(entry$claims, q, schema, plan, tr, call)
+    claims <- claims_lean(
+      q,
+      schema,
+      plan,
+      tr,
+      entry$claims,
+      entry$assumptions,
+      sides
+    )
   }
   check_definitions(tr, lib, call)
   tc <- lean_toolchain_or_stop(call)
@@ -139,7 +164,7 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
   project <- check_project(lib)
   mod <- lean_module(name)
   translations <- diff_translations(tr$rnodes)
-  files <- check_files(tr, claims, mod, tests, seed, lib)
+  files <- check_files(tr, claims, mod, tests, seed, lib, sides)
   if (length(translations)) {
     files[["Diff.lean"]] <- diff_lean_text(translations, lib, seed)
   }
@@ -276,7 +301,11 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
     out$status <- found$status
     if (identical(found$status, "false")) {
       out$counterexample <- found$counterexample
-      out$replay <- check_replay(q, schema, tr, found$counterexample, cl$claim)
+      out$replay <- if (claim_is_pair(cl$claim)) {
+        check_replay_pair(sides[[i]], schema, tr, found$counterexample)
+      } else {
+        check_replay(q, schema, tr, found$counterexample, cl$claim)
+      }
     }
     out
   })
@@ -643,7 +672,15 @@ lean_module <- function(name) {
 # the user's directory `lib` (user_lean()). A proof file prints its
 # theorem's axioms (`#print axioms`), outside the namespace, so Lean prints
 # its full name.
-check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
+check_files <- function(
+  tr,
+  lean,
+  mod,
+  tests,
+  seed,
+  lib = NULL,
+  sides = list()
+) {
   ns <- tr$namespace
   # The script unfolds what the query's translated r() nodes are (§5.6).
   defs <- unique(unlist(lapply(tr$rnodes, function(rec) {
@@ -670,7 +707,7 @@ check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
       ""
     )
   }
-  files <- list(`Query.lean` = lean_file(tr, lib$modules))
+  files <- list(`Query.lean` = lean_file(tr, lib$modules, check_others(sides)))
   # An r() node Lean does not model is an axiom: nothing that runs the
   # query can be compiled (D18).
   section <- if (tr$opaque) c("noncomputable section", "")
@@ -693,20 +730,30 @@ check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
         lean_comment(cl$claim$text)
       ),
       sprintf(
-        "abbrev claim%d (res : ZuProof.Table %s) : Prop :=",
+        "abbrev claim%d %s : Prop :=",
         i,
-        tr$result$struct
+        check_res_binders(cl$structs)
       ),
       paste0("  ", cl$form),
       "",
       sprintf(
-        "/-- Claim %d on the result zutable gives: true where it gives none. -/",
-        i
+        "/-- Claim %d on the result%s zutable gives: true where it gives none. -/",
+        i,
+        if (length(cl$runs) > 1L) "s" else ""
       ),
       sprintf("def test%d %s : Bool :=", i, paste(lean$params, collapse = " ")),
-      sprintf("  match run %s with", args),
-      sprintf("  | .ok res => decide (claim%d res)", i),
-      "  | .error _ => true",
+      sprintf("  match %s with", paste(cl$runs, collapse = ", ")),
+      sprintf(
+        "  | %s => decide (claim%d %s)",
+        paste(sprintf(".ok %s", check_res_names(cl$structs)), collapse = ", "),
+        i,
+        paste(check_res_names(cl$structs), collapse = " ")
+      ),
+      if (length(cl$runs) == 1L) {
+        "  | .error _ => true"
+      } else {
+        "  | _, _ => true"
+      },
       ""
     )
   }
@@ -737,9 +784,9 @@ check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
         exact,
         sprintf("/-- Claim %d on a result `res` of the exact reading. -/", i),
         sprintf(
-          "abbrev exactClaim%d (res : ZuProof.Table %s) : Prop :=",
+          "abbrev exactClaim%d %s : Prop :=",
           i,
-          tr$exact$result$struct
+          check_res_binders(cl$exact$structs)
         ),
         paste0("  ", cl$exact$form),
         ""
@@ -781,14 +828,17 @@ check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
       ),
       sprintf("theorem claim%d_holds :", i),
       paste0("    ", cl$statement, " := by"),
-      script("query"),
+      script(cl$queries),
       "",
       "/-- The theorem states the claim. -/",
       sprintf(
         "example : \u2200 %s, %s := claim%d_holds",
         paste(lean$params, collapse = " "),
         paste(
-          c(sprintf("(%s)", lean$hyps), sprintf("claim%d (query %s)", i, args)),
+          c(
+            sprintf("(%s)", lean$hyps),
+            sprintf("claim%d %s", i, paste(cl$results, collapse = " "))
+          ),
           collapse = " \u2192 "
         ),
         i
@@ -806,7 +856,7 @@ check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
         lean,
         cl,
         i,
-        script("Exact.query")
+        script(cl$exact$queries)
       )
     }
     if (tr$opaque) {
@@ -859,6 +909,126 @@ check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
   lapply(files, function(x) paste0(paste(x, collapse = "\n"), "\n"))
 }
 
+# The binders of a claim's results, `(res : ZuProof.Table Row3)`, and
+# `(res2 : ...)` for a claim comparing two queries.
+check_res_binders <- function(structs) {
+  paste(
+    sprintf("(%s : ZuProof.Table %s)", check_res_names(structs), structs),
+    collapse = " "
+  )
+}
+
+check_res_names <- function(structs) {
+  c("res", "res2")[seq_along(structs)]
+}
+
+# The two queries of each same() and same_total() claim among `claims`
+# (design §5.4): per claim, NULL, or a list of two sides, each a list of
+# `q`, the query (for same_total(), the query of its total), its `plan`,
+# its translation `tr` and `prefix`, where its names are from the first
+# query's namespace: "" for the first query, `Other<k>.` for a query
+# translated in the namespace `Other<k>` nested in it, whose inputs are
+# the first query's rows (lean_translate()'s `shared`). The others are
+# translated with an exact reading when the first query has one. An r()
+# node in either query is refused.
+check_sides <- function(claims, q, schema, plan, tr, call = NULL) {
+  pairs <- vapply(claims, claim_is_pair, NA)
+  if (!any(pairs)) {
+    return(list())
+  }
+  refuse_r <- function(t, who) {
+    if (length(t$rnodes)) {
+      zuproof_abort(
+        "unsupported",
+        sprintf(
+          paste(
+            "same() and same_total() compare queries without r() nodes,",
+            "and %s calls %s"
+          ),
+          who,
+          t$rnodes[[1L]]$text
+        ),
+        kind = "same",
+        .call = call
+      )
+    }
+  }
+  refuse_r(tr, sprintf("`%s`", tr$query))
+  shared <- list(
+    parent = tr$namespace,
+    inputs = stats::setNames(
+      lapply(tr$inputs, `[[`, "struct"),
+      vapply(tr$inputs, `[[`, "", "name")
+    )
+  )
+  k <- 0L
+  other <- function(q2, who) {
+    k <<- k + 1L
+    p <- zutable::zt_plan(q2, schema)
+    t <- lean_translate(
+      p,
+      paste0("Other", k),
+      exact = !is.null(tr$exact),
+      env = environment(q2),
+      shared = shared
+    )
+    refuse_r(t, who)
+    list(q = q2, plan = p, tr = t, prefix = paste0("Other", k, "."))
+  }
+  main <- list(q = q, plan = plan, tr = tr, prefix = "")
+  lapply(claims, function(cl) {
+    who <- sprintf("`%s`", cl$other_name)
+    switch(
+      cl$form,
+      same = list(main, other(cl$other, who)),
+      same_total = list(
+        other(claim_total(q, cl$col), sprintf("`%s`", tr$query)),
+        other(claim_total(cl$other, cl$col), who)
+      ),
+      NULL
+    )
+  })
+}
+
+# The declarations of the queries check_sides() translated in namespaces
+# nested in the first query's, each once.
+check_others <- function(sides) {
+  seen <- character()
+  out <- character()
+  for (sd in sides) {
+    for (x in sd) {
+      if (nzchar(x$prefix) && !x$prefix %in% seen) {
+        seen <- c(seen, x$prefix)
+        out <- c(out, "", x$tr$decls)
+      }
+    }
+  }
+  out
+}
+
+# The round trip of a same() or same_total() claim's counterexample: both
+# queries of `sd` run by zutable on it. list(violated, error): `violated`
+# is TRUE when zutable gives both a result and they are not the same rows
+# (same_rows()); `error` holds zutable's value error when it gives one of
+# them none.
+check_replay_pair <- function(sd, schema, tr, counterexample) {
+  inputs <- if (is.data.frame(counterexample)) {
+    stats::setNames(list(counterexample), tr$inputs[[1L]]$name)
+  } else {
+    counterexample
+  }
+  res <- lapply(sd, function(x) {
+    tables <- check_zutables(x$q, schema, inputs)
+    tryCatch(do.call(x$q, tables), zutable_value_error = function(e) e)
+  })
+  for (r in res) {
+    if (inherits(r, "error")) {
+      return(list(violated = FALSE, error = conditionMessage(r)))
+    }
+  }
+  list(violated = !same_rows(res[[1L]], res[[2L]]), error = NULL)
+}
+
 # ExactN.lean: claim `i` proven on the exact reading for every input of
 # it, then on every input of the query read exactly, through the
 # `exactRow<n>` maps and so `ZuProof.float64_exact` (design D16), whose
@@ -896,9 +1066,9 @@ check_exact_file <- function(head, tr, lean, cl, i, script) {
       paste(mapped, collapse = " ")
     ),
     sprintf(
-      "    exactClaim%d (Exact.query %s) :=",
+      "    exactClaim%d %s :=",
       i,
-      paste(mapped, collapse = " ")
+      paste(cl$exact$applied, collapse = " ")
     ),
     sprintf(
       "  fun %s %s => claim%d_exact_all %s%s",

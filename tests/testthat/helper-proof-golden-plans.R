@@ -3,6 +3,11 @@
 # golden generator runs on the model; test-golden-core.R and
 # test-golden-vocab.R check each plan's R text equals the golden's `query`,
 # and run the plan in zutable. A new plan goes here, then tools/golden.sh.
+
+# zutable's join(), which the steps plans call as a query would: the suite
+# does not attach zutable.
+join <- zutable::join
+
 golden_plans <- list(
   core = list(
     filter_f = function(x) x[where = f],
@@ -240,6 +245,137 @@ golden_plans <- list(
         hi = max(x),
         nd = count_distinct(x)
       )]
+    }
+  ),
+  # The steps of Stage 6: distinct, sort, limit and join (zutable §5.3,
+  # §8.4, §10, D54). One-input plans read x(g string, v int32, b bool,
+  # d date, z float64); a join reads x and y(h string, k int32, w int32,
+  # z float64, e date), lean/Golden/Steps.lean.
+  steps = list(
+    distinct_all = function(x) x[distinct = TRUE],
+    distinct_gv = function(x) x[, .(g, v), distinct = TRUE],
+    # A float64 column: NaN one value, -0 the same as 0, NA another.
+    distinct_z = function(x) x[, .(z), distinct = TRUE],
+    sort_v = function(x) x[order = v],
+    sort_desc_g = function(x) x[order = desc(g)],
+    sort_keys = function(x) x[order = .(b, desc(d), z)],
+    sort_z = function(x) x[order = z],
+    sort_desc_z = function(x) x[order = desc(z)],
+    # A key that is an expression: its int32 check is the step's.
+    sort_expr = function(x) x[order = v * 2L],
+    # A key the select leaves out, read from the select's input.
+    sort_dropped = function(x) x[v > 0L, .(g), order = desc(v)],
+    sort_limit = function(x) x[, .(g, v), order = .(v, g), limit = 3],
+    limit_0 = function(x) x[limit = 0],
+    limit_3 = function(x) x[limit = 3],
+    limit_inf = function(x) x[limit = Inf],
+    distinct_sort_limit = function(x) {
+      x[, .(g), distinct = TRUE, order = desc(g), limit = 2]
+    },
+    aggregate_sort = function(x) {
+      x[, .(n = count()), by = g, order = .(desc(n), g)]
+    },
+    join_inner = function(x, y) {
+      join(x, y, on = .(g == h), suffix = c(".x", ".y"))
+    },
+    join_left = function(x, y) {
+      join(x, y, on = .(g == h), how = "left", suffix = c(".x", ".y"))
+    },
+    join_right = function(x, y) {
+      join(x, y, on = .(g == h), how = "right", suffix = c(".x", ".y"))
+    },
+    join_full = function(x, y) {
+      join(x, y, on = .(g == h), how = "full", suffix = c(".x", ".y"))
+    },
+    join_semi = function(x, y) join(x, y, on = .(g == h), how = "semi"),
+    join_anti = function(x, y) join(x, y, on = .(g == h), how = "anti"),
+    join_first = function(x, y) {
+      join(
+        x,
+        y,
+        on = .(g == h),
+        how = "left",
+        multiple = "first",
+        suffix = c(".x", ".y")
+      )
+    },
+    join_last = function(x, y) {
+      join(x, y, on = .(g == h), multiple = "last", suffix = c(".x", ".y"))
+    },
+    join_right_first = function(x, y) {
+      join(
+        x,
+        y,
+        on = .(g == h),
+        how = "right",
+        multiple = "first",
+        suffix = c(".x", ".y")
+      )
+    },
+    # A row of y matched but not picked is one no pair has: it is added.
+    join_full_last = function(x, y) {
+      join(
+        x,
+        y,
+        on = .(g == h),
+        how = "full",
+        multiple = "last",
+        suffix = c(".x", ".y")
+      )
+    },
+    join_error = function(x, y) {
+      join(x, y, on = .(g == h), multiple = "error", suffix = c(".x", ".y"))
+    },
+    join_right_error = function(x, y) {
+      join(
+        x,
+        y,
+        on = .(g == h),
+        how = "right",
+        multiple = "error",
+        suffix = c(".x", ".y")
+      )
+    },
+    # SQL's rule: a missing key matches nothing.
+    join_strict = function(x, y) {
+      join(x, y, on = .(g == h), na_equal = FALSE, suffix = c(".x", ".y"))
+    },
+    join_full_strict = function(x, y) {
+      join(
+        x,
+        y,
+        on = .(g == h),
+        how = "full",
+        na_equal = FALSE,
+        suffix = c(".x", ".y")
+      )
+    },
+    join_semi_strict = function(x, y) {
+      join(x, y, on = .(g == h), how = "semi", na_equal = FALSE)
+    },
+    # A float64 key: NaN matches NaN, -0 matches 0.
+    join_z = function(x, y) join(x, y, on = z, how = "full"),
+    join_keys = function(x, y) {
+      join(x, y, on = .(g == h, v == k), how = "left", suffix = c(".x", ".y"))
+    },
+    join_date = function(x, y) {
+      join(x, y, on = .(d == e), na_equal = FALSE, suffix = c(".x", ".y"))
+    },
+    # A join after a where, then a select with an int32 check.
+    join_select = function(x, y) {
+      join(x[b, .(g, v)], y, on = .(g == h), how = "left")[,
+        .(g, s = v + w)
+      ]
+    },
+    # An input read twice is one node.
+    join_self = function(x) {
+      join(x, x, on = .(g, v), suffix = c("", "_2"))[, .(g, v, d, d_2)]
+    },
+    join_sort_limit = function(x, y) {
+      join(x, y, on = .(g == h), how = "full", suffix = c(".x", ".y"))[
+        order = .(desc(k), g),
+        limit = 4
+      ]
     }
   )
 )

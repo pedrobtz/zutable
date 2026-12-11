@@ -25,19 +25,22 @@ structure Entry where
   args : String
   lean : Lean.Name
 
-/-- A plan ready to write: its cases are an input and the model's result,
-or the failure that gives `zutable` no result (`ZuProof.guard`). -/
+/-- A plan ready to write: its cases are its inputs, named by the query's
+arguments, and the model's result, or the failure that gives `zutable` no
+result (`ZuProof.guard`). -/
 structure GPlan where
   name : String
   query : String
   entries : List Entry := []
-  cases : List (String × GTable × Except Failure GTable)
+  cases : List (String × List (String × GTable) × Except Failure GTable)
 
 /-- One golden file: the plan, its query, the entries it exercises (when
 there are any), and its cases. -/
 def goldenFile (p : GPlan) (seed : Nat) : Except String String := do
-  let cases ← p.cases.mapM fun (name, input, result) => do
-    let input ← rTable input 8
+  let cases ← p.cases.mapM fun (name, inputs, result) => do
+    let inputs ← inputs.mapM fun (arg, t) => do
+      let text ← rTable t 8
+      pure (indent 8 s!"{arg} = " ++ text)
     let outcome ← match result with
       | .ok t => do
         let e ← rTable t 6
@@ -46,7 +49,7 @@ def goldenFile (p : GPlan) (seed : Nat) : Except String String := do
     return indent 4 "list(\n" ++
       indent 6 s!"table = {rString name},\n" ++
       indent 6 "input = list(\n" ++
-      indent 8 "x = " ++ input ++ "\n" ++
+      ",\n".intercalate inputs ++ "\n" ++
       indent 6 "),\n" ++
       outcome ++
       indent 4 ")"
@@ -69,35 +72,60 @@ def goldenFile (p : GPlan) (seed : Nat) : Except String String := do
 
 /-- A translated test plan (`tools/golden-plans.R` writes them with
 `zuproof`'s translator): its name, its `zutable` query, the entries it
-exercises, and its `run` on a golden input: the input as the plan received
-it, read back, and the model's result or failure. -/
+exercises, the names of its inputs (the query's arguments, `x`, and `y`
+for a join), and its `run` on golden inputs named so: the inputs as the
+plan received them, read back, and the model's result or failure. -/
 structure TPlan where
   name : String
   query : String
   entries : List Entry := []
-  run : GTable → Except String (GTable × Except Failure GTable)
+  inputs : List String := ["x"]
+  run : List (String × GTable) →
+    Except String (List (String × GTable) × Except Failure GTable)
 
-/-- A translated plan `q.run` of input row type `α` and result row type
-`β`, as a `TPlan`. -/
+/-- The input named `arg` of a case. -/
+def input (arg : String) (ts : List (String × GTable)) : Except String GTable :=
+  match ts.lookup arg with
+  | some t => pure t
+  | none => throw s!"no input {arg}"
+
+/-- A translated plan `q.run` of one input `x` of row type `α` and result
+row type `β`, as a `TPlan`. -/
 def TPlan.of [Row α] [Row β] (name query : String) (entries : List Entry)
     (q : Table α → Except Failure (Table β)) : TPlan :=
-  { name, query, entries, run := fun t => do
-      let rows ← decode α t
-      pure (encode rows, (q rows).map encode) }
+  { name, query, entries, run := fun ts => do
+      let rows ← decode α (← input "x" ts)
+      pure ([("x", encode rows)], (q rows).map encode) }
 
-/-- The golden plan of a translated plan on named inputs. -/
-def TPlan.toGPlan (p : TPlan) (inputs : List (String × GTable)) : Except String GPlan := do
-  let cases ← inputs.mapM fun (n, t) => do
-    let (input, result) ← (p.run t).mapError fun e => s!"{p.name} {n}: {e}"
-    pure (n, input, result)
+/-- A translated plan of two inputs, `a` and `b` in the order its `run`
+takes them, as a `TPlan`. -/
+def TPlan.of2 [Row α] [Row β] [Row γ] (name query : String) (entries : List Entry)
+    (a b : String) (q : Table α → Table β → Except Failure (Table γ)) : TPlan :=
+  { name, query, entries, inputs := [a, b], run := fun ts => do
+      let ra ← decode α (← input a ts)
+      let rb ← decode β (← input b ts)
+      pure ([(a, encode ra), (b, encode rb)], (q ra rb).map encode) }
+
+/-- The golden plan of a translated plan on named cases, each its inputs
+named by the query's arguments. -/
+def TPlan.toGPlan (p : TPlan) (cases : List (String × List (String × GTable))) :
+    Except String GPlan := do
+  let cases ← cases.mapM fun (n, ts) => do
+    let (inputs, result) ← (p.run ts).mapError fun e => s!"{p.name} {n}: {e}"
+    pure (n, inputs, result)
   pure { name := p.name, query := p.query, entries := p.entries, cases }
 
-/-- Prints a translated plan's golden file on named inputs, after a line
+/-- Cases of one input `x`. -/
+def xCases (inputs : List (String × GTable)) : List (String × List (String × GTable)) :=
+  inputs.map fun (n, t) => (n, [("x", t)])
+
+/-- Prints a translated plan's golden file on named cases, after a line
 `#=== <name>`, or `ERROR` and why: what the translator's Lean test reads
 (`tests/testthat/helper-lean-run.R`). -/
-def TPlan.print (p : TPlan) (inputs : List (String × GTable)) : IO Unit := do
+def TPlan.print (p : TPlan) (cases : List (String × List (String × GTable))) :
+    IO Unit := do
   IO.println s!"#=== {p.name}"
-  match p.toGPlan inputs >>= (goldenFile · 0) with
+  match p.toGPlan cases >>= (goldenFile · 0) with
   | .ok text => IO.print text
   | .error e => IO.println s!"ERROR {e}"
 

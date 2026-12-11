@@ -86,41 +86,72 @@ lean_gtable <- function(spec) {
   )
 }
 
-# A Lean file that translates each plan of `plans` (named functions of one
-# input of schema `schema`) and prints, for each, the golden file of its
-# `run` on the inputs `cases_of(name)` gives (golden cases: table, input).
-# Equal input tables are written once. `post`, given each plan's Lean
-# lines and its translation, may rewrite the lines (a level-1 r() node's
-# axiom given a definition, test-lean-as.R).
+# A Lean file that translates each plan of `plans` (named functions of
+# `schema`: one schema, or for plans of two inputs a list of schemas named
+# by argument) and prints, for each, the golden file of its `run` on the
+# inputs `cases_of(name)` gives (golden cases: table, input). Equal input
+# tables are written once. `post`, given each plan's Lean lines and its
+# translation, may rewrite the lines (a level-1 r() node's axiom given a
+# definition, test-lean-as.R).
 lean_harness <- function(plans, schema, cases_of, post = NULL) {
   tables <- character()
   decls <- character()
   evals <- character()
+  table_ref <- function(spec) {
+    lit <- lean_gtable(spec)
+    id <- match(lit, tables)
+    if (is.na(id)) {
+      tables <<- c(tables, lit)
+      id <- length(tables)
+    }
+    sprintf("table%d", id)
+  }
   for (name in names(plans)) {
-    tr <- lean_translate(zutable::zt_plan(plans[[name]], schema), name)
+    s <- schema
+    if (!inherits(s, "zutable_schema")) {
+      args <- names(formals(plans[[name]]))
+      s <- if (length(args) == 1L) s[[args]] else s[args]
+    }
+    tr <- lean_translate(zutable::zt_plan(plans[[name]], s), name)
     lines <- if (is.null(post)) tr$decls else post(tr$decls, tr)
     decls <- c(decls, lines, "")
-    inputs <- vapply(
+    inputs <- vapply(tr$inputs, `[[`, "", "name")
+    cases <- vapply(
       cases_of(name),
       function(case) {
-        lit <- lean_gtable(case$input$x)
-        id <- match(lit, tables)
-        if (is.na(id)) {
-          tables <<- c(tables, lit)
-          id <- length(tables)
-        }
-        sprintf("(%s, table%d)", lean_string(case$table), id)
+        named <- vapply(
+          names(case$input),
+          function(arg) {
+            sprintf("(%s, %s)", lean_string(arg), table_ref(case$input[[arg]]))
+          },
+          ""
+        )
+        sprintf(
+          "(%s, [%s])",
+          lean_string(case$table),
+          paste(named, collapse = ", ")
+        )
       },
       ""
     )
+    plan <- if (length(inputs) == 2L) {
+      sprintf(
+        "Golden.TPlan.of2 %s \"\" [] %s %s %s.run",
+        lean_string(name),
+        lean_string(inputs[[1L]]),
+        lean_string(inputs[[2L]]),
+        tr$namespace
+      )
+    } else {
+      sprintf(
+        "Golden.TPlan.of %s \"\" [] %s.run",
+        lean_string(name),
+        tr$namespace
+      )
+    }
     evals <- c(
       evals,
-      sprintf(
-        "#eval (Golden.TPlan.of %s \"\" [] %s.run).print [%s]",
-        lean_string(name),
-        tr$namespace,
-        paste(inputs, collapse = ", ")
-      )
+      sprintf("#eval (%s).print [%s]", plan, paste(cases, collapse = ", "))
     )
   }
   c(
@@ -162,7 +193,7 @@ lean_harness_read <- function(output) {
   out
 }
 
-# Runs `plans` (named queries of one input of schema `schema`) through
+# Runs `plans` (named queries of the schema or schemas `schema`) through
 # lean_harness() on the cases cases_of(name) gives, and compares each
 # case's result with zutable's: the number of cases compared.
 expect_lean_runs_as_zutable <- function(
@@ -244,6 +275,22 @@ golden_schemas <- function() {
       j = int32,
       x = float64,
       y = float64
+    ),
+    steps = list(
+      x = zutable::schema(
+        g = string,
+        v = int32,
+        b = bool,
+        d = date,
+        z = float64
+      ),
+      y = zutable::schema(
+        h = string,
+        k = int32,
+        w = int32,
+        z = float64,
+        e = date
+      )
     )
   )
 }

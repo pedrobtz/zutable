@@ -17,7 +17,7 @@ golden="$root/tests/testthat/golden"
 cd "$root"
 Rscript tools/golden-plans.R
 rm -f "$golden"/core/*.txt "$golden"/vocab/*.txt "$golden"/float64/*.txt \
-  "$golden"/writer.txt
+  "$golden"/steps/*.txt "$golden"/writer.txt
 cd "$root/lean"
 lake build gen_golden
 lake exe gen_golden "$golden"

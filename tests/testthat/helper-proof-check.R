@@ -181,3 +181,8 @@ project_axioms <- function(report, file, theorem) {
   expect_identical(out$status, 0L)
   sub("^#axiom ", "", grep("^#axiom ", out$output, value = TRUE))
 }
+
+# The input of test-same.R's single-table queries.
+same_schema <- function() {
+  zutable::schema(g = string, v = int32, z = float64)
+}

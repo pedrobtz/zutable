@@ -1,8 +1,8 @@
-# Writes lean/Golden/Gen/Core.lean, Vocab.lean and Float64.lean: the
-# golden plans of tests/testthat/helper-golden-plans.R, translated into
-# Lean by zuproof's translator (design §5.2, §7), which the golden generator
-# (lean/GenGolden.lean) runs on the inputs of lean/Golden/Core.lean,
-# Vocab.lean and Float64.lean. tools/golden.sh runs it first; lean.yaml fails
+# Writes lean/Golden/Gen/Core.lean, Vocab.lean, Float64.lean and
+# Steps.lean: the golden plans of tests/testthat/helper-golden-plans.R,
+# translated into Lean by zuproof's translator (design §5.2, §7), which the
+# golden generator (lean/GenGolden.lean) runs on the inputs of
+# lean/Golden/Core.lean, Vocab.lean, Float64.lean and Steps.lean. tools/golden.sh runs it first; lean.yaml fails
 # when what it writes differs from the committed files.
 #
 #   Rscript tools/golden-plans.R      # from the package root
@@ -20,7 +20,8 @@ sys.source("tests/testthat/helper-golden.R", helpers)
 sys.source("tests/testthat/helper-golden-plans.R", helpers)
 
 # The input of each set's plans: the columns of Golden.Core.X,
-# Golden.Vocab.X and Golden.Float64.X, in order.
+# Golden.Vocab.X and Golden.Float64.X, in order; Golden.Steps.X and, for
+# a join, Golden.Steps.Y.
 schemas <- list(
   core = schema(g = string, v = int32, f = bool),
   vocab = schema(
@@ -33,8 +34,21 @@ schemas <- list(
     d = date,
     e = date
   ),
-  float64 = schema(b = bool, i = int32, j = int32, x = float64, y = float64)
+  float64 = schema(b = bool, i = int32, j = int32, x = float64, y = float64),
+  steps = list(
+    x = schema(g = string, v = int32, b = bool, d = date, z = float64),
+    y = schema(h = string, k = int32, w = int32, z = float64, e = date)
+  )
 )
+
+# The schema zt_plan() takes for a plan: one, or those of its arguments.
+plan_schema <- function(plan, s) {
+  if (inherits(s, "zutable_schema")) {
+    return(s)
+  }
+  args <- names(formals(plan))
+  if (length(args) == 1L) s[[args]] else s[args]
+}
 
 lean_entries <- function(entries) {
   if (!nrow(entries)) {
@@ -55,15 +69,25 @@ for (set in names(schemas)) {
   decls <- character()
   items <- character()
   for (name in names(plans)) {
-    tr <- lean_translate(zt_plan(plans[[name]], schemas[[set]]), name)
+    tr <- lean_translate(
+      zt_plan(plans[[name]], plan_schema(plans[[name]], schemas[[set]])),
+      name
+    )
     decls <- c(decls, tr$decls, "")
+    inputs <- vapply(tr$inputs, `[[`, "", "name")
     items <- c(
       items,
       sprintf(
-        "  Golden.TPlan.of %s %s %s %s.run",
+        "  Golden.TPlan.%s %s %s %s%s %s.run",
+        if (length(inputs) == 2L) "of2" else "of",
         lean_string(name),
         lean_string(helpers$golden_query(plans[[name]])),
-        if (set != "core") lean_entries(tr$entries) else "[]",
+        if (set %in% c("vocab", "float64")) lean_entries(tr$entries) else "[]",
+        if (length(inputs) == 2L) {
+          paste0(" ", paste(vapply(inputs, lean_string, ""), collapse = " "))
+        } else {
+          ""
+        },
         tr$namespace
       )
     )

@@ -839,3 +839,63 @@ test_that("a float64 claim false only on NaN or an infinity is found false, and 
   res <- zeroes(zutable::as_zutable(ce, schema = s))
   expect_false(claim_eval(claims_of("zeroes")$claims[[1L]], res))
 })
+
+test_that("claims after distinct, order, limit and join() are proven (Lean)", {
+  local_check_env()
+  s <- zutable::schema(g = string, v = int32)
+  y <- zutable::schema(h = string, k = int32)
+  # A sort keeps every row, a limit and distinct some of them, a join
+  # pairs rows of its inputs (the lemmas of ZuProof/Lemmas.lean).
+  top <- function(x) x[v > 0L, .(g, v), order = v, limit = 3]
+  claim(top, "v is positive", all(v > 0L))
+  dropped <- function(x) x[!is.na(g), .(g), order = desc(v)]
+  claim(dropped, "g is never NA", all(!is.na(g)))
+  keys <- function(x) x[, .(g), distinct = TRUE]
+  claim(keys, "one row per g", !anyDuplicated(g))
+  pairs <- function(x) x[v > 0L, .(g, v), distinct = TRUE]
+  claim(pairs, "one row per g and v", all_unique(g, v))
+  claim(pairs, "v is positive", all(v > 0L))
+  matched <- function(x, y) {
+    zutable::join(x, y, on = .(g == h), how = "semi", na_equal = FALSE)
+  }
+  claim(matched, "a matched key is never NA", all(!is.na(g)))
+  both <- function(x, y) zutable::join(x[v > 0L], y[k > 0L], on = .(g == h))
+  claim(both, "v and k are positive", all(v > 0L & k > 0L))
+  ys <- function(x, y) {
+    zutable::join(x, y[k > 0L], on = .(g == h), how = "right")
+  }
+  claim(ys, "k is positive", all(k > 0L))
+  for (q in c("top", "dropped", "keys", "pairs")) {
+    r <- eval(call("check", as.name(q), s, seed = 1L))
+    expect_identical(
+      unname(r$status),
+      rep("proven", length(r$status)),
+      label = q
+    )
+  }
+  for (q in c("matched", "both", "ys")) {
+    r <- eval(call("check", as.name(q), list(x = s, y = y), seed = 1L))
+    expect_identical(unname(r$status), "proven", label = q)
+  }
+})
+
+test_that("a false claim after a join replays through zutable on both tables (Lean)", {
+  local_check_env()
+  s <- zutable::schema(g = string, v = int32)
+  y <- zutable::schema(h = string, k = int32)
+  # na_equal = TRUE by default: a missing key matches a missing key.
+  inner <- function(x, y) zutable::join(x, y, on = .(g == h))
+  claim(inner, "a matched key is never NA", all(!is.na(g)))
+  r <- check(inner, list(x = s, y = y), seed = 20261211L)
+  expect_identical(unname(r$status), "false")
+  ce <- r$claims[[1L]]$counterexample
+  expect_named(ce, c("x", "y"))
+  expect_true(anyNA(ce$x$g))
+  expect_true(anyNA(ce$y$h))
+  expect_identical(r$claims[[1L]]$replay, list(violated = TRUE, error = NULL))
+  res <- inner(
+    zutable::as_zutable(ce$x, schema = s),
+    zutable::as_zutable(ce$y, schema = y)
+  )
+  expect_false(claim_eval(claims_of("inner")$claims[[1L]], res))
+})

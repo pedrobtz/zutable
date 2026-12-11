@@ -85,4 +85,150 @@ def guard (fails : α → Option Failure) (t : Table α) : Except Failure (Table
 /-- The first failure among a row's checks, if any. -/
 def firstFail (fs : List (Option Failure)) : Option Failure := fs.findSome? id
 
+/-! ## `distinct`, `order` and `limit` (`zutable` §5.3)
+
+Clauses that run after `select` and `having`, in that order. -/
+
+/-- `distinct = TRUE`: the first row of each value of `key`, in input
+order. The translator's key is every column of the row, a `float64` as
+`Zt.key64`: `zutable` compares rows as `identical()` compares values, so
+`NaN` equals `NaN`, `-0` equals `0` and `NA` only `NA`. -/
+def distinct [BEq κ] (key : α → κ) : Table α → Table α
+  | [] => []
+  | r :: rs => r :: (distinct key rs).filter fun s => !(key s == key r)
+
+/-- `order`: the rows by `cmp` of their keys, stable, so rows whose keys
+tie keep their input order (`zutable` §8.4). The translator's `cmp` is
+`ZuProof.lex` of one `ZuProof.keyCmp` per key. -/
+def sort (key : α → κ) (cmp : κ → κ → Ordering) (t : Table α) : Table α :=
+  t.mergeSort fun a b => cmp (key a) (key b) != .gt
+
+/-- `order` in a bracket whose `select` leaves out a column a key reads:
+the key reads the select's input row and its result row, which `select`
+pairs one to one (`zutable` §5.3), and the result rows are sorted. -/
+def sortZip (key : α → β → κ) (cmp : κ → κ → Ordering) (u : Table α)
+    (t : Table β) : Table β :=
+  ((u.zip t).mergeSort fun a b => cmp (key a.1 a.2) (key b.1 b.2) != .gt).map
+    Prod.snd
+
+/-- `limit = n`: the first `n` rows. -/
+def limit (n : Nat) (t : Table α) : Table α :=
+  t.take n
+
+/-- `limit = Inf`: every row. -/
+def limitAll (t : Table α) : Table α :=
+  t
+
+/-! ## `join()` (`zutable` §10, D54)
+
+Equi-joins of two tables on key columns. A key is an `Option` of the
+key columns: `none` matches nothing, which is how the translator writes a
+row with a missing key under `na_equal = FALSE`; under `na_equal = TRUE`
+every row's key is `some` of its key columns, `NA` equal to `NA`. Pairs
+come in `x`'s order, then `y`'s within a row of `x`. -/
+
+/-- Whether two rows' keys match. -/
+def keyMatch [BEq κ] : Option κ → Option κ → Bool
+  | some a, some b => a == b
+  | _, _ => false
+
+/-- `join()`'s `multiple`: which of the rows a row matches it pairs with. -/
+inductive Multiple where
+  | all
+  | first
+  | last
+  /-- Every match, and `zutable_multiple_error` when there are several
+  (`guardMultiple`); the exact result pairs them all. -/
+  | error
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The matches a row pairs with under `m`. -/
+def Multiple.pick (m : Multiple) (l : List β) : List β :=
+  match m with
+  | .first => l.take 1
+  | .last => l.drop (l.length - 1)
+  | _ => l
+
+/-- The rows of `ys` the row `x` matches, in `ys`'s order. -/
+def joinMatches [BEq κ] (kx : α → Option κ) (ky : β → Option κ) (x : α)
+    (ys : List β) : List β :=
+  ys.filter fun y => keyMatch (kx x) (ky y)
+
+/-- `how = "inner"`: each row of `x` with each row of `y` it matches. -/
+def joinInner [BEq κ] (m : Multiple) (kx : α → Option κ) (ky : β → Option κ)
+    (f : α → β → γ) (xs : Table α) (ys : Table β) : Table γ :=
+  xs.flatMap fun x => (m.pick (joinMatches kx ky x ys)).map (f x)
+
+/-- `how = "left"`: the inner join, and a row of `x` that matches nothing
+once, with `y`'s columns missing (`fx`). -/
+def joinLeft [BEq κ] (m : Multiple) (kx : α → Option κ) (ky : β → Option κ)
+    (f : α → β → γ) (fx : α → γ) (xs : Table α) (ys : Table β) : Table γ :=
+  xs.flatMap fun x =>
+    match m.pick (joinMatches kx ky x ys) with
+    | [] => [fx x]
+    | ms => ms.map (f x)
+
+/-- `how = "right"`: the left join of `y` with `x` (`zutable` D54): rows in
+`y`'s order, `multiple` per row of `y`, a row of `y` that matches nothing
+with `x`'s columns missing but its keys (`fy`). -/
+def joinRight [BEq κ] (m : Multiple) (kx : α → Option κ) (ky : β → Option κ)
+    (f : α → β → γ) (fy : β → γ) (xs : Table α) (ys : Table β) : Table γ :=
+  ys.flatMap fun y =>
+    match m.pick (joinMatches ky kx y xs) with
+    | [] => [fy y]
+    | ms => ms.map fun x => f x y
+
+/-- `how = "full"`: the left join, then the rows of `y` no pair has, in
+`y`'s order (`zutable` D54). A row of `y` is told by its position: under
+`multiple = "first"` or `"last"`, a row a row of `x` matched but did not
+pick is one no pair has. -/
+def joinFull [BEq κ] (m : Multiple) (kx : α → Option κ) (ky : β → Option κ)
+    (f : α → β → γ) (fx : α → γ) (fy : β → γ) (xs : Table α) (ys : Table β) :
+    Table γ :=
+  let iys := ys.zipIdx
+  let picked := xs.map fun x =>
+    (x, m.pick (iys.filter fun p => keyMatch (kx x) (ky p.1)))
+  let used := picked.flatMap fun p => p.2.map Prod.snd
+  (picked.flatMap fun p =>
+      match p.2 with
+      | [] => [fx p.1]
+      | ms => ms.map fun q => f p.1 q.1) ++
+    (iys.filter fun p => !used.contains p.2).map fun p => fy p.1
+
+/-- `how = "semi"`: the rows of `x` that match a row of `y`. -/
+def joinSemi [BEq κ] (kx : α → Option κ) (ky : β → Option κ) (xs : Table α)
+    (ys : Table β) : Table α :=
+  xs.filter fun x => !(joinMatches kx ky x ys).isEmpty
+
+/-- `how = "anti"`: the rows of `x` that match no row of `y`. -/
+def joinAnti [BEq κ] (kx : α → Option κ) (ky : β → Option κ) (xs : Table α)
+    (ys : Table β) : Table α :=
+  xs.filter fun x => (joinMatches kx ky x ys).isEmpty
+
+/-- The check of `multiple = "error"`: `zutable` raises
+`zutable_multiple_error` when a row of `xs` matches several rows of `ys`
+(of `y` several of `x` for a right join, which swaps them). -/
+def guardMultiple [BEq κ] (kx : α → Option κ) (ky : β → Option κ)
+    (xs : Table α) (ys : Table β) : Except Failure Unit :=
+  if xs.any fun x => 1 < (joinMatches kx ky x ys).length then .error .multiple
+  else .ok ()
+
+/-! ## Rows as `identical()` compares them
+
+`same()` claims that two queries give the same rows (design §5.4): the
+same values in the same order, compared as R's `identical()` compares
+vectors. -/
+
+/-- A value as `identical()` compares it: a `float64` by `Zt.key64`, every
+`NaN` alike and `-0` as `0`, `NA` apart; on the exact reading, the
+rational. -/
+inductive Key where
+  | int32 (v : Option Int)
+  | float64 (v : Option UInt64)
+  | exact (v : Option Rat)
+  | string (v : Option String)
+  | bool (v : Option Bool)
+  | date (v : Option Date)
+  deriving DecidableEq
+
 end ZuProof

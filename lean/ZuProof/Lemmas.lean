@@ -152,6 +152,16 @@ them over an `Option` (`x.map F64.abs`, a `lean_as()` translation's, design
     Zt.or x y = some true ↔ x = some true ∨ y = some true := by
   rcases x with _ | _ | _ <;> rcases y with _ | _ | _ <;> simp [Zt.or]
 
+/-- `&` and `!` by their operands: a claim `all(!is.na(g))` after a join on
+`g`, or `all(v > 0L & k > 0L)` after joining two filtered tables. -/
+@[zuproof, grind =] theorem Zt.and_eq_some_true (x y : Option Bool) :
+    Zt.and x y = some true ↔ x = some true ∧ y = some true := by
+  rcases x with _ | _ | _ <;> rcases y with _ | _ | _ <;> simp [Zt.and]
+
+@[zuproof, grind =] theorem Zt.not_eq_some_true (x : Option Bool) :
+    Zt.not x = some true ↔ x = some false := by
+  rcases x with _ | _ | _ <;> simp [Zt.not]
+
 /-- A list of rationals whose sum is negative has a negative element. -/
 theorem sum_neg_mem (ys : List Rat) (h : ys.sum < 0) : ∃ v ∈ ys, v < 0 := by
   induction ys with
@@ -232,5 +242,192 @@ theorem ifelse_cases {τ : Type} (c : Option Bool) (y n : Option τ) :
 grind_pattern ifelse_cases => Zt.ifelse c y n
 
 end exact
+
+/-! ## `distinct`, `order`, `limit` and `join()` (Stage 6)
+
+Each step keeps rows of its input, or pairs rows of its two inputs: what a
+claim `all(p)` about its result needs. A sort keeps every row, so `simp`
+rewrites through it; `limit`, `distinct` and a join keep some, so `grind`,
+which the script runs after `simp`, takes a row of the result to the rows
+it came from. -/
+
+section steps
+
+attribute [zuproof] limitAll
+
+/- A `where` after a `select` reads the select's rows: pushed under the
+map, so that two queries that filter before and after a select reach one
+normal form (`same()`, design §5.4). -/
+attribute [zuproof] List.filter_map
+
+/-- A sort reorders its input: the same rows. -/
+@[zuproof, grind =] theorem mem_sort {key : α → κ} {cmp : κ → κ → Ordering}
+    {t : Table α} {r : α} : r ∈ sort key cmp t ↔ r ∈ t :=
+  List.mem_mergeSort
+
+/-- A sort by keys read from the select's input keeps rows of the
+select's result. -/
+theorem mem_of_mem_sortZip {key : α → β → κ} {cmp : κ → κ → Ordering}
+    {u : Table α} {t : Table β} {r : β} (h : r ∈ sortZip key cmp u t) :
+    r ∈ t := by
+  simp only [sortZip, List.mem_map] at h
+  obtain ⟨p, hp, rfl⟩ := h
+  exact (List.of_mem_zip (List.mem_mergeSort.mp hp)).2
+
+grind_pattern mem_of_mem_sortZip => r ∈ sortZip key cmp u t
+
+/-- A row of a limit is a row of its input. -/
+theorem mem_of_mem_limit {n : Nat} {t : Table α} {r : α} (h : r ∈ limit n t) :
+    r ∈ t :=
+  List.mem_of_mem_take h
+
+grind_pattern mem_of_mem_limit => r ∈ limit n t
+
+@[zuproof] theorem length_limit (n : Nat) (t : Table α) :
+    (limit n t).length = min n t.length := by
+  simp [limit]
+
+/-- A row of `distinct` is a row of its input. -/
+theorem mem_of_mem_distinct [BEq κ] {key : α → κ} {t : Table α} {r : α}
+    (h : r ∈ distinct key t) : r ∈ t := by
+  induction t with
+  | nil => simp [distinct] at h
+  | cons x xs ih =>
+    simp only [distinct, List.mem_cons, List.mem_filter] at h
+    rcases h with rfl | ⟨h, _⟩
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (ih h)
+
+grind_pattern mem_of_mem_distinct => r ∈ distinct key t
+
+/-- `distinct`'s keys are each other's distinct: what makes
+`!anyDuplicated()` of the columns it compares provable. -/
+@[zuproof] theorem nodup_map_distinct [BEq κ] [LawfulBEq κ] (key : α → κ)
+    (t : Table α) : ((distinct key t).map key).Nodup := by
+  induction t with
+  | nil => simp [distinct]
+  | cons x xs ih =>
+    simp only [distinct, List.map_cons, List.nodup_cons, List.mem_map,
+      List.mem_filter]
+    refine ⟨?_, ?_⟩
+    · rintro ⟨s, ⟨_, hs⟩, he⟩
+      simp [he] at hs
+    · exact ih.sublist (List.filter_sublist.map key)
+
+/-- Two keys match when both are a value, the same. -/
+@[zuproof, grind =] theorem keyMatch_eq_true [BEq κ] [LawfulBEq κ] {a b : Option κ} :
+    keyMatch a b = true ↔ ∃ v, a = some v ∧ b = some v := by
+  cases a <;> cases b <;> simp [keyMatch]
+  exact ⟨Eq.symm, Eq.symm⟩
+
+/-- `is.na()` reads `isNone` and a key under `na_equal = FALSE` reads
+`isSome`: one fact, for `grind`. -/
+theorem isNone_eq_not_isSome {τ : Type} (o : Option τ) :
+    o.isNone = !o.isSome := by
+  cases o <;> rfl
+
+grind_pattern isNone_eq_not_isSome => o.isNone
+
+theorem mem_of_mem_pick {m : Multiple} {l : List β} {y : β}
+    (h : y ∈ m.pick l) : y ∈ l := by
+  cases m with
+  | first => exact List.mem_of_mem_take h
+  | last => exact List.mem_of_mem_drop h
+  | _ => exact h
+
+/-- A row of a semi join is a row of `x` with a match in `y`. -/
+@[zuproof] theorem mem_joinSemi [BEq κ] {kx : α → Option κ}
+    {ky : β → Option κ} {xs : Table α} {ys : Table β} {r : α} :
+    r ∈ joinSemi kx ky xs ys ↔
+      r ∈ xs ∧ ∃ y ∈ ys, keyMatch (kx r) (ky y) = true := by
+  simp [joinSemi, joinMatches, List.filter_eq_nil_iff]
+
+/-- A row of an anti join is a row of `x` with no match in `y`. -/
+@[zuproof] theorem mem_joinAnti [BEq κ] {kx : α → Option κ}
+    {ky : β → Option κ} {xs : Table α} {ys : Table β} {r : α} :
+    r ∈ joinAnti kx ky xs ys ↔
+      r ∈ xs ∧ ∀ y ∈ ys, keyMatch (kx r) (ky y) = false := by
+  simp [joinAnti, joinMatches, List.isEmpty_iff, List.filter_eq_nil_iff]
+
+/-- A row of an inner join pairs a row of `x` with one of `y` it matches. -/
+theorem mem_joinInner [BEq κ] {m : Multiple} {kx : α → Option κ}
+    {ky : β → Option κ} {f : α → β → γ} {xs : Table α} {ys : Table β} {r : γ}
+    (h : r ∈ joinInner m kx ky f xs ys) :
+    ∃ x ∈ xs, ∃ y ∈ ys, keyMatch (kx x) (ky y) = true ∧ r = f x y := by
+  simp only [joinInner, List.mem_flatMap, List.mem_map] at h
+  obtain ⟨x, hx, y, hy, rfl⟩ := h
+  have hy' := mem_of_mem_pick hy
+  simp only [joinMatches, List.mem_filter] at hy'
+  exact ⟨x, hx, y, hy'.1, hy'.2, rfl⟩
+
+grind_pattern mem_joinInner => r ∈ joinInner m kx ky f xs ys
+
+/-- A row of a left join pairs a row of `x` with one of `y` it matches, or
+is a row of `x` alone. -/
+theorem mem_joinLeft [BEq κ] {m : Multiple} {kx : α → Option κ}
+    {ky : β → Option κ} {f : α → β → γ} {fx : α → γ} {xs : Table α}
+    {ys : Table β} {r : γ} (h : r ∈ joinLeft m kx ky f fx xs ys) :
+    ∃ x ∈ xs, (∃ y ∈ ys, keyMatch (kx x) (ky y) = true ∧ r = f x y) ∨
+      r = fx x := by
+  simp only [joinLeft, List.mem_flatMap] at h
+  obtain ⟨x, hx, h⟩ := h
+  refine ⟨x, hx, ?_⟩
+  split at h
+  · simp at h
+    exact Or.inr h
+  · simp only [List.mem_map] at h
+    obtain ⟨y, hy, rfl⟩ := h
+    have hy' := mem_of_mem_pick (by assumption_mod_cast : y ∈ _)
+    simp only [joinMatches, List.mem_filter] at hy'
+    exact Or.inl ⟨y, hy'.1, hy'.2, rfl⟩
+
+grind_pattern mem_joinLeft => r ∈ joinLeft m kx ky f fx xs ys
+
+/-- A row of a right join pairs a row of `y` with one of `x` it matches,
+or is a row of `y` alone. -/
+theorem mem_joinRight [BEq κ] {m : Multiple} {kx : α → Option κ}
+    {ky : β → Option κ} {f : α → β → γ} {fy : β → γ} {xs : Table α}
+    {ys : Table β} {r : γ} (h : r ∈ joinRight m kx ky f fy xs ys) :
+    ∃ y ∈ ys, (∃ x ∈ xs, keyMatch (ky y) (kx x) = true ∧ r = f x y) ∨
+      r = fy y := by
+  simp only [joinRight, List.mem_flatMap] at h
+  obtain ⟨y, hy, h⟩ := h
+  refine ⟨y, hy, ?_⟩
+  split at h
+  · simp at h
+    exact Or.inr h
+  · simp only [List.mem_map] at h
+    obtain ⟨x, hx, rfl⟩ := h
+    have hx' := mem_of_mem_pick (by assumption_mod_cast : x ∈ _)
+    simp only [joinMatches, List.mem_filter] at hx'
+    exact Or.inl ⟨x, hx'.1, hx'.2, rfl⟩
+
+grind_pattern mem_joinRight => r ∈ joinRight m kx ky f fy xs ys
+
+/-- A row of a full join is a pair, a row of `x` alone or a row of `y`
+alone. -/
+theorem mem_joinFull [BEq κ] {m : Multiple} {kx : α → Option κ}
+    {ky : β → Option κ} {f : α → β → γ} {fx : α → γ} {fy : β → γ}
+    {xs : Table α} {ys : Table β} {r : γ}
+    (h : r ∈ joinFull m kx ky f fx fy xs ys) :
+    (∃ x ∈ xs, (∃ y ∈ ys, keyMatch (kx x) (ky y) = true ∧ r = f x y) ∨
+      r = fx x) ∨ ∃ y ∈ ys, r = fy y := by
+  simp only [joinFull, List.mem_append, List.mem_flatMap, List.mem_map,
+    List.mem_filter] at h
+  rcases h with ⟨p, ⟨x, hx, rfl⟩, h⟩ | ⟨p, ⟨hp, _⟩, rfl⟩
+  · refine Or.inl ⟨x, hx, ?_⟩
+    split at h
+    · simp at h
+      exact Or.inr h
+    · simp only [List.mem_map] at h
+      obtain ⟨q, hq, rfl⟩ := h
+      have hq' := mem_of_mem_pick (by assumption_mod_cast : q ∈ _)
+      simp only [List.mem_filter] at hq'
+      exact Or.inl ⟨q.1, (List.mem_zipIdx hq'.1).2.2 ▸ List.getElem_mem _, hq'.2, rfl⟩
+  · exact Or.inr ⟨p.1, (List.mem_zipIdx hp).2.2 ▸ List.getElem_mem _, rfl⟩
+
+grind_pattern mem_joinFull => r ∈ joinFull m kx ky f fx fy xs ys
+
+end steps
 
 end ZuProof

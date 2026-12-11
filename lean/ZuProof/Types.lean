@@ -56,19 +56,23 @@ instance : LE Date := ⟨fun a b => a.days ≤ b.days⟩
 instance (a b : Date) : Decidable (a < b) := inferInstanceAs (Decidable (a.days < b.days))
 instance (a b : Date) : Decidable (a ≤ b) := inferInstanceAs (Decidable (a.days ≤ b.days))
 
-/-- Why `zutable` gives a step no result: it raises `zutable_value_error`.
-The model computes exact values and checks each step for these (design
-§5.1, §6). -/
+/-- Why `zutable` gives a step no result: it raises `zutable_value_error`,
+or a join's `zutable_multiple_error`. The model computes exact values and
+checks each step for these (design §5.1, §6). -/
 inductive Failure where
   /-- An `int32` result outside `int32Min .. int32Max`. -/
   | int32Overflow
   /-- A `cast()` whose value the target type cannot represent. -/
   | cast
+  /-- A `join()` with `multiple = "error"` whose row matches several rows
+  of the other table: `zutable_multiple_error`. -/
+  | multiple
   deriving Repr, DecidableEq, Inhabited
 
 /-- The failure's name, as the golden files write it. -/
 def Failure.name : Failure → String
   | .int32Overflow => "int32_overflow"
   | .cast => "cast"
+  | .multiple => "multiple"
 
 end ZuProof

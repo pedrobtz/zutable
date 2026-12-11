@@ -18,7 +18,7 @@ one sub-issue per stage.
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | [#19](https://github.com/pedrobtz/zuproof/pull/19) | 2026-12-11 |
 | 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | [#23](https://github.com/pedrobtz/zuproof/pull/23) | 2026-12-11 |
 | 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | [#24](https://github.com/pedrobtz/zuproof/pull/24) | 2026-12-11 |
-| 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
+| 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | [#25](https://github.com/pedrobtz/zuproof/pull/25) | 2026-12-11 |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | | |
 | 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | | |
@@ -592,6 +592,33 @@ queries can be proven to give the same rows or the same total.
 **Exit criteria.**
 
 - The tests exist, compare against the oracles named, and were seen to fail.
+
+**Deviations.**
+
+- `same()` and `same_total()` record a claim about the first query, with
+  a description made from the call, which `check()` of that query checks;
+  the vignette had them as calls that stand alone (design §5.4, Built
+  2026-12-11).
+- An `r()` node in either query of `same()` or `same_total()` is refused
+  (`zuproof_unsupported_error`, kind `same`): comparing two queries'
+  axioms needs D19's tier 2 in R for both (design §5.4).
+- The DuckDB helper now reads `zt_plan()`'s nodes, not the plan record,
+  which a join does not keep (design §7); the core, vocab and float64
+  goldens go through it too.
+- The automatic script needed model lemmas for the new steps (a sort keeps
+  its rows, a row of a limit, `distinct`, `sortZip` or join comes from its
+  inputs, `distinct`'s keys are unique), `grind` facts for `&`, `!`,
+  `isNone` and matching keys, and `List.filter_map` in its simp set
+  (design §5.1).
+- Extra tests: the translations of the new steps run in Lean on every
+  steps golden against `zutable` (`test-translate-lean.R`); snapshots of
+  their Lean source, a sort key from a dropped column, `limit` past
+  `int32` under hostile options, and the refusals of malformed plans and
+  of `r()` in a sort key (`test-translate.R`); claims after each new step
+  proven, and a false claim after a join replayed on both tables
+  (`test-claims.R`); `same()`'s recording, refusals, statement and
+  `identical()` semantics for `NA`, `NaN` and `-0`, and two joins
+  compared (`test-same.R`).
 
 **Design.** [§3](design.md#3-scope),
 [§5.1](design.md#51-the-lean-model-of-zutable),

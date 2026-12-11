@@ -297,6 +297,48 @@ can differ from the model's `pow()` by one unit in the last place
 `Rat`, `sqrt`, `exp`, `log` and `^` have no definition (D20), and
 division by zero is Lean's `0`.
 
+Built 2026-12-11 (Stage 6), in `ZuProof.Table` and `ZuProof.Order`, the
+steps the v0.1.0 plans have left, each read off `zutable`'s executor where
+its design is silent (D4):
+
+- `distinct key t` keeps each row's first occurrence. The translator's
+  key is the row's columns, a `float64` through `Zt.key64`, so `NaN`
+  equals `NaN`, `-0` equals `0` and `NA` stays apart, as `zutable`'s
+  `zt_duplicated_rows()` compares them.
+- `sort key cmp t` is core's stable `List.mergeSort`, so ties keep their
+  order. `cmp` is `lex` of one `keyCmp desc` per key: `NA` last in either
+  direction, and each type's order (`SortKey`): numbers, `false` before
+  `true`, strings by code point (UTF-8 bytes, D45), dates by days, and on
+  `Float` `F64.lt`, which puts `NaN` above every number and `-0` with
+  `0`. A key may read a column the bracket's `select` leaves out
+  (`zutable` §5.3): `sortZip key cmp u t` pairs each result row with the
+  select's input row, one to one, and sorts the pairs.
+- `limit n t` is `t.take n`; `limit = Inf` is `limitAll`, every row.
+  `zutable` takes a whole `n` from 0, or `Inf`.
+- `joinInner`, `joinLeft`, `joinRight`, `joinFull`, `joinSemi`,
+  `joinAnti` (`zutable` §10, D54): a key is an `Option` of the key
+  columns, `none` matching nothing, which is how a row with a missing key
+  is written under `na_equal = FALSE`; under `TRUE`, `NA` matches `NA`.
+  Keys match by value, a `float64` by `Zt.key64`. Pairs come in `x`'s
+  order, then `y`'s within a row of `x`. `Multiple.pick` keeps the first,
+  the last or every match of a row of `x` (of `y`, for a right join,
+  which is the left join of `y` with `x`). A full join is the left join,
+  then the rows of `y` no picked pair has, by position: under `first` or
+  `last`, a row of `y` that a row of `x` matched but did not pick is one
+  of them, as `zutable` gives it. `multiple = "error"` is the check
+  `guardMultiple`, `Failure.multiple`, `zutable_multiple_error`; the
+  exact result pairs every match. The key columns keep `x`'s names and,
+  in a row of `y` alone, take `y`'s values; `suffix` renames the other
+  columns the two sides share, an `x` key included.
+- The lemmas the automatic script needs for a claim about their results
+  (`ZuProof.Lemmas`): a sort keeps its rows (`mem_sort`), and a row of a
+  limit, a `distinct` or a `sortZip` is a row of the input, of a join a
+  pair of matching rows or a row of one side, for `grind`;
+  `nodup_map_distinct` for `!anyDuplicated()` of what `distinct`
+  compares; `keyMatch_eq_true`, `Zt.and`, `Zt.not` and `isNone` facts
+  for `grind`; and `List.filter_map` in the `zuproof` set, so a `where`
+  before or after a `select` reaches one normal form (`same()`, §5.4).
+
 The model is a specification, not an engine: it is written to be read
 next to `zutable`'s design document and to be easy to prove things
 about, not to be fast.
@@ -361,9 +403,9 @@ string with ASCII escapes, `\uHHHH` below U+10000 and UTF-8 above, so the
 file is UTF-8; a date as `ZuProof.Date.mk` of its days. The source is the
 same in every locale and under any `options()`.
 
-Refused with `zuproof_unsupported_error`, naming what: the steps
-`distinct`, `sort`, `limit` and `join` (Stage 6), windows, an `r()`
-node where no column holds it (§5.6), a column of a type outside the model,
+Refused with `zuproof_unsupported_error`, naming what: windows, an
+`r()` node where no column holds it (§5.6; a sort key is one), a column
+of a type outside the model,
 `cast(x, string)` of a `float64` (§5.1), a
 `date_trunc()` unit the model lacks, `upper()` and `lower()` of a constant
 beyond ASCII, and `%in%` with `NA` in its set. A plan of another version
@@ -391,6 +433,19 @@ infinity, has no exact reading: a comment in the file says why, and
 `float64` is ascribed (`(... : Option Float)`), so Lean never infers the
 reading. An exact reading is also written when only a claim computes a
 `float64` (`check()` asks for it).
+
+Built 2026-12-11 (Stage 6): `distinct`, `sort` (`order`), `limit` and
+`join` translate to the steps of §5.1. A join's step takes both inputs,
+`step<id> t u`, and a sort whose key reads the select's input takes that
+input's table beside its own (`sortZip`), its checks a `guard` over the
+pairs. Under `multiple = "error"` (not for semi and anti joins), `run`
+first checks `ZuProof.guardMultiple`, with `x` and `y` swapped for a
+right join. The translator recomputes `zutable`'s result columns (keys
+under `x`'s names, `suffix` on the clashes) and refuses, with
+`zuproof_plan_error`, a join node whose columns, keys, `how`,
+`multiple`, `na_equal` or `suffix` are not what it computes or takes, a
+sort with no key or a malformed one, and a `limit` that is not a whole
+number from 0 or `Inf`.
 
 ### 5.3 Where the vocabulary's Lean names live
 
@@ -453,6 +508,35 @@ Built 2026-12-11 (Stage 4), in `R/claims.R`, with the forms D15 fixes;
 - The hypotheses: every NOT NULL column of an input holds no `NA`
   (`r.c.isSome = true`), and each assumption, stated on the input in the
   same forms.
+
+Built 2026-12-11 (Stage 6): `same(q1, q2)` and `same_total(q1, q2, col)`
+are functions that record a claim about `q1`, as `claim()` does, with a
+description made from the call ("same rows as q2", "same total of col as
+q2"), so `check(q1, schema)` checks them with `q1`'s other claims; the
+vignette's sketch, a call that stands alone, became that (decided here,
+since the design gave the forms but not how they are recorded). `q2` must
+take the same arguments, and is recorded as it is when `same()` is called.
+
+- "The same" is `identical()`'s equality on the results: the same columns
+  in order, of the same types (else `zuproof_claim_error`), and per row
+  the same values, `NA` equal to `NA`, `NaN` to `NaN`, `-0` to `0`, `NA`
+  not `NaN`. In Lean each row becomes a `List ZuProof.Key`, a `float64`
+  through `Zt.key64` on `Float` and as the rational on the exact reading,
+  and the two results' lists are equal; in R, `same_rows()`, column by
+  column `identical()`, decides the round trip.
+- `same_total()` compares the queries `q(...)[, .(zuproof_total =
+  sum(col))]` of each, built in R and translated like any query: `sum()`
+  is `zutable`'s, typed by `zutable`.
+- `q2` is translated in a namespace nested in `q1`'s, `<q1>.Other<k>`, with
+  `q1`'s input row structures (`lean_translate()`'s `shared`, matched by
+  input name, since the two plans can number their inputs differently),
+  so the theorem is `∀ t1 ..., hyps → R(query t1 ...) = R(Other1.query
+  ...)`. Tier 2 runs both queries' `run` on each random table and, like a
+  claim, counts a table where either has no result (a value error) as no
+  test.
+- An `r()` node in either query is refused, `zuproof_unsupported_error`
+  of kind `same`: comparing axioms needs the tier-2-in-R path of D19 for
+  two queries, which v0.1.0 does not need.
 
 ### 5.5 Three tiers of checking
 
@@ -768,7 +852,15 @@ The model is executable, so it is also an oracle:
   the tests skip naming the function if `zutable` no longer has it. The
   emitter spells expressions; the helper puts them into one `SELECT` per
   step of the plan record, with `GROUP BY` for `by` and the input row's
-  position for `zutable`'s row order (D22).
+  position for `zutable`'s row order (D22). Since 2026-12-11 (Stage 6)
+  the helper reads `zt_plan()`'s nodes instead of the plan record, which
+  a join does not keep, turning each version 1 expression back into the
+  node the emitter takes; it writes `distinct` as `GROUP BY` of every
+  column, a sort as `row_number()` over the keys (`NULLS LAST`) and the
+  rows' position, `limit` as `LIMIT`, and a join from its matching
+  pairs, `IS NOT DISTINCT FROM` under `na_equal = TRUE`, `multiple`
+  picked by `row_number()` per row, and `multiple = "error"` as a count
+  query run first.
 - Disagreements found, each decided against `zutable` by its design (D4),
   filed there, and left out of the comparison by
   `tests/testthat/helper-golden-known.R`. A test of its own skips naming
@@ -801,6 +893,15 @@ The model is executable, so it is also an oracle:
   translates every golden plan, has Lean compile and run each on the
   golden inputs, and compares the rows Lean prints, with the input Lean
   echoes, to what `zutable`'s local executor returns on that input.
+- The steps goldens (`golden/steps/`, Stage 6) run each `distinct`,
+  `sort`, `limit` and `join` plan on the inputs of
+  `lean/Golden/Steps.lean`: empty tables, tables with rows equal in every
+  column, repeated and `NA` keys, `NaN`, both zeros and both infinities,
+  text beyond ASCII, a row of `x` that matches two rows of `y`, rows that
+  match nothing, the `int32` limits, `limit = 3` at 0, 2, 3 and 4 rows,
+  and seeded random pairs. A golden case records each named input, so a
+  plan of two tables has both; the model's `multiple` error is expected
+  as `zutable_multiple_error`.
 
 This is the "oracle, not coverage" check `zutable`'s assurance standard
 asks for, and it is useful to `zutable` before any user writes a claim.

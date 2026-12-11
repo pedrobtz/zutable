@@ -78,33 +78,111 @@ test_that("lean_source() refuses a schema that is not one", {
   )
 })
 
-test_that("a step the model does not have yet is refused, naming its kind", {
-  s <- translate_schemas()$core
-  queries <- list(
-    sort = function(x) x[, .(g, v), order = v],
-    limit = function(x) x[, .(g, v), limit = 2],
-    distinct = function(x) x[, .(g, v), distinct = TRUE]
+test_that("a sort key may read a column the select leaves out", {
+  s <- translate_schemas()$steps
+  src <- lean_source(function(x) x[v > 0L, .(g), order = desc(v)], s)
+  # Sorted with the rows of the select's input (the filter's, Row1)
+  # beside its own.
+  expect_match(
+    src,
+    "ZuProof.sortZip (fun (u : Row1) (r : Row3) =>",
+    fixed = TRUE
   )
-  for (kind in names(queries)) {
-    cnd <- expect_error(
-      lean_source(queries[[kind]], s),
-      class = "zuproof_unsupported_error"
-    )
-    expect_identical(cnd$kind, kind)
-    expect_identical(cnd$node, 3L)
-    expect_match(
-      conditionMessage(cnd),
-      sprintf("`%s` step", kind),
-      fixed = TRUE
-    )
+  expect_match(src, "u.v", fixed = TRUE)
+  expect_match(src, "step4 t3 t2", fixed = TRUE)
+  # A key the select keeps reads its own row.
+  src <- lean_source(function(x) x[v > 0L, .(g, v), order = desc(v)], s)
+  expect_match(src, "ZuProof.sort (fun (r : Row3) =>", fixed = TRUE)
+})
+
+test_that("limit writes a whole number of rows, or all of them for Inf", {
+  s <- translate_schemas()$steps
+  limit_of <- function(n) {
+    q <- function(x) x[limit = n]
+    body(q) <- substitute(x[limit = N], list(N = n))
+    lean_source(q, s)
   }
-  y <- zutable::schema(g2 = string, w = int32)
-  join_q <- function(x, y) zutable::join(x, y, on = .(g == g2))[, .(v, w)]
+  expect_match(limit_of(0), "ZuProof.limit 0 t", fixed = TRUE)
+  expect_match(limit_of(Inf), "ZuProof.limitAll t", fixed = TRUE)
+  # Past int32 and past 7 digits, as given, whatever the options.
+  withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+  expect_match(limit_of(2147483648), "ZuProof.limit 2147483648 t", fixed = TRUE)
+  expect_match(limit_of(123456789), "ZuProof.limit 123456789 t", fixed = TRUE)
+})
+
+test_that("an r() node in a sort key is refused, naming it", {
+  s <- translate_schemas()$steps
   cnd <- expect_error(
-    lean_source(join_q, list(x = s, y = y)),
+    lean_source(function(x) x[order = r(nchar(g), int32)], s),
     class = "zuproof_unsupported_error"
   )
-  expect_identical(cnd$kind, "join")
+  expect_identical(cnd$kind, "r")
+  expect_match(conditionMessage(cnd), "r(nchar(g), int32)", fixed = TRUE)
+})
+
+test_that("a malformed distinct, sort, limit or join is refused", {
+  s <- translate_schemas()$pairs
+  refused <- function(p) {
+    expect_error(lean_translate(p, "q"), class = "zuproof_plan_error")
+  }
+  p <- zutable::zt_plan(function(x) x[limit = 2], s$x)
+  expect_no_error(lean_translate(p, "q"))
+  for (n in list(2.5, -1, -Inf, NaN, NA_real_, "2", c(1, 2), NULL, TRUE)) {
+    bad <- p
+    bad$nodes[[2L]]["n"] <- list(n)
+    refused(bad)
+  }
+  p <- zutable::zt_plan(function(x) x[order = .(v, desc(g))], s$x)
+  expect_no_error(lean_translate(p, "q"))
+  bad <- p
+  bad$nodes[[2L]]$keys <- list()
+  refused(bad)
+  for (d in list(NA, NULL, "yes", c(TRUE, FALSE))) {
+    bad <- p
+    bad$nodes[[2L]]$keys[[1L]]["desc"] <- list(d)
+    refused(bad)
+  }
+  p <- zutable::zt_plan(function(x) x[, .(g, v), distinct = TRUE], s$x)
+  expect_no_error(lean_translate(p, "q"))
+  bad <- p
+  bad$nodes[[3L]]$schema <- bad$nodes[[3L]]$schema[1L]
+  refused(bad)
+  q <- function(x, y) {
+    zutable::join(x, y, on = .(g == h, v == k), suffix = c(".x", ".y"))
+  }
+  p <- zutable::zt_plan(q, s)
+  expect_no_error(lean_translate(p, "q"))
+  fields <- list(
+    how = list("cross", NA, c("left", "right")),
+    multiple = list("any", NA),
+    na_equal = list(NA, "yes", c(TRUE, TRUE)),
+    suffix = list(".x", c(".a", ".b"))
+  )
+  for (f in names(fields)) {
+    for (v in fields[[f]]) {
+      bad <- p
+      bad$nodes[[3L]][f] <- list(v)
+      refused(bad)
+    }
+  }
+  ons <- list(
+    list(x = c("g", "v"), y = "h"),
+    list(x = c("g", "v"), y = c("h", "nope")),
+    list(x = c("g", "v"), y = c("k", "h")),
+    list(x = character(), y = character()),
+    NULL
+  )
+  for (on in ons) {
+    bad <- p
+    bad$nodes[[3L]]["on"] <- list(on)
+    refused(bad)
+  }
+  bad <- p
+  bad$nodes[[3L]]$inputs <- 1L
+  refused(bad)
+  bad <- p
+  names(bad$nodes[[3L]]$schema)[[2L]] <- "other"
+  refused(bad)
 })
 
 test_that("a window is refused, naming its kind", {

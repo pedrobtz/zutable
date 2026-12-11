@@ -108,7 +108,8 @@ golden_columns <- function(set, plan, case, engine) {
 }
 
 # Runs a golden case on an engine: list(result) or list(error), where
-# error is the condition's class (local) or message (duckdb). zutable
+# error is the condition's class (local) or message (duckdb). The case's
+# inputs are the plan's arguments, by name (x, and y for a join). zutable
 # raises no warning of its own; base R's arithmetic inside its vocabulary
 # does (`^` on (-Inf)^1e300, its fmod losing the exponent's parity) and
 # still gives the value the model has, which is what is compared, so a
@@ -119,7 +120,7 @@ golden_run <- function(engine, plan, case, con = NULL, emit = NULL) {
   }
   tryCatch(
     withCallingHandlers(
-      list(result = plan(golden_table(case$input$x))),
+      list(result = do.call(plan, lapply(case$input, golden_table))),
       warning = function(w) {
         if (identical(class(w)[[1L]], "simpleWarning")) {
           invokeRestart("muffleWarning")
@@ -130,10 +131,20 @@ golden_run <- function(engine, plan, case, con = NULL, emit = NULL) {
   )
 }
 
+# The class of the error zutable raises where the model has no result:
+# a join's `multiple = "error"` matching several rows, or a value error.
+golden_error_class <- function(failure) {
+  if (identical(failure, "multiple")) {
+    "zutable_multiple_error"
+  } else {
+    "zutable_value_error"
+  }
+}
+
 # How an engine's outcome differs from the golden case on `columns`, one
 # line each; character() when it agrees. Where the model has no result
-# (zutable raises a value error), the local executor must raise
-# zutable_value_error and DuckDB an error.
+# (zutable raises a value error, or a join's multiple error), the local
+# executor must raise that error's class and DuckDB an error.
 golden_outcome_diff <- function(engine, run, case, columns = NULL) {
   if (!is.null(case$error)) {
     if (is.null(run$error)) {
@@ -143,10 +154,9 @@ golden_outcome_diff <- function(engine, run, case, columns = NULL) {
         engine
       ))
     }
-    if (
-      identical(engine, "local") && !identical(run$error, "zutable_value_error")
-    ) {
-      return(sprintf("expected zutable_value_error, got %s", run$error))
+    want <- golden_error_class(case$error)
+    if (identical(engine, "local") && !identical(run$error, want)) {
+      return(sprintf("expected %s, got %s", want, run$error))
     }
     return(character())
   }
@@ -231,4 +241,37 @@ golden_case_count <- function(set, engine) {
     }
   }
   n
+}
+
+# Every golden of a set run on an engine and compared with the Lean model's
+# rows or error; returns how many cases were compared.
+golden_compare_set <- function(set, engine, con = NULL, emit = NULL) {
+  compared <- 0L
+  for (path in golden_files(set)) {
+    g <- read_golden(path)
+    plan <- golden_plans[[set]][[g$plan]]
+    for (case in g$cases) {
+      columns <- golden_columns(set, g$plan, case, engine)
+      if (is.null(columns)) {
+        next
+      }
+      run <- golden_run(engine, plan, case, con, emit)
+      d <- suppressMessages(golden_outcome_diff(engine, run, case, columns))
+      expect(
+        length(d) == 0L,
+        sprintf(
+          "%s %s on %s differs from the Lean model:\n%s\n%s",
+          g$plan,
+          case$table,
+          engine,
+          paste(d, collapse = "\n"),
+          run$sql %||% ""
+        )
+      )
+      compared <- compared + 1L
+    }
+  }
+  # Every case but those a known zutable issue covers whole.
+  expect_identical(compared, golden_case_count(set, engine))
+  compared
 }
