@@ -3,7 +3,7 @@
 # R tarball (`^lean$` in .Rbuildignore).
 name = "zuproof"
 version = "0.1.0"
-defaultTargets = ["ZuProof", "gen_golden", "Test"]
+defaultTargets = ["ZuProof", "zuproof_kernel", "gen_golden", "Test"]
 testDriver = "Test"
 
 # D13: Lean core and Plausible, at the tag lean-toolchain pins.
@@ -15,6 +15,13 @@ rev = "v4.36.0"
 # The model: what a generated project depends on.
 [[lean_lib]]
 name = "ZuProof"
+
+# What Lean's kernel says about a proof, for check(): it checks a hand
+# proof against the claim's statement and lists a proof's axioms, reading
+# no message a user's file could print (design §5.7).
+[[lean_exe]]
+name = "zuproof_kernel"
+root = "ZuProofKernel"
 
 # The test plans and the golden writer: test code, not part of the model.
 [[lean_lib]]
