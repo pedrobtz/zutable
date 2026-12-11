@@ -50,7 +50,10 @@ report. Stage 5b translates `r()` nodes at the three levels of design
 §5.6 (D17 to D19, D21): an axiom of whole columns, tested in `zutable`;
 `lean_as()` with `check(lean = )`, the user's Lean directory; a
 vocabulary body; each translation tested on 10000 inputs before any
-proof. The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
+proof. Stage 6 adds `distinct`, `sort`, `limit` and `join()` to the model
+and the translator, checked against both executors on the steps goldens,
+and exports `same()` and `same_total()` (design §5.4). The roadmap in
+`.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -114,8 +117,9 @@ The translator (design §5.2), Stage 3:
   `lean_translate(plan, name)`. `lean_translate()` is the entry point the
   later stages and the golden tools use: it refuses an unknown plan
   version, then folds over the nodes, dispatching on `kind`
-  (`lean_filter()`, `lean_project()`, `lean_aggregate_step()`), and
-  translates expressions in `lean_expr()` (column, literal, call; calls in
+  (`lean_filter()`, `lean_project()`, `lean_aggregate_step()`, and from
+  Stage 6 `lean_distinct()`, `lean_sort()`, `lean_limit()`,
+  `lean_join()`), and translates expressions in `lean_expr()` (column, literal, call; calls in
   `lean_call()` and `lean_aggregate_call()`). Each reading of `float64`
   (`lean_reading()`, "float" or "exact", Stage 5a) is one fold: a plan
   whose steps compute or carry a `float64` gets the exact one too, in
@@ -124,7 +128,9 @@ The translator (design §5.2), Stage 3:
   reading` comment and `exact_refusal` (kind `exact`). A `float64` key
   groups on `Float` by `Zt.key64`, its column the group's first value. It
   returns the namespace's lines, the vocabulary entries the plan calls,
-  its input and result row structures, and `exact`.
+  its input and result row structures, and `exact`. With `shared`
+  (Stage 6) it translates the second query of `same()` in a namespace
+  nested in the first's, on the first's input rows, matched by name.
 - `R/lean-text.R`: how values and names are spelled in Lean, from bits and
   code points (`lean_value()`, `lean_string()`, `lean_ident()`,
   `lean_fields()`, `lean_cell()`, `lean_rat()` a double as an exact
@@ -160,7 +166,10 @@ The translator (design §5.2), Stage 3:
 Claims and checking (design §5.4 to §5.8), Stage 4:
 
 - `R/claims.R`: `claim()` and `assume()` record into `claims_registry` by
-  the name the query is passed by. `claim_typed()` has `zutable` type a
+  the name the query is passed by; from Stage 6 so do `same()` and
+  `same_total()` (`claim_pair()`, forms `same` and `same_total`,
+  `claim_total()` the query of a total), whose statement `pair_lean()`
+  writes (rows as `ZuProof.Key` lists), and `same_rows()` decides in R. `claim_typed()` has `zutable` type a
   claim's arguments, as the last `project` of `q(...)[, .(...)]`;
   `claims_lean()` writes the statements (D15: `p r = some true`, keys as
   `Nodup` of an `Option` tuple, NOT NULL columns and assumptions as
@@ -180,7 +189,10 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   `User` library in `lean_lakefile()`), `Diff.lean` before any proof, and
   for a query with a level-1 node `Sample.lean` and tier 2 in R
   (`check_tier2_r()`, `check_shrink_r()`, the claim's `note`) instead of
-  `TestN`; the report's `translations` and `glosses`.
+  `TestN`; the report's `translations` and `glosses`. From Stage 6:
+  `check_sides()` translates the second query of each `same()` claim as
+  `Other<k>` in `Query.lean`, and `check_replay_pair()` runs both queries
+  on a counterexample.
 - `R/axioms.R`: `axioms_read()`, the set `#print axioms` printed for a
   theorem (each proof file prints its own, after `end <ns>`), and how the
   report lists it (`axioms_beyond_lean()`, `axioms_describe()`, the
@@ -201,7 +213,10 @@ Plausible `v4.36.0` (D13):
   the `int32` range, `Date`,
   `Failure`), `Row` (`Cell`, `Column`, the class `Row`), `Table` (`Table`,
   `filter`, `project`, `aggregate`, `aggregateAll`, `aggregateHaving`,
-  `aggregateAllHaving`, `groups`, `guard`, `firstFail`), `RNode` (a
+  `aggregateAllHaving`, `groups`, `guard`, `firstFail`; Stage 6:
+  `distinct`, `sort`, `sortZip`, `limit`, `limitAll`, the joins with
+  `Multiple` and `guardMultiple`, and `Key`, a value as `identical()`
+  compares it), `Order` (`SortKey`, `keyCmp`, `lex`), `RNode` (a
   level-1 `r()` node's column by position: `rCell`, `filterIdx`,
   `projectIdx`, `guardIdx`), `Zt` (the
   vocabulary: `Zt/Arith`, `Compare`,
@@ -215,10 +230,11 @@ Plausible `v4.36.0` (D13):
   inputs, D21's edge grid then random bits, and `run`, which prints them
   with a definition's outputs). `ZuProof` imports Plausible.
 - `Golden/` test code: `Write` (golden files as R source, re-exporting
-  `ZuProof.RSource`; `TPlan`, a translated plan as the generator runs it), `Core`,
-  `Vocab` and `Float64` (the input tables of the Stage 1, 2 and 5a
-  plans), `Gen/Core`, `Gen/Vocab` and `Gen/Float64` (the plans, generated
-  by `tools/golden-plans.R`: never edit them).
+  `ZuProof.RSource`; `TPlan`, a translated plan of one or two named
+  inputs as the generator runs it), `Core`, `Vocab`, `Float64` and
+  `Steps` (the input tables of the Stage 1, 2, 5a and 6 plans; `Steps`
+  pairs `x` and `y` for joins), `Gen/*` (the plans, generated by
+  `tools/golden-plans.R`: never edit them).
 - `GenGolden.lean` the `gen_golden` executable; `Test/` the Lean tests,
   which pass when they build (`Test/Float`: the kernel computes IEEE
   rounding, so a law axiom on `float64_exact` would prove `False`, D16;
@@ -325,6 +341,20 @@ a space and `é`), `dir_fingerprint()`, `diff_inputs_fixture()`
 (`helper-lean-as.R`), `project_axioms()` (`helper-check.R`) and the
 `post` argument of `expect_lean_runs_as_zutable()`
 (`helper-lean-run.R`).
+
+Stage 6 adds `golden/steps/` and `test-golden-steps.R` (`distinct`,
+`sort`, `limit` and `join()` against the local executor and DuckDB; a
+case records each named input, so a join's has `x` and `y`), the steps
+plans in `test-translate-lean.R`, and `test-same.R` (`same()`'s
+recording, refusals and statement; Lean: rewrites proven, false ones
+replayed through `zutable` with both queries, two joins, `identical()`'s
+`NA`, `NaN` and `-0`). `helper-duckdb.R` composes SQL from `zt_plan()`'s
+nodes (`duck_plan_sql()`, `duck_join_sql()`) for every set,
+`golden_run()` passes each input by name, `golden_schema()` gives a
+golden input's schema, `golden_compare_set()` compares a whole set on an
+engine, and `lean_harness()` runs plans of two inputs. `same_schema()`
+(`helper-check.R`) and `axioms_fixture()` (`helper-axioms.R`) live in
+helpers because the shuffle reorders a test file's top-level code.
 
 ## Continuous integration
 

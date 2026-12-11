@@ -53,3 +53,22 @@
   on the inputs reversed. A difference stops `check()` with a
   `zuproof_translation_error` naming the input and both outputs. A claim
   calling `r()` is refused.
+* `distinct`, `order`, `limit` and `zutable::join()` are in the model and
+  the translator (#8): `distinct` keeps each row's first occurrence,
+  comparing a `float64` as `zutable` does (`NaN` with `NaN`, `-0` with
+  `0`); `order` is stable, `NA` last either way, `NaN` above every
+  number, and may read a column the `select` leaves out; `limit` takes a
+  whole number of rows, or `Inf`; joins are inner, left, right, full, semi
+  and anti, with `multiple` (`"all"`, `"first"`, `"last"`, `"error"`,
+  which stops `run` as `zutable_multiple_error` stops `zutable`) and
+  `na_equal`. Each is checked against both of `zutable`'s executors on
+  golden tables with ties, duplicate keys, `NA`, `NaN` and `-0`. Claims
+  about their results are proven by the automatic script with new model
+  lemmas, and a counterexample of a query of two tables replays through
+  `zutable` on both.
+* `same(q1, q2)` claims that two queries give the same rows, in order, for
+  every input, compared as `identical()` compares them; `same_total(q1,
+  q2, col)` that they give the same total of `col`. Both are claims about
+  `q1`, which `check(q1, schema)` proves, tests, or finds false with a
+  counterexample on which `zutable` gives the two queries different rows
+  (#8). Queries with different columns, or an `r()` node, are refused.
