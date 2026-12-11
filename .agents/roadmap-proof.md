@@ -21,7 +21,7 @@ one sub-issue per stage.
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | [#25](https://github.com/pedrobtz/zuproof/pull/25) | 2026-12-11 |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | [#30](https://github.com/pedrobtz/zuproof/pull/30) | 2026-12-11 |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | [#31](https://github.com/pedrobtz/zuproof/pull/31) | 2026-12-11 |
-| 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | | |
+| 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | [#32](https://github.com/pedrobtz/zuproof/pull/32) | 2026-12-11 |
 | 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuproof/issues/12) | | |
 | 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuproof/issues/13) | | |
 <!-- markdownlint-enable MD013 -->
