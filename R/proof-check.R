@@ -141,7 +141,7 @@
 #'   `check()` adds it to its Lake project as a library and imports every
 #'   module in it but those under `Proofs/`, the proofs by hand, writing
 #'   nothing there; the build output stays in the project. Each module's
-#'   path outside `Proofs/` must be ASCII Lean identifiers
+#'   path outside `Proofs/` must be ASCII Lean identifiers, none `_` alone
 #'   (`Risk/Loss.lean` is `Risk.Loss`), and its first part none of the
 #'   roots Lean, Plausible and zuproof's project take: `Lean`, `Init`,
 #'   `Std`, `Lake`, `Plausible`, `ZuProof`, `Checks`, `Golden`, `Test` and
@@ -206,6 +206,7 @@ check <- function(
 ) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
+  lean_check_query_name(name, call)
   tests <- check_whole(tests, "tests", 1, call)
   if (!is.null(seed)) {
     seed <- check_whole(seed, "seed", 0, call)
@@ -959,7 +960,9 @@ user_lean <- function(lean, call = NULL) {
     NA
   )
   module_name <- function(p) {
-    all(grepl("^[A-Za-z_][A-Za-z0-9_']*$", p)) && !any(p %in% lean_tokens)
+    all(grepl("^[A-Za-z_][A-Za-z0-9_']*$", p)) &&
+      !any(p == "_") &&
+      !any(p %in% lean_tokens)
   }
   proofs <- sort(
     vapply(

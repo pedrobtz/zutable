@@ -12,7 +12,7 @@ call it.}
 
 \item{name}{The Lean definition's full name, such as \code{"Risk.loss"}: one
 string, Lean identifiers of ASCII letters, digits, \verb{_} and \verb{'}, joined
-by dots.}
+by dots, none of them \verb{_} alone, which Lean reads as a hole.}
 
 \item{type}{The signature, not evaluated: the result type called on the
 argument types, as \code{float64(float64, int32)}, among \code{bool}, \code{int32},

@@ -215,3 +215,41 @@ test_that("the Lean tokens the translator quotes are Lean's identifier-like toke
   expect_identical(out$status, 0L)
   expect_setequal(out$output, lean_tokens)
 })
+
+test_that("the namespaces a query's name cannot take are Lean's root namespaces (#41)", {
+  dir <- lean_built()
+  out <- lean_run(
+    dir,
+    c(
+      "import ZuProof",
+      "open Lean in",
+      "#eval show CoreM Unit from do",
+      "  let aux (c : String) : Bool :=",
+      "    c.startsWith \"_\" || c == \"eq_def\" || c == \"congr_simp\" ||",
+      "      [\"match_\", \"eq_\", \"proof_\"].any fun p =>",
+      "        let r := (c.drop p.length).toString",
+      "        c.startsWith p && !r.isEmpty && r.all Char.isDigit",
+      "  let mut roots : Std.HashSet String := {}",
+      "  for (n, _) in (<- getEnv).constants.toList do",
+      "    match n.components with",
+      "    | .str .anonymous s :: .str .anonymous c :: _ =>",
+      "      if !aux c then roots := roots.insert s",
+      "    | .str .anonymous s :: _ :: _ => roots := roots.insert s",
+      "    | _ => pure ()",
+      "  for s in roots.toList do IO.println s"
+    )
+  )
+  expect_identical(out$status, 0L)
+  expect_setequal(out$output, lean_roots)
+  # A query of each name the review found failing, refused for that.
+  q <- function(t) t[v > 0L, .(v)]
+  s <- zutable::schema(v = int32)
+  for (name in c("Id", "StateT", "ReaderT", "ExceptT", "EStateM", "Task")) {
+    expect_true(name %in% lean_roots, label = name)
+    src <- lean_file(lean_translate(zutable::zt_plan(q, s), "q"))
+    src <- gsub("namespace q\n", sprintf("namespace %s\n", name), src)
+    src <- gsub("end q\n", sprintf("end %s\n", name), src)
+    got <- lean_run(dir, strsplit(src, "\n", fixed = TRUE)[[1L]])
+    expect_false(identical(got$status, 0L), label = name)
+  }
+})

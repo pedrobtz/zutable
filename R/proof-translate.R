@@ -21,6 +21,11 @@
 #'   raises a value error (an `int32` result out of range, a `cast()` that
 #'   cannot represent its value).
 #'
+#' The namespace is the query's own: a query named after a namespace Lean
+#' already declares names in, such as `Id`, `StateT`, `Task`, `Nat` or
+#' `Lean`, is refused with an error of class `zuproof_unsupported_error`,
+#' here and by [claim()], [assume()], [same()] and [check()].
+#'
 #' A query whose steps compute or carry a `float64` has a second reading,
 #' in the namespace `Exact`: the same structures, steps and `query` with
 #' `float64` read as exact rationals (`Rat`), and beside it `exactRow1`,
@@ -222,6 +227,8 @@ lean_translate <- function(
   ns <- lean_ident(name, "the query's name")
   if (!is.null(shared)) {
     ns <- paste0(shared$parent, ".", ns)
+  } else {
+    lean_check_query_name(name)
   }
   rs <- r_nodes_new(env)
   fl <- lean_reading(nodes, "float", rs, shared)

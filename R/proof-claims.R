@@ -68,6 +68,7 @@ claim <- function(q, description, expr) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   claim_check_query(q, call)
+  lean_check_query_name(name, call)
   if (
     !is.character(description) ||
       length(description) != 1L ||
@@ -95,6 +96,7 @@ assume <- function(q, expr) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   claim_check_query(q, call)
+  lean_check_query_name(name, call)
   if (length(formals(q)) != 1L) {
     zuproof_abort(
       "unsupported",
@@ -204,6 +206,7 @@ claim_pair <- function(e1, e2, q1, q2, col, call, env) {
   other <- query_name(e2, call)
   claim_check_query(q1, call)
   claim_check_query(q2, call)
+  lean_check_query_name(name, call)
   text <- claim_text(call)
   args1 <- names(formals(q1))
   args2 <- names(formals(q2))

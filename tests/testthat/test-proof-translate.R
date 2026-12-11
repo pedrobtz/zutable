@@ -50,6 +50,47 @@ test_that("lean_source() names the namespace after the query", {
   )
 })
 
+test_that("a query named after a namespace Lean already has is refused (#41)", {
+  withr::defer(claims_clear())
+  local_no_toolchain()
+  s <- translate_schemas()$core
+  q <- function(x) x[, .(n = count()), by = g]
+  # Lean's prelude declares `<name>.run` for the first five, and `Task`'s
+  # names change what the query's own resolve to; `Nat` and `Lean` compile,
+  # but are namespaces Lean has too.
+  for (name in c("Id", "StateT", "ReaderT", "ExceptT", "EStateM", "Task",
+                 "Nat", "Lean", "Plausible", "ZuProof", "ForIn'")) {
+    assign(name, q)
+    sym <- as.name(name)
+    for (e in list(
+      bquote(lean_source(.(sym), s)),
+      bquote(claim(.(sym), "d", all(n > 0L))),
+      bquote(assume(.(sym), all(n > 0L))),
+      bquote(same(.(sym), q)),
+      bquote(check(.(sym), s))
+    )) {
+      cnd <- expect_error(
+        eval(e),
+        class = "zuproof_unsupported_error",
+        label = deparse(e)
+      )
+      expect_identical(cnd$kind, "name", label = deparse(e))
+      expect_identical(cnd$name, name, label = deparse(e))
+    }
+  }
+  expect_identical(ls(claims_registry), character())
+  # The same names inside the query's namespace, or nested under another
+  # query's for same(), are its own: they are not refused.
+  Row <- q
+  expect_match(lean_source(Row, s), "namespace Row\n")
+  # Nor is a root that holds only what Lean generates for a definition
+  # (`inline.eq_1`).
+  inline <- q
+  expect_match(lean_source(inline, s), "namespace inline\n")
+  q2 <- q
+  expect_silent(same(q2, StateT))
+})
+
 test_that("lean_source() takes a schema or a list of them by argument", {
   s <- translate_schemas()$core
   q <- function(x) x[f]

@@ -26,7 +26,7 @@ records it.}
 \code{check()} adds it to its Lake project as a library and imports every
 module in it but those under \verb{Proofs/}, the proofs by hand, writing
 nothing there; the build output stays in the project. Each module's
-path outside \verb{Proofs/} must be ASCII Lean identifiers
+path outside \verb{Proofs/} must be ASCII Lean identifiers, none \verb{_} alone
 (\code{Risk/Loss.lean} is \code{Risk.Loss}), and its first part none of the
 roots Lean, Plausible and zuproof's project take: \code{Lean}, \code{Init},
 \code{Std}, \code{Lake}, \code{Plausible}, \code{ZuProof}, \code{Checks}, \code{Golden}, \code{Test} and

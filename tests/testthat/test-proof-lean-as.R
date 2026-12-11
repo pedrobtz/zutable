@@ -24,6 +24,11 @@ test_that("lean_as() records a translation by the function's name, a repeat repl
   expect_output(print(rec), "two.*A.b_1'.*int32\\(int32, string\\)")
   rec <- zuproof::lean_as(two, "A.b", type = date(date, bool))
   expect_identical(rec$args, c("date", "bool"))
+  # `_` starts a part, but is not one on its own (#41).
+  for (name in c("_x.b", "A._b", "A.__", "A.b_")) {
+    rec <- lean_as(two, name, type = int32(int32, string))
+    expect_identical(rec$definition, name)
+  }
 })
 
 test_that("lean_as() refuses what is not a function, a Lean name or a signature", {
@@ -51,7 +56,12 @@ test_that("lean_as() refuses what is not a function, a Lean name or a signature"
     "A b",
     "A.é",
     "A.def",
-    "A.«b»"
+    "A.«b»",
+    # Lean reads `_` as a hole (#41).
+    "_",
+    "_.b",
+    "A._",
+    "A._.b"
   )
   for (b in bad_names) {
     expect_error(lean_as(f, b, float64(float64)), class = "zuproof_type_error")
@@ -333,7 +343,11 @@ test_that("check() refuses a lean directory that is not one, or modules Lean can
     "1A.lean",
     "Checks.lean",
     "ZuProof/X.lean",
-    "A/b-c.lean"
+    "A/b-c.lean",
+    # Lean reads `_` as a hole (#41).
+    "_.lean",
+    "_/X.lean",
+    "A/_.lean"
   )) {
     dir <- withr::local_tempdir()
     path <- file.path(dir, bad)

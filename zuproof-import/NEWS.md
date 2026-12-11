@@ -14,7 +14,8 @@ the properties you claim about its result there.
   and the whole of `zutable`'s vocabulary on them. Each step and function
   is checked against both of `zutable`'s executors, local and DuckDB, on
   golden tables. Steps the model does not have are refused with a
-  `zuproof_unsupported_error`.
+  `zuproof_unsupported_error`, and so is a query named after a namespace
+  Lean already has (`Id`, `StateT`, `Task`, ...), which would not compile.
 * `r()` nodes, which call R code, are by default an axiom, a function of
   the columns they read. A function whose body is one expression of
   `zutable`'s vocabulary is translated as that expression, and
