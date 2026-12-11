@@ -18,7 +18,7 @@ one sub-issue per stage.
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | [#19](https://github.com/pedrobtz/zuproof/pull/19) | 2026-12-11 |
 | 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | [#23](https://github.com/pedrobtz/zuproof/pull/23) | 2026-12-11 |
 | 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | [#24](https://github.com/pedrobtz/zuproof/pull/24) | 2026-12-11 |
-| 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | 2026-12-11 |
+| 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | [#25](https://github.com/pedrobtz/zuproof/pull/25) | 2026-12-11 |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | | |
 | 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | | |
