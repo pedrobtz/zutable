@@ -52,8 +52,12 @@ report. Stage 5b translates `r()` nodes at the three levels of design
 vocabulary body; each translation tested on 10000 inputs before any
 proof. Stage 6 adds `distinct`, `sort`, `limit` and `join()` to the model
 and the translator, checked against both executors on the steps goldens,
-and exports `same()` and `same_total()` (design §5.4). The roadmap in
-`.agents/roadmap.md` takes it to v0.1.0.
+and exports `same()` and `same_total()` (design §5.4). Stage 7 runs the
+design's risk example through all three tiers: a claim proven by hand in
+`Proofs/<query>.lean` of `check(lean = )`'s directory, checked against
+the statement as generated now and reported `broken` when it no longer
+proves it (D27); the Get started vignette runs every chunk that needs no
+toolchain. The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -204,6 +208,20 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   first with no limit, then every run under the limit: a stopped proof
   or test is recorded in the claim's `stopped`, a stopped `Claims` or
   `Diff` build raises `zuproof_lean_error` (field `timeout`).
+  From Stage 7 (D27): `Claims` declares `Claim.«description»` (and
+  `.exact`) per claim, `Checks/<query>.lean` imports it, and a hand proof
+  in `Proofs/<query>.lean` (the lib `UserProofs`) is tried first:
+  `Hands.lean` asks Lean which statement each `Proof.«description»` has,
+  `HandN` (or `HandExactN`) has the kernel check it against the
+  statement; otherwise the claim is `broken`, tested by tier 2 and
+  `false` when that finds a counterexample. The report's `proofs` and per
+  claim `hand` and `tier2`.
+- `R/proofs.R` (Stage 7, D27): `hand_name()` (a description's Lean name,
+  or `zuproof_claim_error`), `hand_plain()`, `hand_alias_write()`,
+  `hand_file()`, the Lean text (`hand_statements()`, `hand_probe_text()`,
+  `hand_check_text()`), `hand_probe_read()`, `hand_mentions()` (which
+  claims a file that does not build names), and the report's
+  `hand_why()` and `hand_error_lines()`.
 - `R/axioms.R`: `axioms_read()`, the set `#print axioms` printed for a
   theorem (each proof file prints its own, after `end <ns>`), and how the
   report lists it (`axioms_beyond_lean()`, `axioms_describe()`, the
@@ -244,7 +262,9 @@ Plausible `v4.36.0` (D13):
   tables and the `#zuproof` lines `check()` reads; `Sample.tables`, the
   tables tier 2 in R runs), `Differential` (the differential test's
   inputs, D21's edge grid then random bits, and `run`, which prints them
-  with a definition's outputs). `ZuProof` imports Plausible.
+  with a definition's outputs), `Hand` (`probe`, which says whether a
+  hand proof has the claim's statement as its type, Stage 7).
+  `ZuProof` imports Plausible.
 - `Golden/` test code: `Write` (golden files as R source, re-exporting
   `ZuProof.RSource`; `TPlan`, a translated plan of one or two named
   inputs as the generator runs it), `Core`, `Vocab`, `Float64` and
@@ -255,7 +275,7 @@ Plausible `v4.36.0` (D13):
   which pass when they build (`Test/Float`: the kernel computes IEEE
   rounding, so a law axiom on `float64_exact` would prove `False`, D16;
   `Test/Differential`: the differential inputs' count and order, and
-  `rCell`).
+  `rCell`; `Test/Hand`: the probe's four answers).
 
 ## Invariants that are easy to break
 
@@ -269,8 +289,10 @@ Plausible `v4.36.0` (D13):
   output goes to the cache project. No proof runs before the
   differential test of every translated `r()` node passed (D21), and a
   query with a level-1 node is never tested in Lean, whose axioms
-  cannot run (D19).
-  Until Stage 5a it lists no axioms at all.
+  cannot run (D19). `Proofs/` is the user's too: `check()` regenerates
+  the statements and never touches the proofs, and a hand proof is
+  proven only when Lean's kernel checks it against the current
+  statement, with its `#print axioms` (`sorryAx` included) listed (D27).
 - Nothing installs from `check()`, tests or examples (D14). Tests that
   look for a toolchain isolate `HOME`, `ELAN_HOME` and `PATH`
   (`local_no_toolchain()`), never this machine's `~/.elan`.
@@ -383,6 +405,19 @@ one (not Windows), and a real proof stopped at 5 s; in `test-claims.R`,
 `timeout`'s refusals. Helpers: `sleeping_lake()` and `scripted_lake()`
 (`helper-lean.R`). `check()`'s log starts with `build ZuProof`.
 
+Stage 7 adds `test-proofs.R`: descriptions as Lean names and their
+refusal, the alias file, `Claims.lean`'s statements, `user_lean()` with
+`Proofs/`, `hand_mentions()`, the order of Lake runs and the report for
+each hand outcome with `scripted_lake()`; Lean: design §1's risk query
+through the three tiers, its hand proof checked (axioms against
+`project_axioms()`) and broken after a query change, then proven again,
+a proof of the statement before an `assume()`, one surviving a change,
+one on the exact reading, one with `sorry`, and a change that makes the
+claim false; the user's directory byte-identical throughout. Helpers:
+`risk_schema()`, `risk_query()`, `local_proofs()` and `proof_file()`
+(`helper-proofs.R`); the hand proof is
+`fixtures/proofs/Proofs/loss_by_desk.lean`.
+
 ## Continuous integration
 
 Calls the shared r-actions workflows `r-cmd-check.yml`, `coverage.yml`,
@@ -393,7 +428,8 @@ scaffold's own `pkgdown.yaml`. `zutable` is installed by every job from
 `lake build` and `lake test`, sets up R, fails when `tools/golden.sh`
 changes the committed `lean/Golden/Gen/` or goldens, runs
 the Lean tests from R (`test-translate-lean.R`, `test-claims.R`,
-`test-same.R`, `test-axioms.R`, `test-lean-as.R`, `test-toolchain.R`) with
+`test-same.R`, `test-axioms.R`, `test-lean-as.R`, `test-proofs.R`,
+`test-toolchain.R`) with
 `ZUPROOF_LEAN_REQUIRED=true`, and runs
 `tools/lake-timing.R`; it is gated by
 r-actions' `changes.yml` (`skip-ci:lean` skips it). `platforms.yaml`

@@ -657,8 +657,45 @@ vignette runs what it can without a toolchain.
 - The tests exist and were seen to fail.
 - The vignette builds in `R CMD check`.
 
-**Design.** [§1](design.md#1-what-zuproof-is) and
-[§5.5](design.md#55-three-tiers-of-checking).
+**Deviations.**
+
+- The stage stopped before any code: design §5.5 named `Proofs/` but not
+  how a proof reaches its statement (the query's modules are under an
+  MD5 directory), which theorem proves which claim, or what "broken" is.
+  The maintainer decided D27 (2026-12-11): `check()` writes the alias
+  `Checks/<query>.lean` for a query whose name is a plain identifier;
+  the statement is `Claim.«description»` and the proof `theorem
+  Proof.«description»`; broken means the proof no longer proves the
+  statement as generated now, so a proof the change leaves valid stays
+  proven. `broken` is a fifth status, and the hand proof is tried before
+  the automatic script (design §5.5, §11).
+- A description Lean cannot spell in guillemets (one holding `«`, `»` or
+  a control character) is refused by `claim()`, `same()` and
+  `same_total()` with `zuproof_claim_error`, rather than escaped: an
+  escaped name is not one a person can type into a proof (D27).
+- A `lean` directory holding only `Proofs/` is accepted; it was refused
+  for having no module, and its modules are the lib `UserProofs`, which
+  the `User` lib leaves out.
+- Where `Proofs/<query>.lean` does not build, Lean cannot say which
+  claims it proves; a claim the file names (comments left out) is broken,
+  the others are tried as if it had none.
+- The vignette's `check()` chunks stay `eval = FALSE`, with the output
+  `check()` printed, since the vignette builds without Lean (D9); every
+  other chunk runs.
+- Extra tests: the probe that tells a proof of the current statement from
+  one of another, in `lean/Test/Hand.lean`; `check()`'s order of Lake
+  runs and the report for each outcome, with a scripted `lake`
+  (including a hand proof stopped at the time limit); a hand proof of the
+  statement before an `assume()` (type changed, file builds) and one that
+  survives a change of formula; a hand proof on the exact `float64`
+  reading and one with `sorry`, whose `sorryAx` the report lists; a
+  change that makes the claim false, reported `false` with the
+  counterexample replayed through `zutable`; the description refusals
+  and the alias file, in `tests/testthat/test-proofs.R`.
+
+**Design.** [§1](design.md#1-what-zuproof-is),
+[§5.5](design.md#55-three-tiers-of-checking) and
+[D27](design.md#11-decisions).
 
 ## Stage 8 — Assurance
 
