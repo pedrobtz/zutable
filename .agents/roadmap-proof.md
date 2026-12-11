@@ -20,8 +20,8 @@ one sub-issue per stage.
 | 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | [#24](https://github.com/pedrobtz/zuproof/pull/24) | 2026-12-11 |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | [#25](https://github.com/pedrobtz/zuproof/pull/25) | 2026-12-11 |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | [#30](https://github.com/pedrobtz/zuproof/pull/30) | 2026-12-11 |
-| 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | | |
-| 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | | |
+| 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | [#31](https://github.com/pedrobtz/zuproof/pull/31) | 2026-12-11 |
+| 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | [#32](https://github.com/pedrobtz/zuproof/pull/32) | 2026-12-11 |
 | 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuproof/issues/12) | | |
 | 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuproof/issues/13) | | |
 <!-- markdownlint-enable MD013 -->
@@ -772,6 +772,28 @@ vignette runs what it can without a toolchain.
 
 - A full-profile run green on the pull request, and a dispatched one green
   on the merge commit.
+
+**Deviations.**
+
+- The full profile found nothing to fix. Dispatched on `main` at
+  `a82db71` (Stage 8's merge), every leg passed first time:
+  [R-CMD-check](https://github.com/pedrobtz/zuproof/actions/runs/48789958352)
+  (`Status: OK` on macOS, Windows release and devel, Ubuntu release and
+  oldrel-1, `nosuggests`, `nold`, `clang23`, `ubuntu-clang`,
+  `ubuntu-gcc16`),
+  [platforms](https://github.com/pedrobtz/zuproof/actions/runs/48789963589)
+  (`install_elan()` and the Lean tests from R on macOS and Windows, no
+  failures; the skips are the tests that run on the other OS only),
+  [lean](https://github.com/pedrobtz/zuproof/actions/runs/48789969536),
+  [coverage](https://github.com/pedrobtz/zuproof/actions/runs/48789975038)
+  and [assurance](https://github.com/pedrobtz/zuproof/actions/runs/48789979862).
+  No test was added, since no fix was needed.
+- The pull request changes only this file and `CLAUDE.md`, so r-actions'
+  docs-only gate skips its checks even under `full-ci` (the label raises
+  the profile, not the file rules). The full run on the pull request's
+  code is therefore the dispatched one above, on the same tree less these
+  two files; the dispatched run on the merge commit stands as the exit
+  criterion's second half.
 
 **Design.** [§9](design.md#9-testing).
 
