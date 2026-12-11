@@ -22,7 +22,10 @@ the properties you claim about its result there.
   `lean_as(f, "Risk.loss", type = ...)` says that an R function computes a
   definition in your own Lean modules. Either translation is tested against
   R on 10000 inputs, edge cases first, before any proof; a difference stops
-  `check()` with a `zuproof_translation_error`.
+  `check()` with a `zuproof_translation_error`. Where an `r()` node's R
+  code raises an error, or returns a column of the wrong length, `zutable`
+  gives no result, and `check()` counts that input as it counts a value
+  error, keeping R's first error in the report instead of stopping.
 
 ## Claims
 

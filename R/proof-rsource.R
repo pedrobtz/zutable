@@ -142,6 +142,11 @@ rsource_table <- function(spec, row, text) {
     if (!ok) {
       bad(sprintf("column `%s` is not a %s", nm, want[[nm]]))
     }
+    # NA, not NaN, in a NOT NULL column: not an input of the schema (#40).
+    na <- if (is.double(v)) is.na(v) & !is.nan(v) else is.na(v)
+    if (identical(row$nullable[[nm]], FALSE) && any(na)) {
+      bad(sprintf("column `%s` is NOT NULL and holds an NA", nm))
+    }
   }
   df <- as.data.frame(
     cols,

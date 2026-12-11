@@ -22,6 +22,10 @@
 #   `fn`, `definition`, `node`, `reason` ("differs", "not row-wise",
 #   "R error", "lean"), `input` and the outputs (`r_output`,
 #   `lean_output`, `reversed_output`) or `r_error`, `output`.
+# - `r`: R code the query runs (an r() node's) raised an error of its own
+#   on an input check() ran it on. Never raised: kept in the report, as
+#   the claim's `r_error`, the input having no result (zt_try()). Fields
+#   `parent`, the condition, and `input`, the tables.
 zuproof_abort <- function(.kind, .message, ..., .call = NULL) {
   cnd <- structure(
     class = c(

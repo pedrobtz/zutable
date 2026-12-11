@@ -56,7 +56,9 @@ query of several inputs) and \code{replay}: \code{violated}, whether \code{zutab
 result on it violates the claim, and \code{error}, the message of the error
 \code{zutable} raised instead of a result, if any (for \code{\link[=same]{same()}}, also
 \code{raised}, the query it raised in); for a claim tested in \code{zutable},
-\code{note}; \code{assumptions}; \code{seed}; \code{tests}; \code{timeout}; \code{translations}, per
+\code{note}, and \code{r_error}, the first error R code raised on a random
+table, of class \code{zuproof_r_error}, with the condition as its \code{parent}
+and the table as its \code{input}; \code{assumptions}; \code{seed}; \code{tests}; \code{timeout}; \code{translations}, per
 \code{r()} node its \code{text}, \code{level} (1, not modelled; 2, \code{\link[=lean_as]{lean_as()}}; 3,
 its body), \code{definition} and \code{inputs}, the number its differential test
 ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name;
@@ -205,6 +207,12 @@ depend on its values can still be proven, and the others are tested in
 \code{zutable} itself, on random tables drawn as Plausible draws them, since
 Lean cannot run an axiom. Such a claim is never proven by a test, and
 the report notes "tested in zutable; r() not modelled".
+
+Where an \code{r()} node's R code raises an error, or returns a column of
+the wrong length, \code{zutable} gives no result, and the input counts as one
+on which \code{zutable} raises a value error: no claim fails on it. The
+report keeps the first error R code raised on a random table, and says
+so.
 }
 
 \section{Two queries}{

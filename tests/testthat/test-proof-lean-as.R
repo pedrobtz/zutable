@@ -667,6 +667,33 @@ test_that("a level-1 node, true claim: tier 2 in R says tested, with its note, n
   )))
 })
 
+test_that("an r() node that fails or gives the wrong length leaves the other claims' results (#40, Lean)", {
+  local_check_env()
+  s <- zutable::schema(v = int32)
+  q_short <- function(x) x[, .(w = r(v[-1L], int32))]
+  claim(q_short, "w not NA", all(is.na(w) | w > -100L))
+  claim(q_short, "w positive", all(w > 0L))
+  r <- check(q_short, s, seed = 1L, tests = 30L)
+  # Every claim has its result: none was lost to the error.
+  expect_identical(r$status[["w not NA"]], "tested")
+  expect_true(r$status[["w positive"]] %in% c("tested", "false"))
+  expect_null(r$claims[[1L]]$r_error)
+  q_stop <- function(x) {
+    x[, .(w = r(if (anyNA(v)) stop("boom") else v, int32))]
+  }
+  claim(q_stop, "w not NA", all(is.na(w) | w > -100L))
+  claim(q_stop, "w positive", all(w > 0L))
+  r <- check(q_stop, s, seed = 1L, tests = 30L)
+  expect_identical(r$status[["w not NA"]], "tested")
+  expect_identical(r$status[["w positive"]], "false")
+  err <- r$claims[[1L]]$r_error
+  expect_s3_class(err, "zuproof_r_error")
+  expect_identical(conditionMessage(err$parent), "boom")
+  expect_true(anyNA(err$input$x$v))
+  out <- utils::capture.output(print(r))
+  expect_true(any(grepl("boom", out, fixed = TRUE)))
+})
+
 test_that("level-1 nodes read whole columns, and per group in an aggregate, as zutable does (Lean)", {
   dir <- lean_built()
   s <- golden_schemas()$core

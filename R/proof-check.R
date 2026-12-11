@@ -129,6 +129,12 @@
 #' Lean cannot run an axiom. Such a claim is never proven by a test, and
 #' the report notes "tested in zutable; r() not modelled".
 #'
+#' Where an `r()` node's R code raises an error, or returns a column of
+#' the wrong length, `zutable` gives no result, and the input counts as one
+#' on which `zutable` raises a value error: no claim fails on it. The
+#' report keeps the first error R code raised on a random table, and says
+#' so.
+#'
 #' @inheritParams lean_source
 #' @param tests The number of random tables Plausible tries on a claim the
 #'   script does not prove: a whole number from 1.
@@ -168,7 +174,9 @@
 #'   result on it violates the claim, and `error`, the message of the error
 #'   `zutable` raised instead of a result, if any (for [same()], also
 #'   `raised`, the query it raised in); for a claim tested in `zutable`,
-#'   `note`; `assumptions`; `seed`; `tests`; `timeout`; `translations`, per
+#'   `note`, and `r_error`, the first error R code raised on a random
+#'   table, of class `zuproof_r_error`, with the condition as its `parent`
+#'   and the table as its `input`; `assumptions`; `seed`; `tests`; `timeout`; `translations`, per
 #'   `r()` node its `text`, `level` (1, not modelled; 2, [lean_as()]; 3,
 #'   its body), `definition` and `inputs`, the number its differential test
 #'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name;
@@ -502,6 +510,7 @@ check <- function(
         samples
       )
       out$note <- check_r_note
+      out$r_error <- found$r_error
     } else {
       test <- lake(c(
         "lean",
@@ -1543,13 +1552,30 @@ check_replay_pair <- function(sd, schema, tr, counterexample) {
   )
 }
 
-# `expr`, or the condition zutable raises instead of a result: a value
-# error, or a join's multiple error, the model's `Failure`s.
+# `expr`, or the condition raised instead of a result: zutable's own (a
+# value error or a join's multiple error, the model's `Failure`s, or the
+# type error of an r() node's column of the wrong length, which the model
+# reads as no result too, `ZuProof.rCell`), or, for any other error, R
+# code the query ran raising its own (an r() node's), wrapped as a
+# `zuproof_r_error` whose `parent` is that condition (#40). Never raised:
+# no result, on this input alone.
 zt_try <- function(expr) {
   tryCatch(
     expr,
-    zutable_value_error = identity,
-    zutable_multiple_error = identity
+    zutable_error = identity,
+    error = function(cnd) {
+      structure(
+        class = c("zuproof_r_error", "zuproof_error", "error", "condition"),
+        list(
+          message = paste(
+            "R code the query runs raised an error:",
+            conditionMessage(cnd)
+          ),
+          call = NULL,
+          parent = cnd
+        )
+      )
+    }
   )
 }
 
@@ -1851,8 +1877,9 @@ check_zutables <- function(q, schema, tables) {
 
 # Claim `cl` on the inputs `tables` as zutable runs the query: NA when an
 # assumption does not hold on them (the sample is discarded), else TRUE or
-# FALSE, TRUE when zutable raises a value error or a join's multiple error
-# (no result, as Lean's tests count it).
+# FALSE, TRUE when the query gives no result (zt_try(): as Lean's tests
+# count it), with the `zuproof_r_error` as attribute `r_error` when R code
+# raised its own error.
 check_holds_r <- function(q, schema, cl, assumptions, tables) {
   zt <- check_zutables(q, schema, tables)
   for (a in assumptions) {
@@ -1861,30 +1888,46 @@ check_holds_r <- function(q, schema, cl, assumptions, tables) {
     }
   }
   res <- zt_try(do.call(q, zt))
+  if (inherits(res, "zuproof_r_error")) {
+    res$input <- tables
+    return(structure(TRUE, r_error = res))
+  }
   inherits(res, "error") || claim_eval(cl, res)
 }
 
 # Tier 2 in R (D19): claim `cl` on the random tables `samples`, the query
 # run by zutable, r() nodes included. list(status) and, for a false claim,
 # the counterexample, shrunk: rows dropped one at a time while it still
-# meets the assumptions and fails the claim.
+# meets the assumptions and fails the claim; and `r_error`, the first
+# `zuproof_r_error` R code raised on a table (no result there), with the
+# table as its `input`.
 check_tier2_r <- function(q, schema, tr, cl, assumptions, samples) {
   usable <- 0L
+  r_error <- NULL
   for (s in samples) {
     holds <- check_holds_r(q, schema, cl, assumptions, s)
     if (is.na(holds)) {
       next
     }
     usable <- usable + 1L
+    if (is.null(r_error)) {
+      r_error <- attr(holds, "r_error")
+    }
     if (!holds) {
       s <- check_shrink_r(q, schema, cl, assumptions, s)
-      return(list(
-        status = "false",
-        counterexample = if (length(s) == 1L) s[[1L]] else s
+      return(c(
+        list(
+          status = "false",
+          counterexample = if (length(s) == 1L) s[[1L]] else s
+        ),
+        list(r_error = r_error)[!is.null(r_error)]
       ))
     }
   }
-  list(status = if (usable) "tested" else "unknown")
+  c(
+    list(status = if (usable) "tested" else "unknown"),
+    list(r_error = r_error)[!is.null(r_error)]
+  )
 }
 
 check_shrink_r <- function(q, schema, cl, assumptions, tables) {
@@ -1912,7 +1955,8 @@ check_shrink_r <- function(q, schema, cl, assumptions, tables) {
 
 # Runs a counterexample through zutable (the round trip of design §5.5):
 # list(violated, error). `violated` is TRUE when zutable's result on it
-# fails the claim; `error` holds zutable's value error when it gives none.
+# fails the claim; `error` holds the message of the error raised instead
+# of a result (zt_try()), when there is one.
 check_replay <- function(q, schema, tr, counterexample, cl) {
   inputs <- if (is.data.frame(counterexample)) {
     stats::setNames(list(counterexample), tr$inputs[[1L]]$name)
@@ -1977,6 +2021,14 @@ print.zuproof_report <- function(x, ...) {
     }
     if (!is.null(cl$refused)) {
       cat("    no proof: ", conditionMessage(cl$refused), "\n", sep = "")
+    }
+    if (!is.null(cl$r_error)) {
+      cat(
+        "    no result where R code raised an error, as on a random table: ",
+        conditionMessage(cl$r_error$parent),
+        "\n",
+        sep = ""
+      )
     }
     if ("proof" %in% cl$stopped && !identical(cl$status, "proven")) {
       cat("    no proof: ", check_stopped(x$timeout), "\n", sep = "")
