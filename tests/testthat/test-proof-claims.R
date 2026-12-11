@@ -253,7 +253,11 @@ test_that("a ..x value is printed as R source that reads back the same, under an
     1e-20,
     -2.5e300,
     123456789012,
+    # Where R reads decimal without a long double (arm64 macOS, nold),
+    # these need hexadecimal to read back.
     .Machine$double.xmin,
+    2^-1074,
+    -2.5e-310,
     Inf,
     -Inf,
     NaN,

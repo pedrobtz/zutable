@@ -485,6 +485,9 @@ claim_value_text <- function(v) {
         return(text)
       }
     }
+    # R's reader without a long double (arm64 macOS, --disable-long-double)
+    # can miss by a unit near the subnormals: hexadecimal reads back exactly.
+    return(deparse(v, control = "hexNumeric"))
   }
   if (inherits(v, "Date") && length(v) == 1L && !is.na(v)) {
     return(sprintf("as.Date(\"%s\")", format(v, "%Y-%m-%d")))
