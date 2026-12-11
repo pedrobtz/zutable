@@ -41,6 +41,9 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0" id="zutable-010">zutable 0.1.0<a class="anchor" aria-label="anchor" href="#zutable-010"></a></h2>
 <ul><li>Initial CRAN submission.</li>
+<li>A date is whole days within 2^31 - 2 of 1970-01-01, DuckDB’s finite <code>DATE</code>. An infinite date, or one beyond that, is a <code>zutable_value_error</code> on entry, from <code><a href="../reference/vocabulary.html">r()</a></code> and as a caller’s constant, and so is <code>date + int32</code>, <code>date - int32</code> or <code>date_trunc()</code> whose result leaves the range, in both executors. <code>date_trunc()</code> of a date is emitted in DuckDB’s date functions, so it no longer fails there for dates beyond its <code>TIMESTAMP</code> range (<a href="https://github.com/pedrobtz/zutable/issues/128" class="external-link">#128</a>).</li>
+<li>
+<code>upper()</code> and <code>lower()</code> map ASCII letters by their own table, whatever the locale, so <code>upper("i")</code> is <code>"I"</code> under <code>tr_TR.UTF-8</code> too (<a href="https://github.com/pedrobtz/zutable/issues/130" class="external-link">#130</a>).</li>
 <li>
 <code><a href="../reference/zt_plan.html">zt_plan()</a></code> returns the typed plan of a query, a function of its input tables, built from their schemas alone, as a documented list with a version (<a href="https://github.com/pedrobtz/zutable/issues/116" class="external-link">#116</a>).</li>
 <li>In <code>having</code>, an aggregate’s arguments read the group’s input rows and a name outside an aggregate reads the result, in both executors; an aggregate over a column only the result has is an error. An aggregate of a caller’s constant counts the group’s rows in the reference executor too (<a href="https://github.com/pedrobtz/zutable/issues/123" class="external-link">#123</a>, <a href="https://github.com/pedrobtz/zutable/issues/124" class="external-link">#124</a>).</li>

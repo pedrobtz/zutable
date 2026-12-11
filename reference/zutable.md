@@ -43,7 +43,8 @@ A zutable. `is_zutable()` returns `TRUE` or `FALSE`.
 Values enter exactly or not at all: strings are converted to UTF-8, a
 `POSIXct` with no time zone is given `"UTC"` (it already counts from
 1970 in UTC), and a value a type cannot hold, such as a date with a
-fraction of a day or `NA` in a
+fraction of a day, an infinite date or one more than 2^31 - 2 days from
+1970-01-01, or `NA` in a
 [`not_null()`](https://pedrobtz.github.io/zutable/reference/schema.md)
 field, is a `zutable_value_error`.
 

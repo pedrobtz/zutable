@@ -12,10 +12,12 @@ Where R and SQL differ the vocabulary chooses one rule, the same in
 every engine: a double's `NA` is the missing value and `NaN` a value,
 equal to itself and above every number; strings compare by bytes;
 aggregates skip missing values and give `NA` over none; `int32`
-arithmetic that overflows is an error;
-[`paste0()`](https://rdrr.io/r/base/paste.html) gives `NA` when any part
-is `NA`; [`ifelse()`](https://rdrr.io/r/base/ifelse.html) gives `NA` for
-an `NA` condition, while `case()` skips it;
+arithmetic that overflows is an error, and so is date arithmetic or
+truncation that leaves a date's range, 2^31 - 2 days either side of
+1970-01-01; `upper()` and `lower()` map ASCII letters the same in every
+locale; [`paste0()`](https://rdrr.io/r/base/paste.html) gives `NA` when
+any part is `NA`; [`ifelse()`](https://rdrr.io/r/base/ifelse.html) gives
+`NA` for an `NA` condition, while `case()` skips it;
 [`substr()`](https://rdrr.io/r/base/substr.html) takes R's start and
 stop. A literal takes the type of its context when it is exactly
 representable there, so `qty + 1` is `int32` and `day >= "2026-01-01"`
@@ -166,11 +168,13 @@ it takes. T is one type throughout a signature.
 
 - `upper`:
 
-  Also spelt `toupper`. Types: (string) -\> string.
+  ASCII letters alike in every locale; other letters as the platform
+  maps them. Also spelt `toupper`. Types: (string) -\> string.
 
 - `lower`:
 
-  Also spelt `tolower`. Types: (string) -\> string.
+  ASCII letters alike in every locale; other letters as the platform
+  maps them. Also spelt `tolower`. Types: (string) -\> string.
 
 - `substr`:
 

@@ -62,7 +62,10 @@ declared and checked.</p>
 every engine: a double's <code>NA</code> is the missing value and <code>NaN</code> a value,
 equal to itself and above every number; strings compare by bytes;
 aggregates skip missing values and give <code>NA</code> over none; <code>int32</code>
-arithmetic that overflows is an error; <code><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0()</a></code> gives <code>NA</code> when any
+arithmetic that overflows is an error, and so is date arithmetic or
+truncation that leaves a date's range, 2^31 - 2 days either side of
+1970-01-01; <code>upper()</code> and <code>lower()</code> map ASCII letters the same in every
+locale; <code><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0()</a></code> gives <code>NA</code> when any
 part is <code>NA</code>; <code><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse()</a></code> gives <code>NA</code> for an <code>NA</code> condition, while
 <code>case()</code> skips it; <code><a href="https://rdrr.io/r/base/substr.html" class="external-link">substr()</a></code> takes R's start and stop. A literal takes
 the type of its context when it is exactly representable there, so
@@ -157,10 +160,10 @@ the type of its context when it is exactly representable there, so
 <dd><p>Number of characters. Also spelt <code>length</code>. Types: (string) -&gt; int32.</p></dd>
 
 <dt><code>upper</code></dt>
-<dd><p>Also spelt <code>toupper</code>. Types: (string) -&gt; string.</p></dd>
+<dd><p>ASCII letters alike in every locale; other letters as the platform maps them. Also spelt <code>toupper</code>. Types: (string) -&gt; string.</p></dd>
 
 <dt><code>lower</code></dt>
-<dd><p>Also spelt <code>tolower</code>. Types: (string) -&gt; string.</p></dd>
+<dd><p>ASCII letters alike in every locale; other letters as the platform maps them. Also spelt <code>tolower</code>. Types: (string) -&gt; string.</p></dd>
 
 <dt><code>substr</code></dt>
 <dd><p>Characters start to stop, as R's substr(). Types: (string, int32, int32) -&gt; string.</p></dd>

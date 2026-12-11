@@ -93,8 +93,8 @@ to infer one.</p></dd>
     <p>Values enter exactly or not at all: strings are converted to UTF-8, a
 <code>POSIXct</code> with no time zone is given <code>"UTC"</code> (it already counts from
 1970 in UTC), and a value a type cannot hold, such as a date with a
-fraction of a day or <code>NA</code> in a <code><a href="schema.html">not_null()</a></code> field, is a
-<code>zutable_value_error</code>.</p>
+fraction of a day, an infinite date or one more than 2^31 - 2 days from
+1970-01-01, or <code>NA</code> in a <code><a href="schema.html">not_null()</a></code> field, is a <code>zutable_value_error</code>.</p>
     </div>
 
     <div class="section level2">
