@@ -114,6 +114,18 @@ test_that("an r() node is level 2 under lean_as(), 3 for a vocabulary body, else
   # Without an environment to resolve names in, every node is level 1.
   tr <- lean_translate(zutable::zt_plan(q, s), "q")
   expect_true(all(vapply(tr$rnodes, `[[`, 0L, "level") == 1L))
+  # A primitive: its arguments are the columns in the order of the call,
+  # bare and unnamed.
+  lean_as(`%%`, "Fixture.fmod", type = float64(float64, float64))
+  q <- function(t) t[, .(a = r(y %% x, float64), b = r(x %% y, float64))]
+  tr <- lean_translate(zutable::zt_plan(q, s), "q", env = environment())
+  expect_identical(lapply(tr$rnodes, `[[`, "level"), list(2L, 2L))
+  expect_identical(lapply(tr$rnodes, `[[`, "cols"), list(c("y", "x"), c("x", "y")))
+  q <- function(t) t[, .(a = r(`%%`(e1 = y, e2 = x), float64))]
+  expect_error(
+    lean_translate(zutable::zt_plan(q, s), "q", env = environment()),
+    class = "zuproof_type_error"
+  )
 })
 
 test_that("a lean_as() function called on other than its signature's columns is refused", {
