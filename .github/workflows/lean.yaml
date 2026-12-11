@@ -47,7 +47,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The whole history: test-toolchain.R finds the commit check() pins
+      # ZuProof at and compares its lean/ with this one (design §5.8).
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       # The toolchain lean/lean-toolchain pins, installed by elan into
       # ~/.elan without touching a shell profile.
@@ -115,7 +119,9 @@ jobs:
       # (§5.6): the differential test of a translation, level-1 axioms
       # against zutable, tier 2 in R, the user's directory left as it was.
       # same() (D25): rewrites proven, false ones replayed on both queries.
-      # check()'s time limit (D26): a real proof stopped at it. Proofs by
+      # check()'s time limit (D26): a real proof stopped at it. The pinned
+      # ZuProof (§5.8): its commit's lean/ is this one, and check()'s
+      # lakefile resolves to it from GitHub. Proofs by
       # hand (D27): the risk example through all three tiers, a proof
       # broken by a change to the query, the user's directory unchanged.
       # ZUPROOF_LEAN_REQUIRED turns the tests' skip without Lean into a

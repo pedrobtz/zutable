@@ -857,8 +857,8 @@ Built 2026-12-11 (Stage 4). The project is
 the release `lean/` pins, `lakefile.toml` requires `zuproof` from a local
 copy of `lean/` when the option `zuproof.lean_path` or `ZUPROOF_LEAN_PATH`
 names one (the tests and CI use it), and otherwise from
-`github.com/pedrobtz/zuproof`, `subDir = "lean"`, at `main`, until Stage
-10 pins a release tag. Each query's modules are under
+`github.com/pedrobtz/zuproof`, `subDir = "lean"`, at the commit the R
+package pins (`zuproof_lean_rev`, D28). Each query's modules are under
 `Checks/Q<12 hex digits of the MD5 of its name>/` (`Query`, `Claims`,
 `ProofN`, `TestN`), so names beyond ASCII or differing in case only do
 not collide. Beside them, `Checks/<query>.lean`, for a query whose name
@@ -1296,6 +1296,18 @@ has the measurements.
   removed; and noticing a statement that changed while its proof still
   checks would need a fingerprint stored in the user's directory, which
   D17 forbids. Stage 7.
+- **D28.** 2026-12-11. The `ZuProof` a release's `check()` requires is
+  pinned by commit, not by tag: `rev` in the lakefile is the full SHA of
+  a commit of `pedrobtz/zuproof` whose `lean/` is the `lean/` beside the
+  R code, and a test compares the two with `git diff` (lean.yaml clones
+  the whole history so the commit is there). A change to `lean/` is
+  committed first and the pin moved to that commit in a later commit of
+  the same pull request; the repository merges with merge commits only,
+  so the commit stays reachable from the default branch. Reason: the
+  portfolio's rules forbid a stage to tag, and r-universe builds the
+  default branch, so a tag made at release would leave every build
+  between releases naming the previous model; a commit is as immutable
+  as a tag and can name each one. Stage 10.
 
 ## 12. Open questions
 
