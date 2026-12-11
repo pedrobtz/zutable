@@ -59,6 +59,10 @@ raise a value error evaluating an argument (an \code{int32} out of range)
 makes the claim false. The Lean statement says exactly that, for every
 input table of the schema \code{\link[=check]{check()}} is given.
 
+An assumption is about the input of a query of one input table:
+\code{assume()} on a query of several, such as a \code{\link[zutable:join]{zutable::join()}} of two
+tables, is refused with an error of class \code{zuproof_unsupported_error}.
+
 Refused, with an error of class \code{zuproof_claim_error}: any other form,
 an aggregate (\code{sum()}, \code{count()}, ...) inside an argument, and
 \code{anyDuplicated()} with a second argument, for which \code{all_unique()} is

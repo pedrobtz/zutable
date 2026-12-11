@@ -28,7 +28,9 @@ the properties you claim about its result there.
 * `claim()` states a property of a query's result: `all(p)`, `any(p)`,
   `!anyDuplicated(k)` or `all_unique(k1, k2, ...)`, meaning `isTRUE()` of
   it. `assume()` states one of its input, which every claim takes as a
-  hypothesis. Other forms are refused with a `zuproof_claim_error`.
+  hypothesis; it is for a query of one input table, and refuses one of
+  several when called, with a `zuproof_unsupported_error`. Other forms are
+  refused with a `zuproof_claim_error`.
 * `same(q1, q2)` claims that `q2` gives a result wherever `q1` does, with
   the same rows in the same order, compared as `identical()` compares
   them; `same_total(q1, q2, col)` that it gives the same total of `col`.

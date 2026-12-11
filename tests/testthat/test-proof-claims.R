@@ -54,7 +54,7 @@ test_that("claim() and assume() refuse what is not a query, description or claim
   expect_identical(ls(claims_registry), character())
 })
 
-test_that("check() refuses an assumption about a query of two tables", {
+test_that("assume() refuses a query of two tables when it is called (#43)", {
   withr::defer(claims_clear())
   local_no_toolchain()
   pair <- function(x, y) zutable::join(x, y, on = .(g == h))
@@ -63,11 +63,20 @@ test_that("check() refuses an assumption about a query of two tables", {
     y = zutable::schema(h = string, k = int32)
   )
   claim(pair, "v positive", all(v > 0L))
-  # Without the assumption, check() goes on to look for Lean.
-  expect_error(check(pair, s), class = "zuproof_toolchain_error")
-  assume(pair, all(v > 0L))
-  cnd <- expect_error(check(pair, s), class = "zuproof_unsupported_error")
+  cnd <- expect_error(
+    assume(pair, all(v > 0L)),
+    class = "zuproof_unsupported_error"
+  )
   expect_identical(cnd$kind, "assume")
+  # Nothing recorded: check() goes on to look for Lean, the claim intact.
+  expect_identical(claims_of("pair")$assumptions, list())
+  expect_length(claims_of("pair")$claims, 1L)
+  expect_error(check(pair, s), class = "zuproof_toolchain_error")
+  # A query of one table, and of none, are what they were.
+  one <- function(x) x[, .(v)]
+  expect_silent(assume(one, all(v > 0L)))
+  none <- function() NULL
+  expect_error(assume(none, all(v > 0L)), class = "zuproof_unsupported_error")
 })
 
 test_that("only the claim forms of D15 are accepted", {
