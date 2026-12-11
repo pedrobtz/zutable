@@ -178,7 +178,10 @@ test_that("the lakefile requires ZuProof from a local copy or the pinned revisio
   expect_match(git, sprintf("git = \"%s\"", zuproof_lean_git), fixed = TRUE)
   expect_match(git, sprintf("rev = \"%s\"", zuproof_lean_rev), fixed = TRUE)
   expect_match(git, "subDir = \"lean\"", fixed = TRUE)
-  dir <- withr::local_tempdir(pattern = "a \"b\" c")
+  # Windows allows no double quote in a file name.
+  dir <- withr::local_tempdir(
+    pattern = if (is_windows()) "a b c" else "a \"b\" c"
+  )
   withr::local_envvar(ZUPROOF_LEAN_PATH = dir)
   local <- lean_lakefile()
   expect_match(
