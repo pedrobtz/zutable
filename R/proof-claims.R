@@ -34,6 +34,10 @@ claims_registry <- new.env(parent = emptyenv())
 #' makes the claim false. The Lean statement says exactly that, for every
 #' input table of the schema [check()] is given.
 #'
+#' An assumption is about the input of a query of one input table:
+#' `assume()` on a query of several, such as a [zutable::join()] of two
+#' tables, is refused with an error of class `zuproof_unsupported_error`.
+#'
 #' Refused, with an error of class `zuproof_claim_error`: any other form,
 #' an aggregate (`sum()`, `count()`, ...) inside an argument, and
 #' `anyDuplicated()` with a second argument, for which `all_unique()` is
@@ -64,6 +68,7 @@ claim <- function(q, description, expr) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   claim_check_query(q, call)
+  lean_check_query_name(name, call)
   if (
     !is.character(description) ||
       length(description) != 1L ||
@@ -91,6 +96,15 @@ assume <- function(q, expr) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   claim_check_query(q, call)
+  lean_check_query_name(name, call)
+  if (length(formals(q)) != 1L) {
+    zuproof_abort(
+      "unsupported",
+      "assume() is for a query of one input table",
+      kind = "assume",
+      .call = call
+    )
+  }
   expr <- substitute(expr)
   cl <- claim_new(name, claim_text(expr), expr, parent.frame(), call)
   claims_store(name, "assumptions", cl)
@@ -192,6 +206,7 @@ claim_pair <- function(e1, e2, q1, q2, col, call, env) {
   other <- query_name(e2, call)
   claim_check_query(q1, call)
   claim_check_query(q2, call)
+  lean_check_query_name(name, call)
   text <- claim_text(call)
   args1 <- names(formals(q1))
   args2 <- names(formals(q2))

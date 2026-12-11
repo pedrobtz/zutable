@@ -331,7 +331,10 @@ Stage 2 adds `golden/vocab/` and three tests: `test-golden-vocab.R`
 (model vs the local executor, and the `int32` limit), `test-golden-duckdb.R`
 (core and vocab goldens through `zutable`'s SQL emitter on DuckDB; skips
 without `duckdb` or `DBI`), and `test-vocab-table.R` (the name table vs
-`zutable`'s `?vocabulary` page and the goldens). `helper-duckdb.R` reaches
+`zutable`'s `?vocabulary` page and the goldens). `test-helper-duckdb.R` checks, in a child R that cannot load `duckdb`
+or `DBI`, that `skip_if_no_duckdb()` skips, and that every test reaching
+DuckDB calls it first: the `nosuggests` leg runs no tests (#47).
+`helper-duckdb.R` reaches
 `zutable`'s internal `zt_sql_expr()` with `getFromNamespace()`, by the
 maintainer's choice (design §7), and only there. `helper-golden-known.R`
 lists the disagreements filed in `zutable`: the comparisons leave them out,
@@ -433,7 +436,8 @@ claim false; the user's directory byte-identical throughout. Helpers:
 Stage 8 audits `.agents/assurance.md` against the tests and adds what the
 audit and the coverage report found unreached: `test-manual.R` (the Rd
 sources hold nothing beyond Latin-1, which the PDF manual cannot set,
-#29), the `int32` straddle on `date - date` and `round(x, -1)`, a
+#29; under R CMD check the installed Rd files, `rd_texts()` in
+`helper-runner.R`, #44), the `int32` straddle on `date - date` and `round(x, -1)`, a
 `having` with its own check and a level-1 `r()` node with a check in an
 aggregate's argument run in Lean, tier 2 in R under assumptions, the
 differential test's edges, a primitive under `lean_as()`, and more of the
@@ -452,7 +456,8 @@ scaffold's own `pkgdown.yaml`. `zutable` is installed by every job from
 changes the committed `lean/Golden/Gen/` or goldens, runs
 the Lean tests from R (`test-translate-lean.R`, `test-claims.R`,
 `test-same.R`, `test-axioms.R`, `test-lean-as.R`, `test-proofs.R`,
-`test-toolchain.R`) with
+`test-toolchain.R`, and `test-runner.R` and `test-manual.R`, which read
+`tools/` and `man/` of the source) with
 `ZUPROOF_LEAN_REQUIRED=true`, and runs
 `tools/lake-timing.R`; it is gated by
 r-actions' `changes.yml` (`skip-ci:lean` skips it). `platforms.yaml`

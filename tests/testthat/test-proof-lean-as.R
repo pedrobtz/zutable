@@ -24,6 +24,11 @@ test_that("lean_as() records a translation by the function's name, a repeat repl
   expect_output(print(rec), "two.*A.b_1'.*int32\\(int32, string\\)")
   rec <- zuproof::lean_as(two, "A.b", type = date(date, bool))
   expect_identical(rec$args, c("date", "bool"))
+  # `_` starts a part, but is not one on its own (#41).
+  for (name in c("_x.b", "A._b", "A.__", "A.b_")) {
+    rec <- lean_as(two, name, type = int32(int32, string))
+    expect_identical(rec$definition, name)
+  }
 })
 
 test_that("lean_as() refuses what is not a function, a Lean name or a signature", {
@@ -51,7 +56,12 @@ test_that("lean_as() refuses what is not a function, a Lean name or a signature"
     "A b",
     "A.é",
     "A.def",
-    "A.«b»"
+    "A.«b»",
+    # Lean reads `_` as a hole (#41).
+    "_",
+    "_.b",
+    "A._",
+    "A._.b"
   )
   for (b in bad_names) {
     expect_error(lean_as(f, b, float64(float64)), class = "zuproof_type_error")
@@ -333,7 +343,11 @@ test_that("check() refuses a lean directory that is not one, or modules Lean can
     "1A.lean",
     "Checks.lean",
     "ZuProof/X.lean",
-    "A/b-c.lean"
+    "A/b-c.lean",
+    # Lean reads `_` as a hole (#41).
+    "_.lean",
+    "_/X.lean",
+    "A/_.lean"
   )) {
     dir <- withr::local_tempdir()
     path <- file.path(dir, bad)
@@ -651,6 +665,33 @@ test_that("a level-1 node, true claim: tier 2 in R says tested, with its note, n
     out,
     fixed = TRUE
   )))
+})
+
+test_that("an r() node that fails or gives the wrong length leaves the other claims' results (#40, Lean)", {
+  local_check_env()
+  s <- zutable::schema(v = int32)
+  q_short <- function(x) x[, .(w = r(v[-1L], int32))]
+  claim(q_short, "w not NA", all(is.na(w) | w > -100L))
+  claim(q_short, "w positive", all(w > 0L))
+  r <- check(q_short, s, seed = 1L, tests = 30L)
+  # Every claim has its result: none was lost to the error.
+  expect_identical(r$status[["w not NA"]], "tested")
+  expect_true(r$status[["w positive"]] %in% c("tested", "false"))
+  expect_null(r$claims[[1L]]$r_error)
+  q_stop <- function(x) {
+    x[, .(w = r(if (anyNA(v)) stop("boom") else v, int32))]
+  }
+  claim(q_stop, "w not NA", all(is.na(w) | w > -100L))
+  claim(q_stop, "w positive", all(w > 0L))
+  r <- check(q_stop, s, seed = 1L, tests = 30L)
+  expect_identical(r$status[["w not NA"]], "tested")
+  expect_identical(r$status[["w positive"]], "false")
+  err <- r$claims[[1L]]$r_error
+  expect_s3_class(err, "zuproof_r_error")
+  expect_identical(conditionMessage(err$parent), "boom")
+  expect_true(anyNA(err$input$x$v))
+  out <- utils::capture.output(print(r))
+  expect_true(any(grepl("boom", out, fixed = TRUE)))
 })
 
 test_that("level-1 nodes read whole columns, and per group in an aggregate, as zutable does (Lean)", {

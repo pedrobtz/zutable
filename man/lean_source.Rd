@@ -42,6 +42,11 @@ raises a value error (an \code{int32} result out of range, a \code{cast()} that
 cannot represent its value).
 }
 
+The namespace is the query's own: a query named after a namespace Lean
+already declares names in, such as \code{Id}, \code{StateT}, \code{Task}, \code{Nat} or
+\code{Lean}, is refused with an error of class \code{zuproof_unsupported_error},
+here and by \code{\link[=claim]{claim()}}, \code{\link[=assume]{assume()}}, \code{\link[=same]{same()}} and \code{\link[=check]{check()}}.
+
 A query whose steps compute or carry a \code{float64} has a second reading,
 in the namespace \code{Exact}: the same structures, steps and \code{query} with
 \code{float64} read as exact rationals (\code{Rat}), and beside it \code{exactRow1},

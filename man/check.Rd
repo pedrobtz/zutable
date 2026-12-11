@@ -26,7 +26,7 @@ records it.}
 \code{check()} adds it to its Lake project as a library and imports every
 module in it but those under \verb{Proofs/}, the proofs by hand, writing
 nothing there; the build output stays in the project. Each module's
-path outside \verb{Proofs/} must be ASCII Lean identifiers
+path outside \verb{Proofs/} must be ASCII Lean identifiers, none \verb{_} alone
 (\code{Risk/Loss.lean} is \code{Risk.Loss}), and its first part none of the
 roots Lean, Plausible and zuproof's project take: \code{Lean}, \code{Init},
 \code{Std}, \code{Lake}, \code{Plausible}, \code{ZuProof}, \code{Checks}, \code{Golden}, \code{Test} and
@@ -56,7 +56,9 @@ query of several inputs) and \code{replay}: \code{violated}, whether \code{zutab
 result on it violates the claim, and \code{error}, the message of the error
 \code{zutable} raised instead of a result, if any (for \code{\link[=same]{same()}}, also
 \code{raised}, the query it raised in); for a claim tested in \code{zutable},
-\code{note}; \code{assumptions}; \code{seed}; \code{tests}; \code{timeout}; \code{translations}, per
+\code{note}, and \code{r_error}, the first error R code raised on a random
+table, of class \code{zuproof_r_error}, with the condition as its \code{parent}
+and the table as its \code{input}; \code{assumptions}; \code{seed}; \code{tests}; \code{timeout}; \code{translations}, per
 \code{r()} node its \code{text}, \code{level} (1, not modelled; 2, \code{\link[=lean_as]{lean_as()}}; 3,
 its body), \code{definition} and \code{inputs}, the number its differential test
 ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name;
@@ -118,8 +120,11 @@ proof by hand may prove instead. The guillemets may be left out of a
 description that is a plain identifier, such as \code{nonneg}.
 
 Only a query whose name is a plain Lean identifier (ASCII letters,
-digits and \verb{_}, from a letter, and not a Lean keyword) can have proofs
-by hand: \code{loss_by_desk}, not \code{loss.by.desk}. \code{check()} writes nothing in
+digits and \verb{_}, from a letter, and not a Lean keyword) of at most 236
+characters, so that Lean's build files of \verb{Proofs/<q>.lean} can be named
+after it, can have proofs by hand: \code{loss_by_desk}, not \code{loss.by.desk}.
+On Windows, where a whole path has at most 260 characters, a long name
+passes that limit sooner, and its proof is reported broken. \code{check()} writes nothing in
 \code{lean}: it writes the statements in its own project, and regenerates
 them on every check, never the proofs.
 
@@ -204,6 +209,12 @@ depend on its values can still be proven, and the others are tested in
 \code{zutable} itself, on random tables drawn as Plausible draws them, since
 Lean cannot run an axiom. Such a claim is never proven by a test, and
 the report notes "tested in zutable; r() not modelled".
+
+Where an \code{r()} node's R code raises an error, or returns a column of
+the wrong length, \code{zutable} gives no result, and the input counts as one
+on which \code{zutable} raises a value error: no claim fails on it. The
+report keeps the first error R code raised on a random table, and says
+so.
 }
 
 \section{Two queries}{

@@ -58,7 +58,7 @@ lean_as_inputs <- 10000L
 #'   call it.
 #' @param name The Lean definition's full name, such as `"Risk.loss"`: one
 #'   string, Lean identifiers of ASCII letters, digits, `_` and `'`, joined
-#'   by dots.
+#'   by dots, none of them `_` alone, which Lean reads as a hole.
 #' @param type The signature, not evaluated: the result type called on the
 #'   argument types, as `float64(float64, int32)`, among `bool`, `int32`,
 #'   `float64`, `string` and `date`.
@@ -141,7 +141,7 @@ lean_as_fn_name <- function(expr, call) {
 }
 
 # Whether `x` is a Lean full name zuproof writes as it is: ASCII
-# identifiers, none a keyword, joined by dots.
+# identifiers, none a keyword or `_` (a hole), joined by dots.
 lean_as_name_ok <- function(x) {
   if (!is.character(x) || length(x) != 1L || is.na(x)) {
     return(FALSE)
@@ -150,6 +150,7 @@ lean_as_name_ok <- function(x) {
   length(parts) > 0L &&
     !endsWith(x, ".") &&
     all(grepl("^[A-Za-z_][A-Za-z0-9_']*$", parts)) &&
+    !any(parts == "_") &&
     !any(parts %in% lean_tokens)
 }
 

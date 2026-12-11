@@ -14,21 +14,27 @@ the properties you claim about its result there.
   and the whole of `zutable`'s vocabulary on them. Each step and function
   is checked against both of `zutable`'s executors, local and DuckDB, on
   golden tables. Steps the model does not have are refused with a
-  `zuproof_unsupported_error`.
+  `zuproof_unsupported_error`, and so is a query named after a namespace
+  Lean already has (`Id`, `StateT`, `Task`, ...), which would not compile.
 * `r()` nodes, which call R code, are by default an axiom, a function of
   the columns they read. A function whose body is one expression of
   `zutable`'s vocabulary is translated as that expression, and
   `lean_as(f, "Risk.loss", type = ...)` says that an R function computes a
   definition in your own Lean modules. Either translation is tested against
   R on 10000 inputs, edge cases first, before any proof; a difference stops
-  `check()` with a `zuproof_translation_error`.
+  `check()` with a `zuproof_translation_error`. Where an `r()` node's R
+  code raises an error, or returns a column of the wrong length, `zutable`
+  gives no result, and `check()` counts that input as it counts a value
+  error, keeping R's first error in the report instead of stopping.
 
 ## Claims
 
 * `claim()` states a property of a query's result: `all(p)`, `any(p)`,
   `!anyDuplicated(k)` or `all_unique(k1, k2, ...)`, meaning `isTRUE()` of
   it. `assume()` states one of its input, which every claim takes as a
-  hypothesis. Other forms are refused with a `zuproof_claim_error`.
+  hypothesis; it is for a query of one input table, and refuses one of
+  several when called, with a `zuproof_unsupported_error`. Other forms are
+  refused with a `zuproof_claim_error`.
 * `same(q1, q2)` claims that `q2` gives a result wherever `q1` does, with
   the same rows in the same order, compared as `identical()` compares
   them; `same_total(q1, q2, col)` that it gives the same total of `col`.
@@ -50,7 +56,9 @@ the properties you claim about its result there.
   `Proof.«description»` from `Proofs/<q>.lean` in your directory, writing
   nothing there. A proof Lean no longer accepts, because the query or an
   assumption changed, is reported `broken`, and the claim is tested
-  instead.
+  instead. Proofs by hand are for a query whose name is a plain Lean
+  identifier of at most 236 characters; `check()` checks a query of a
+  longer name too, without them.
 * `check(timeout = )` limits each proof and each test, in seconds. A proof
   stopped there is not proven and the claim is tested; a test stopped there
   gives `unknown`.

@@ -54,7 +54,7 @@ test_that("claim() and assume() refuse what is not a query, description or claim
   expect_identical(ls(claims_registry), character())
 })
 
-test_that("check() refuses an assumption about a query of two tables", {
+test_that("assume() refuses a query of two tables when it is called (#43)", {
   withr::defer(claims_clear())
   local_no_toolchain()
   pair <- function(x, y) zutable::join(x, y, on = .(g == h))
@@ -63,11 +63,20 @@ test_that("check() refuses an assumption about a query of two tables", {
     y = zutable::schema(h = string, k = int32)
   )
   claim(pair, "v positive", all(v > 0L))
-  # Without the assumption, check() goes on to look for Lean.
-  expect_error(check(pair, s), class = "zuproof_toolchain_error")
-  assume(pair, all(v > 0L))
-  cnd <- expect_error(check(pair, s), class = "zuproof_unsupported_error")
+  cnd <- expect_error(
+    assume(pair, all(v > 0L)),
+    class = "zuproof_unsupported_error"
+  )
   expect_identical(cnd$kind, "assume")
+  # Nothing recorded: check() goes on to look for Lean, the claim intact.
+  expect_identical(claims_of("pair")$assumptions, list())
+  expect_length(claims_of("pair")$claims, 1L)
+  expect_error(check(pair, s), class = "zuproof_toolchain_error")
+  # A query of one table, and of none, are what they were.
+  one <- function(x) x[, .(v)]
+  expect_silent(assume(one, all(v > 0L)))
+  none <- function() NULL
+  expect_error(assume(none, all(v > 0L)), class = "zuproof_unsupported_error")
 })
 
 test_that("only the claim forms of D15 are accepted", {
@@ -446,6 +455,13 @@ test_that("check_read_test() reads Plausible's report and the counterexample", {
     check_read_test(plausible_output(dated), 3L, tr),
     class = "zuproof_lean_error"
   )
+  # An NA in a NOT NULL column: not an input of the schema, which zutable
+  # would refuse outside the replay's handler (#40).
+  na <- sub("c(TRUE, FALSE)", "c(TRUE, NA)", table, fixed = TRUE)
+  expect_error(
+    check_read_test(plausible_output(na), 3L, tr),
+    class = "zuproof_lean_error"
+  )
 })
 
 test_that("tier 2 in R discards a table the assumptions reject, and shrinks within them", {
@@ -469,6 +485,107 @@ test_that("tier 2 in R discards a table the assumptions reject, and shrinks with
   ok <- list(tab(c(-1L, 2L)), tab(c(1L, 4L)))
   got <- check_tier2_r(q, s, NULL, cl, list(some_big), ok)
   expect_identical(got, list(status = "tested"))
+})
+
+test_that("the replay says whether zutable's result fails the claim (#45)", {
+  q <- function(x) x[, .(v)]
+  s <- zutable::schema(v = int32)
+  tr <- lean_translate(zutable::zt_plan(q, s), "q")
+  cl <- test_claim(all(v > 0L))
+  # A counterexample zutable does not confirm (a bug in the model) is not
+  # reported as violated.
+  expect_identical(
+    check_replay(q, s, tr, data.frame(v = 1L), cl),
+    list(violated = FALSE, error = NULL)
+  )
+  expect_identical(
+    check_replay(q, s, tr, data.frame(v = -1L), cl),
+    list(violated = TRUE, error = NULL)
+  )
+})
+
+test_that("a table Lean prints is refused where a column has the other class than its type (#45)", {
+  s <- zutable::schema(d = date, f = float64)
+  tr <- lean_translate(zutable::zt_plan(function(x) x[, .(d, f)], s), "q")
+  table <- function(d, f) {
+    c(
+      "list(",
+      "  types = c(\"d\" = \"date\", \"f\" = \"float64\"),",
+      "  nullable = c(\"d\" = TRUE, \"f\" = TRUE),",
+      "  columns = list(",
+      sprintf("    \"d\" = %s,", d),
+      sprintf("    \"f\" = %s", f),
+      "  )",
+      ")"
+    )
+  }
+  dates <- "structure(c(1, NA_real_), class = \"Date\")"
+  got <- check_read_test(plausible_output(table(dates, "c(1, 2)")), 3L, tr)
+  expect_identical(
+    got$counterexample,
+    data.frame(d = as.Date(c(1, NA)), f = c(1, 2))
+  )
+  # The same doubles, the date without its class, or the float64 with it.
+  expect_error(
+    check_read_test(plausible_output(table("c(1, NA_real_)", "c(1, 2)")), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+  expect_error(
+    check_read_test(
+      plausible_output(table(dates, "structure(c(1, 2), class = \"Date\")")),
+      3L,
+      tr
+    ),
+    class = "zuproof_lean_error"
+  )
+})
+
+test_that("tier 2 in R and the replay count a failing r() as no result, and keep R's own error (#40)", {
+  s <- zutable::schema(v = int32)
+  tab <- function(v) list(x = data.frame(v = v))
+  cl <- test_claim(all(is.na(w) | w > -100L))
+  tr <- list(inputs = list(list(name = "x")))
+  # A column of the wrong length: zutable_type_error, no result.
+  q_short <- function(x) x[, .(w = r(v[-1L], int32))]
+  short <- list(tab(1L), tab(c(1L, 2L, 3L)), tab(integer()))
+  expect_error(
+    q_short(zutable::as_zutable(short[[1L]]$x, schema = s)),
+    class = "zutable_type_error"
+  )
+  expect_identical(
+    check_tier2_r(q_short, s, NULL, cl, list(), short),
+    list(status = "tested")
+  )
+  expect_identical(
+    check_replay(q_short, s, tr, short[[2L]]$x, cl)$violated,
+    FALSE
+  )
+  # The R code's own error: no result, the first one kept on the claim,
+  # classed, its parent the condition R raised.
+  q_stop <- function(x) {
+    x[, .(w = r(if (anyNA(v)) stop("boom") else v, int32))]
+  }
+  stops <- list(tab(c(1L, NA)), tab(c(2L, 3L)), tab(NA_integer_))
+  got <- check_tier2_r(q_stop, s, NULL, cl, list(), stops)
+  expect_identical(got$status, "tested")
+  expect_s3_class(got$r_error, "zuproof_r_error")
+  expect_s3_class(got$r_error, "zuproof_error")
+  expect_s3_class(got$r_error$parent, "simpleError")
+  expect_identical(conditionMessage(got$r_error$parent), "boom")
+  expect_identical(got$r_error$input, stops[[1L]])
+  # Only failing tables: no result on any, nothing kept from the others.
+  got <- check_tier2_r(q_stop, s, NULL, cl, list(), stops[c(1L, 3L)])
+  expect_identical(got$status, "tested")
+  # A table that fails the claim is still found, and shrunk past the rows
+  # on which the R code fails.
+  neg <- test_claim(all(w > 0L))
+  got <- check_tier2_r(q_stop, s, NULL, neg, list(), list(tab(c(5L, -1L))))
+  expect_identical(got$status, "false")
+  expect_identical(got$counterexample, data.frame(v = -1L))
+  # The replay: no result, the error's message, nothing raised.
+  replay <- check_replay(q_stop, s, tr, data.frame(v = NA_integer_), cl)
+  expect_false(replay$violated)
+  expect_match(replay$error, "boom", fixed = TRUE)
 })
 
 # The report -------------------------------------------------------------------

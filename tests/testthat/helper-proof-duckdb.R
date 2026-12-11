@@ -42,6 +42,47 @@ skip_if_no_duckdb <- function() {
   testthat::skip_if_not_installed("DBI")
 }
 
+# What skip_if_no_duckdb() does in a child R where `hide` cannot be loaded
+# (NULL: hides nothing): "skipped" or "ran".
+duckdb_skip_child <- function(hide = NULL) {
+  lib <- withr::local_tempdir()
+  for (pkg in hide) {
+    dir.create(file.path(lib, pkg))
+    writeLines(
+      c(paste("Package:", pkg), "Version: 0.0.1"),
+      file.path(lib, pkg, "DESCRIPTION")
+    )
+  }
+  code <- withr::local_tempfile(fileext = ".R")
+  writeLines(
+    c(
+      paste(
+        "skip_if_no_duckdb <-",
+        paste(deparse(skip_if_no_duckdb), collapse = "\n")
+      ),
+      "out <- tryCatch(",
+      "  {skip_if_no_duckdb(); \"ran\"},",
+      "  skip = function(cnd) \"skipped\"",
+      ")",
+      "cat(out, \"\\n\", sep = \"\")"
+    ),
+    code
+  )
+  withr::local_envvar(
+    R_LIBS = paste(c(lib, .libPaths()), collapse = .Platform$path.sep),
+    R_LIBS_USER = "",
+    R_PROFILE_USER = "",
+    R_ENVIRON_USER = ""
+  )
+  out <- suppressWarnings(system2(
+    file.path(R.home("bin"), "Rscript"),
+    c("--vanilla", shQuote(code)),
+    stdout = TRUE,
+    stderr = TRUE
+  ))
+  utils::tail(out, 1L)
+}
+
 # An in-memory DuckDB connection, closed when `env` ends. Where duckdb
 # can, it keeps its extension and secret store in a temporary directory,
 # not in the user's home.

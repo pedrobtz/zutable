@@ -125,13 +125,15 @@ jobs:
       # hand (D27): the risk example through all three tiers, a proof
       # broken by a change to the query, the user's directory unchanged.
       # ZUPROOF_LEAN_REQUIRED turns the tests' skip without Lean into a
-      # failure, so the step cannot pass by skipping.
+      # failure, so the step cannot pass by skipping. test-runner.R reads
+      # tools/, which only a run from the source has (#44); test-manual.R
+      # reads man/ here, and the installed Rd files under R CMD check.
       - name: Translated plans and claims run in Lean
         env:
           ZUPROOF_LEAN_REQUIRED: "true"
         run: >-
           Rscript -e 'testthat::test_local(filter =
-          "translate-lean|claims|same|axioms|lean-as|proofs|toolchain|helper-lean",
+          "translate-lean|claims|same|axioms|lean-as|proofs|toolchain|helper-lean|runner|manual",
           stop_on_failure = TRUE)'
 
       - name: Time lake build from R

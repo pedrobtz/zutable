@@ -10,16 +10,28 @@
 # HandExactN.lean on the exact reading), whose `#print axioms` the report
 # lists. A hand proof Lean does not accept is broken.
 
-# Whether `name`, a query's name, is a plain Lean identifier: ASCII letters,
-# digits and `_`, from a letter, and not a token. Its Lean namespace is then
-# the name as it is (lean_ident()), and so are the module check() writes for
-# its hand proofs to import and the module of the file that holds them.
-hand_plain <- function(name) {
+# The longest query name that can have hand proofs, in bytes: Lake names
+# the build files of `Checks/<name>.lean` and `Proofs/<name>.lean` after
+# the module, the longest `<name>.olean.private.hash` (Lake of Lean
+# v4.36.0), and a file name has at most 255 bytes (#39).
+hand_name_max <- 255L - nchar(".olean.private.hash")
+
+# Whether `name` is a plain Lean identifier: ASCII letters, digits and `_`,
+# from a letter, and not a token. lean_ident() writes it as it is.
+lean_plain <- function(name) {
   is.character(name) &&
     length(name) == 1L &&
     !is.na(name) &&
     grepl("^[A-Za-z][A-Za-z0-9_]*$", name) &&
     !name %in% lean_tokens
+}
+
+# Whether `name`, a query's name, can have hand proofs: a plain Lean
+# identifier of at most hand_name_max characters. Its Lean namespace is the
+# name as it is (lean_ident()), and so are the module check() writes for
+# its hand proofs to import and the module of the file that holds them.
+hand_plain <- function(name) {
+  lean_plain(name) && nchar(name, type = "bytes") <= hand_name_max
 }
 
 # The Lean name a claim's description gives its statement, `Claim.<it>`,
@@ -230,7 +242,7 @@ hand_mentions <- function(text, descriptions) {
       if (grepl(paste0("\u00ab", d, "\u00bb"), text, fixed = TRUE)) {
         return(TRUE)
       }
-      hand_plain(d) &&
+      lean_plain(d) &&
         grepl(
           paste0("(^|[^A-Za-z0-9_'!?])", d, "($|[^A-Za-z0-9_'!?])"),
           bare,
