@@ -16,8 +16,14 @@ the properties you claim about its result there.
   golden tables. Steps the model does not have are refused with a
   `zuproof_unsupported_error`, and so is a query named after a namespace
   Lean already has (`Id`, `StateT`, `Task`, ...), which would not compile.
+* Where `zutable` follows the platform, the model leaves the value
+  unknown, so a proof holds on every platform: `sum()` and `mean()` of
+  numbers, which R adds in `long double` where it has one, and `upper()`
+  and `lower()` of characters beyond ASCII, which follow the locale.
 * `r()` nodes, which call R code, are by default an axiom, a function of
-  the columns they read. A function whose body is one expression of
+  the columns they read: each call its own, and inside an aggregate a
+  function of the group's key too, so two calls of the same code need not
+  agree. A function whose body is one expression of
   `zutable`'s vocabulary is translated as that expression, and
   `lean_as(f, "Risk.loss", type = ...)` says that an R function computes a
   definition in your own Lean modules. Either translation is tested against
@@ -35,6 +41,10 @@ the properties you claim about its result there.
   hypothesis; it is for a query of one input table, and refuses one of
   several when called, with a `zuproof_unsupported_error`. Other forms are
   refused with a `zuproof_claim_error`.
+* A bare name in a claim is a column of the result (of the input, in
+  `assume()`), and any other is refused with a `zuproof_claim_error`. A
+  variable of your session is written `..x`, as in `zutable`: `claim()`
+  reads it when called, and the report prints its value.
 * `same(q1, q2)` claims that `q2` gives a result wherever `q1` does, with
   the same rows in the same order, compared as `identical()` compares
   them; `same_total(q1, q2, col)` that it gives the same total of `col`.
@@ -51,7 +61,12 @@ the properties you claim about its result there.
   `#print axioms` prints them, so `sorryAx` would show. A claim about
   `float64` values is proven over exact rationals under the named axiom
   `ZuProof.float64_exact`; one that needs `sqrt()`, `exp()`, `log()` or `^`
-  is tested instead, on tables with `NaN`, both infinities and `-0`.
+  is tested instead, on tables with `NaN`, both infinities and `-0`. A
+  claim proven on the exact rationals is tested too: when `zutable`
+  confirms a counterexample, it is `false`, "proven on the exact reading
+  only".
+* A query that calls `sum()` or `mean()` of numbers, or R code through an
+  `r()` axiom, is tested in `zutable` on the random tables, not in Lean.
 * A claim can be proven by hand: `check(lean = )` reads the theorem
   `Proof.«description»` from `Proofs/<q>.lean` in your directory, writing
   nothing there. A proof Lean no longer accepts, because the query or an

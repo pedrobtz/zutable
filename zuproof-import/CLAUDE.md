@@ -61,7 +61,13 @@ toolchain. Stage 8 completes `.agents/assurance.md`. Stage 9 ran the
 full r-actions profile, every R CMD check leg and the macOS and Windows
 Lean legs, green with nothing to fix. Stage 10 readied v0.1.0: version,
 `NEWS.md`, `cran-comments.md`, `inst/WORDLIST`, and `ZuProof` pinned by
-commit (D28). The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
+commit (D28). Stage 11, the review, fixes its findings in several pull
+requests; the model and claims one decided D29 to D33: `sum()` and
+`mean()` opaque on `Float` and tested in `zutable`, one axiom per `r()`
+call (per group key in an aggregate), tier 2 after an exact proof, bare
+names as columns and `..x` read at `claim()`, and `upper()`/`lower()`
+beyond ASCII opaque. The roadmap in `.agents/roadmap.md` takes it to
+v0.1.0.
 
 ## Versions and dependents
 
@@ -160,11 +166,16 @@ The translator (design §5.2), Stage 3:
   function, by name in the query's environment), 3 (a closure whose body
   `zutable` plans as one vocabulary expression, `r_body_typed()`) or 1;
   `lean_r()` is the translator's case: level 1 an `axiom <ns>.r<k>` of
-  whole columns, bound per step by `let rc<n>` (`lean_scope()`,
+  whole columns, one per call (D30: `r_number()` marks each call's plan
+  position, `zuproof_at`, the key of its axiom), taking the group's key
+  `k` first inside an aggregate (`having` binds `k` from its result row),
+  bound per step by `let rc<n>` (`lean_scope()`,
   `lean_r_lets()`) and read with `ZuProof.rCell` in the `Idx` steps;
   level 2 `opaque R.<f>` and `axiom R.<f>_eq`; level 3 the body in place.
-  `lean_translate(plan, name, env = )` records the nodes in `rnodes`, and
-  `opaque` when one is level 1.
+  `lean_translate(plan, name, env = )` records the nodes in `rnodes`,
+  `opaque` when one is level 1, and `unmodelled`: `"r"` for a level-1
+  node, `"sum"` for a `sum()` or `mean()` of numbers
+  (`vocab_float_opaque`, D29), either making tier 2 run in R.
 - `R/lean-as.R`: `lean_as()`, exported, records into `lean_as_registry`
   by the function's name; `lean_as_inputs` (10000).
 - `R/differential.R`: the differential test (D21): `diff_lean_text()`
@@ -188,7 +199,10 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   `Nodup` of an `Option` tuple, NOT NULL columns and assumptions as
   hypotheses; on `Float` a `float64` key through `Zt.key64`, and each form
   again on the exact reading, or the refusal); `claim_eval()` is D15's
-  `isTRUE()` in R.
+  `isTRUE()` in R. From D32: a bare name must be a column
+  (`claim_check_symbols()`, in `claim_typed()`), and `claim_new()` reads
+  each `..x` (`claim_dot_names()`) once, keeping it in `values`, which
+  `claim_values_text()` prints.
 - `R/check.R`: `check()` writes the project
   (`R_user_dir("zuproof", "cache")/project`, a query's modules under
   `Checks/Q<md5 of its name>/`: `Query`, `Claims`, `ProofN`, `ExactN`,
@@ -221,7 +235,12 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   `HandN` (or `HandExactN`) has the kernel check it against the
   statement; otherwise the claim is `broken`, tested by tier 2 and
   `false` when that finds a counterexample. The report's `proofs` and per
-  claim `hand` and `tier2`.
+  claim `hand` and `tier2`. From Stage 11: tier 2 in R for every claim
+  `check_unmodelled()` names (a level-1 node, or D29's `sum()` and
+  `mean()`; a pair through `check_tier2_pair_r()`), noted by
+  `check_r_note()`; and tier 2 after a proof on the exact reading (D31),
+  `false` with `check_exact_note` when `zutable` confirms its
+  counterexample, else `proven` with its `tier2`.
 - `R/proofs.R` (Stage 7, D27): `hand_name()` (a description's Lean name,
   or `zuproof_claim_error`), `hand_plain()`, `hand_alias_write()`,
   `hand_file()`, the Lean text (`hand_statements()`, `hand_probe_text()`,
@@ -281,7 +300,9 @@ Plausible `v4.36.0` (D13):
   which pass when they build (`Test/Float`: the kernel computes IEEE
   rounding, so a law axiom on `float64_exact` would prove `False`, D16;
   `Test/Differential`: the differential inputs' count and order, and
-  `rCell`; `Test/Hand`: the probe's four answers).
+  `rCell`; `Test/Hand`: the probe's four answers; `Test/Aggregate`:
+  `sum()` and `mean()` opaque on `Float`, D29; `Test/String`:
+  `upper()` and `lower()` beyond ASCII opaque, D33).
 
 ## Invariants that are easy to break
 
@@ -444,6 +465,18 @@ differential test's edges, a primitive under `lean_as()`, and more of the
 table reader's refusals. Coverage with the Lean tests needs the source's
 `tests/testthat` (they skip from an installed copy):
 `covr::package_coverage(type = "none", code = 'testthat::test_dir("<root>/tests/testthat", package = "zuproof", load_package = "installed")')`.
+
+Stage 11's model and claims fixes (D29 to D33) add, in `test-claims.R`,
+bare names refused and `..x` read once (in a fresh environment, so the
+session's variables play no part), its value text under hostile
+options, `unmodelled` and the files of a `sum()` query, and the report's
+tier-2 and `values` lines; in `test-translate.R`, one axiom per call and
+the group key in an aggregate and `having`; and in Lean: two calls of
+one R code found apart (`test-lean-as.R`, also the group key run against
+`zutable` on a `float64` key), #35's hand proof broken and the claim
+found false in `zutable` (`test-proofs.R`), and tier 2 after an exact
+proof, false or still proven (`test-axioms.R`). `lean/Test/Aggregate`
+and `lean/Test/String` check what no proof can use.
 
 ## Continuous integration
 

@@ -876,6 +876,13 @@ vignette runs what it can without a toolchain.
 
 **Design.** All of design.md.
 
+**Deviation (2026-12-11).** The critical review's findings are fixed in
+several pull requests, not one: their fixes are large and independent
+(the model and claims, the axiom reading and hand-proof modules, the
+rest), and each needed its own maintainer decision first. The model and
+claims pull request closes #35, #42, #58, #60 and #61 and records D29 to
+D33.
+
 ## After 0.1.0
 
 - [§3](design.md#3-scope): updates (`:=`), windows, lazy sources beyond
