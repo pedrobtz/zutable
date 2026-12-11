@@ -63,9 +63,10 @@ An \code{r()} node calls R code, read as \code{\link[=lean_as]{lean_as()}} descr
 \code{\link[=lean_as]{lean_as()}} translates is its Lean definition (the file then needs the
 modules that define it, which \code{\link[=check]{check()}} imports); a function whose body
 is one expression of \code{zutable}'s vocabulary is that expression; any
-other is an \code{axiom}, a function of the whole columns the node reads,
-and the namespace is \code{noncomputable}. Names are looked up in the
-query's environment.
+other is an \code{axiom}, a function of the whole columns the node reads
+(and of the group's key, inside an aggregate), one per call, and the
+namespace is \code{noncomputable}. Names are looked up in the query's
+environment.
 }
 
 \section{What is translated}{
@@ -89,6 +90,12 @@ constant that is not ASCII, which \code{zutable} maps as the platform does.
 A plan of a version zuproof does not know is refused with class
 \code{zuproof_plan_error}. Errors in the query itself are \code{zutable}'s own,
 raised by \code{\link[zutable:zt_plan]{zutable::zt_plan()}}.
+
+Where \code{zutable} follows the platform, the Lean source leaves the value
+unknown to a proof, as an \code{opaque} function whose code is one way to
+compute it: \code{sum()} and \code{mean()} of numbers, which R adds in
+\verb{long double} where it has one, and \code{upper()} and \code{lower()} of a
+character beyond ASCII, which follow the locale.
 }
 
 \examples{

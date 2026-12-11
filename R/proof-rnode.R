@@ -13,11 +13,13 @@
 #   r() of its own: the body is translated in the node's place, as if the
 #   query held it;
 # - level 1, opaque: otherwise, an axiom `r<k>` of the node's type, a
-#   function of the whole columns the node names (D18). A row reads its
-#   value by position (`ZuProof.rCell`), so it needs a step that gives rows
-#   their position: `where`, `select`, and an aggregate's argument, read on
-#   the group's rows. Anywhere else (a `by` key, a group-level expression
-#   outside an aggregate, a claim) it is refused, kind "r".
+#   function of the whole columns the node names (D18), one per call of
+#   the R code in the plan, and inside an aggregate's argument of the
+#   group's key too (D30). A row reads its value by position
+#   (`ZuProof.rCell`), so it needs a step that gives rows their position:
+#   `where`, `select`, and an aggregate's argument, read on the group's
+#   rows. Anywhere else (a `by` key, a group-level expression outside an
+#   aggregate, a claim) it is refused, kind "r".
 
 # The deparsed R code of a node, on one line.
 r_code <- function(expr) {
@@ -28,8 +30,9 @@ r_code <- function(expr) {
 # columns have the types `col_types` (named), with names resolved in `env`
 # (NULL: every node is level 1). A list of `level`, `text` (the node as R
 # code), `expr`, `type` (its result type), `columns` (those it names, as
-# the plan lists them), `key` (equal for equal R code on equal types), and
-# per level:
+# the plan lists them), `key` (equal for equal R code on equal types; for
+# level 1, the node's position in the plan, `zuproof_at` of r_number(), so
+# each call is its own axiom, D30), and per level:
 #
 # - 1: `arg_types`, the types of `columns`;
 # - 2: `fn`, `f`, `definition`, `args`, `result` (lean_as()'s record) and
@@ -59,6 +62,11 @@ r_resolve <- function(e, env, col_types, node) {
     key = paste(c(text, columns, unname(col_types[columns])), collapse = "\r")
   )
   opaque <- c(base, list(level = 1L, arg_types = unname(col_types[columns])))
+  if (!is.null(e[["zuproof_at"]])) {
+    # Each call is evaluated on its own by zutable: one axiom per position,
+    # not per R code (D30).
+    opaque$key <- paste0("at\r", e[["zuproof_at"]])
+  }
   call <- e$expr
   if (is.null(env) || !is.call(call) || !is.symbol(call[[1L]])) {
     return(opaque)
@@ -265,6 +273,30 @@ r_body_columns <- function(e, cols, input) {
   e
 }
 
+# The plan's `nodes`, each r() node given its position, `zuproof_at`: the
+# number of its node in the plan, and its rank among that node's r() calls
+# in the order the plan lists them (D30). Both readings translate the same
+# positions, so a node is the same axiom in each.
+r_number <- function(nodes) {
+  lapply(seq_along(nodes), function(i) {
+    k <- 0L
+    walk <- function(x) {
+      if (identical(x[["kind"]], "r")) {
+        k <<- k + 1L
+        x[["zuproof_at"]] <- sprintf("%d.%d", i, k)
+        return(x)
+      }
+      for (j in seq_along(x)) {
+        if (is.list(x[[j]])) {
+          x[[j]] <- walk(x[[j]])
+        }
+      }
+      x
+    }
+    if (is.list(nodes[[i]])) walk(nodes[[i]]) else nodes[[i]]
+  })
+}
+
 # The translation-wide record of a query's r() nodes, shared by its two
 # readings so that a node has one name in both: `recs`, by key, in order.
 r_nodes_new <- function(env) {
@@ -360,23 +392,26 @@ lean_r_refuse <- function(e, ctx, where) {
 }
 
 # A level-1 node: its axiom applied to the scope's columns, bound once per
-# scope, and read at the row's position `i`.
+# scope, and read at the row's position `i`. Inside an aggregate's argument
+# (`ctx$group`: `var`, the group's key, and `ty`, its Lean type) it takes
+# the key first, so each group's call is its own (D30).
 lean_r_opaque <- function(rec, e, ctx, st) {
   sc <- ctx$scope
   if (is.null(sc)) {
     lean_r_refuse(e, ctx, ctx$rwhere %||% "where no column holds it")
   }
-  lean_r_declare(st, rec)
+  lean_r_declare(st, rec, ctx$group$ty)
   var <- sc$lets[[rec$key]]$var
   if (is.null(var)) {
     var <- sprintf("rc%d", length(sc$lets) + 1L)
-    sc$lets[[rec$key]] <- list(var = var, rec = rec)
+    sc$lets[[rec$key]] <- list(var = var, rec = rec, index = ctx$group$var)
   }
   lean_ascribe(sprintf("(ZuProof.rCell %s i)", var), e, st)
 }
 
 # The lets of a scope's level-1 columns, on the table `table` of rows of
-# `row` (a row structure): one string each, `let rc1 := r1 (...)`.
+# `row` (a row structure): one string each, `let rc1 := r1 (...)`, or
+# `let rc1 := r1 k (...)` inside an aggregate.
 lean_r_lets <- function(sc, table, row) {
   vapply(
     sc$lets,
@@ -397,7 +432,7 @@ lean_r_lets <- function(sc, table, row) {
         "let ",
         l$var,
         " := ",
-        paste(c(l$rec$name, maps), collapse = " ")
+        paste(c(l$rec$name, l$index, maps), collapse = " ")
       )
     },
     "",
@@ -406,9 +441,10 @@ lean_r_lets <- function(sc, table, row) {
 }
 
 # Declares a node's Lean constants in the reading, once: a level-1 node's
-# axiom (on each reading, at its types), a level-2 node's opaque and its
-# axiom (on the Float reading; the exact one names the same, generic, ones).
-lean_r_declare <- function(st, rec) {
+# axiom (on each reading, at its types, after `index`, the Lean type of a
+# group's key, inside an aggregate), a level-2 node's opaque and its axiom
+# (on the Float reading; the exact one names the same, generic, ones).
+lean_r_declare <- function(st, rec, index = NULL) {
   id <- if (rec$level == 2L) rec$name else rec$key
   if (id %in% st$declared) {
     return(invisible())
@@ -425,8 +461,19 @@ lean_r_declare <- function(st, rec) {
         "/-- `%s`: R code zuproof does not model, a function of the whole columns",
         lean_comment(rec$text)
       ),
-      "it reads, of a step's input or of a group's rows (design D18). -/",
-      sprintf("axiom %s : %s", rec$name, paste(tys, collapse = " -> ")),
+      if (is.null(index)) {
+        "it reads, of a step's input (design D18). Each call is its own axiom (D30). -/"
+      } else {
+        c(
+          "it reads of a group's rows, and of the group's key (design D18). Each call",
+          "is its own axiom (D30). -/"
+        )
+      },
+      sprintf(
+        "axiom %s : %s",
+        rec$name,
+        paste(c(index, tys), collapse = " -> ")
+      ),
       ""
     )
     return(invisible())

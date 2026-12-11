@@ -179,19 +179,20 @@ def countDistinctF [F64 φ] (xs : List (Option φ)) : Option Int :=
   some (distinctBy F64.eq (xs.filterMap id)).length
 
 /-- `sum(x)` on `float64`: over the values that are not missing, `NA` over
-none. `zutable` adds in R's `long double` where R has one; the model adds
-doubles in row order, which agrees within the goldens' tolerance while
-partial sums stay finite (design §7). -/
+none. On `Float` the sum is opaque (`Float64.sum`, design D29): `zutable`
+adds in R's `long double` where R has one, so no proof rests on how. -/
 def sumF [F64 φ] (xs : List (Option φ)) : Option φ :=
   match xs.filterMap id with
   | [] => none
   | ys => some (F64.sum ys)
 
-/-- `mean(x)` on `float64`: the sum over the count. -/
-def meanF [F64 φ] [Div φ] (xs : List (Option φ)) : Option φ :=
+/-- `mean(x)` on `float64`: `NA` over no values. On `Float` opaque, as
+`sumF` (R's `mean()` is not the sum over the count); on the exact reading,
+the sum over the count. -/
+def meanF [F64 φ] (xs : List (Option φ)) : Option φ :=
   match xs.filterMap id with
   | [] => none
-  | ys => some (F64.sum ys / F64.ofInt ys.length)
+  | ys => some (F64.mean ys)
 
 /-- `min(x)` on `float64`: in `zutable`'s order, so `NaN` only when every
 value is `NaN`. -/

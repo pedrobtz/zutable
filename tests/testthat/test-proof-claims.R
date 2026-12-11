@@ -155,8 +155,14 @@ test_that("zutable types a claim's arguments: a condition is bool, a float64 key
   expect_null(l$exact)
   expect_s3_class(l$exact_refusal, "zuproof_unsupported_error")
   expect_identical(l$exact_refusal$fn, "sqrt")
-  # A column the result does not have is zutable's error.
-  expect_error(lean(test_claim(all(f))), class = "zutable_error")
+  # A column the result does not have is refused (#61), whatever the
+  # environment holds: here one where `f` is a variable.
+  fresh <- new.env(parent = baseenv())
+  fresh$f <- TRUE
+  expect_error(
+    lean(claim_new("q", "f holds", quote(all(f)), fresh, NULL)),
+    class = "zuproof_claim_error"
+  )
   # An aggregate past the syntactic check is refused on the plan: zutable
   # plans it as an aggregate step.
   cl <- test_claim(all(v > 0L))
@@ -165,9 +171,166 @@ test_that("zutable types a claim's arguments: a condition is bool, a float64 key
   # An assumption is typed on the input.
   expect_error(
     claims_lean(q, s, plan, tr, list(), list(test_claim(all(w > 0L)))),
-    class = "zutable_error"
+    class = "zuproof_claim_error"
   )
   expect_no_error(claims_lean(q, s, plan, tr, list(), list(test_claim(all(f)))))
+})
+
+test_that("a bare name is a column; a variable of the session is ..x, read at claim() (#61)", {
+  withr::defer(claims_clear())
+  s <- zutable::schema(v = int32, g = bool)
+  qf <- function(x) x[, .(v, w = v / 2L)]
+  plan <- zutable::zt_plan(qf, s)
+  tr <- lean_translate(plan, "qf")
+  # A fresh environment, so that the session plays no part: `f` and `lim`
+  # are variables there, and no column of the result.
+  env <- new.env(parent = baseenv())
+  env$f <- TRUE
+  env$lim <- 3L
+  lean <- function(expr, assumption = FALSE) {
+    cl <- claim_new("qf", "d", expr, env, NULL)
+    if (assumption) {
+      claims_lean(qf, s, plan, tr, list(), list(cl))
+    } else {
+      claims_lean(qf, s, plan, tr, list(cl), list())
+    }
+  }
+  refused <- alist(
+    all(f),
+    all(v > lim),
+    any(is.na(vv)),
+    !anyDuplicated(f),
+    all_unique(v, f),
+    all(is.na(w) | w > cast(lim, float64))
+  )
+  for (e in refused) {
+    cnd <- expect_error(
+      lean(e),
+      class = "zuproof_claim_error",
+      label = deparse(e)
+    )
+    expect_identical(cnd$claim, claim_text(e))
+  }
+  # An assumption's names are the input's columns: g is one, w is not.
+  expect_no_error(lean(quote(all(g)), TRUE))
+  expect_error(lean(quote(all(w > 0)), TRUE), class = "zuproof_claim_error")
+  expect_error(lean(quote(all(f)), TRUE), class = "zuproof_claim_error")
+  # Inf and NaN are numbers, and cast()'s type is no variable.
+  expect_no_error(lean(quote(all(is.na(w) | cast(v, float64) < Inf))))
+  expect_no_error(lean(quote(any(w != NaN))))
+  # ..lim is read once, when the claim is recorded: its value is the
+  # constant zutable types.
+  cl <- claim_new("qf", "d", quote(all(is.na(v) | v > ..lim)), env, NULL)
+  env$lim <- 100L
+  expect_identical(cl$values, list(..lim = 3L))
+  form <- claims_lean(qf, s, plan, tr, list(cl), list())$claims[[1L]]$form
+  expect_match(form, "(ZuProof.Zt.gt r.v (some 3 : Option Int))", fixed = TRUE)
+  # A ..x with no variable x is refused when it is recorded.
+  expect_error(
+    claim_new("qf", "d", quote(all(v > ..nope)), env, NULL),
+    class = "zuproof_claim_error"
+  )
+  # Through claim() and assume(): the caller's variable, then.
+  lim <- 5L
+  claim(qf, "above lim", all(is.na(v) | v > ..lim))
+  assume(qf, all(is.na(v) | v < ..lim * 10L))
+  lim <- 6L
+  got <- claims_of("qf")
+  expect_identical(got$claims[[1L]]$values, list(..lim = 5L))
+  expect_identical(got$assumptions[[1L]]$values, list(..lim = 5L))
+  expect_output(print(got$claims[[1L]]), "  with ..lim = 5L", fixed = TRUE)
+  # zutable evaluates the claim with the value recorded: 6 > 5, not 6 > 6.
+  res <- qf(zutable::as_zutable(data.frame(v = 6L, g = TRUE), schema = s))
+  expect_true(claim_eval(got$claims[[1L]], res))
+})
+
+test_that("a ..x value is printed as R source that reads back the same, under any options() (#61)", {
+  utf8_session()
+  withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+  values <- list(
+    0.1,
+    1 / 3,
+    1e-20,
+    -2.5e300,
+    123456789012,
+    # Where R reads decimal without a long double (arm64 macOS, nold),
+    # these need hexadecimal to read back.
+    .Machine$double.xmin,
+    2^-1074,
+    -2.5e-310,
+    Inf,
+    -Inf,
+    NaN,
+    NA_real_,
+    3L,
+    -1L,
+    NA_integer_,
+    NA,
+    TRUE,
+    "a\"b",
+    "\u00e9t\u00e9",
+    NA_character_,
+    as.Date("2024-01-02"),
+    as.Date(NA)
+  )
+  for (v in values) {
+    text <- claim_value_text(v)
+    expect_identical(
+      eval(parse(text = text, keep.source = FALSE)[[1L]], baseenv()),
+      v,
+      label = text
+    )
+  }
+  expect_identical(
+    claim_values_text(list(..a = 0.1, ..b = 3L, ..c = "x")),
+    "..a = 0.1, ..b = 3L, ..c = \"x\""
+  )
+})
+
+test_that("sum() and mean() of numbers are not modelled: tier 2 runs in R (#35)", {
+  s <- zutable::schema(g = string, z = float64, v = int32)
+  un <- function(q) lean_translate(zutable::zt_plan(q, s), "q")$unmodelled
+  expect_identical(un(function(x) x[, .(m = mean(z))]), "sum")
+  expect_identical(un(function(x) x[, .(m = sum(z)), by = g]), "sum")
+  expect_identical(un(function(x) x[, .(m = mean(v))]), "sum")
+  expect_identical(un(function(x) x[, .(m = sum(v)), by = g]), "sum")
+  expect_identical(
+    un(function(x) x[, .(n = count()), by = g, having = mean(z) > 0]),
+    "sum"
+  )
+  expect_identical(
+    un(function(x) x[, .(m = max(z), n = count(), s = min(v))]),
+    character()
+  )
+  expect_identical(un(function(x) x[, .(w = r(v, int32))]), "r")
+  expect_identical(
+    un(function(x) x[, .(m = sum(z), w = max(r(v, int32))), by = g]),
+    c("r", "sum")
+  )
+  # No TestN: Sample.lean draws the random tables, which zutable runs.
+  q <- function(x) x[, .(mz = mean(z), sz = sum(z), nz = count(z))]
+  plan <- zutable::zt_plan(q, s)
+  tr <- lean_translate(plan, "q")
+  cl <- test_claim(all(is.na(mz) | mz == sz / nz))
+  lean <- claims_lean(q, s, plan, tr, list(cl), list())
+  files <- check_files(tr, lean, "Qm", 100L, 1L)
+  expect_identical(
+    names(files),
+    c("Query.lean", "Claims.lean", "Sample.lean", "Proof1.lean", "Exact1.lean")
+  )
+  # Which tier 2 must find: zutable's mean is not the sum over the count
+  # on z = c(0.1, 0.2, 0.4) (#35).
+  x <- zutable::as_zutable(
+    data.frame(g = "a", z = c(0.1, 0.2, 0.4), v = 1L),
+    schema = s
+  )
+  expect_false(claim_eval(cl, q(x)))
+  got <- check_tier2_r(q, s, tr, cl, list(), list(list(x = as.data.frame(x))))
+  expect_identical(got$status, "false")
+  expect_false(claim_eval(
+    cl,
+    q(zutable::as_zutable(got$counterexample, schema = s))
+  ))
 })
 
 test_that("check() refuses a query not passed by name, and bad tests, seed or timeout", {
@@ -232,8 +395,8 @@ test_that("check_whole() straddles its limits", {
 test_that("the claims' Lean files are as written", {
   utf8_session()
   files <- claims_text_fixture()
-  # sum() of an int32 is a float64: the query has an exact reading, and
-  # each claim an ExactN beside its ProofN.
+  # v / 2L is a float64: the query has an exact reading, and each claim an
+  # ExactN beside its ProofN. No sum() or mean(): tier 2 is Lean's, TestN.
   expect_identical(
     names(files),
     c(
@@ -527,7 +690,11 @@ test_that("a table Lean prints is refused where a column has the other class tha
   )
   # The same doubles, the date without its class, or the float64 with it.
   expect_error(
-    check_read_test(plausible_output(table("c(1, NA_real_)", "c(1, 2)")), 3L, tr),
+    check_read_test(
+      plausible_output(table("c(1, NA_real_)", "c(1, 2)")),
+      3L,
+      tr
+    ),
     class = "zuproof_lean_error"
   )
   expect_error(
@@ -723,6 +890,74 @@ test_that("the report prints each claim's status, and a tested claim never as pr
   empty <- report
   empty$claims <- list()
   expect_snapshot(print(empty))
+})
+
+test_that("the report prints tier 2 after a proof on the exact reading, and a claim's ..x values (D31, #58, #61)", {
+  own <- c("propext", "Classical.choice", "Quot.sound")
+  ce <- data.frame(x = 1e17)
+  exact <- c(own, "ZuProof.float64_exact")
+  report <- structure(
+    list(
+      query = "q_inc",
+      status = c(a = "proven", b = "false", c = "proven"),
+      claims = list(
+        list(
+          description = "at least x",
+          claim = "all(is.na(x) | y >= x)",
+          status = "proven",
+          reading = "exact",
+          axioms = exact,
+          tier2 = "tested",
+          values = list(..lim = 3L, ..eps = 0.1)
+        ),
+        list(
+          description = "one more",
+          claim = "all(is.na(x) | y - x == 1)",
+          status = "false",
+          reading = "exact",
+          axioms = exact,
+          tier2 = "false",
+          note = "proven on the exact reading only",
+          counterexample = ce,
+          replay = list(violated = TRUE, error = NULL)
+        ),
+        # A counterexample zutable does not confirm: still proven, and the
+        # disagreement printed.
+        list(
+          description = "model bug",
+          claim = "all(is.na(x) | y > x)",
+          status = "proven",
+          reading = "exact",
+          axioms = exact,
+          tier2 = "false",
+          counterexample = ce,
+          replay = list(violated = FALSE, error = NULL)
+        )
+      ),
+      assumptions = character(),
+      seed = 1L,
+      tests = 100L
+    ),
+    class = "zuproof_report"
+  )
+  out <- utils::capture.output(print(report))
+  at <- grep("^  at least x", out)
+  expect_match(out[[at]], "proven$")
+  expect_identical(out[[at + 1L]], "    with ..lim = 3L, ..eps = 0.1")
+  expect_match(out[[at + 2L]], "^    axioms: ZuProof.float64_exact")
+  expect_identical(
+    out[[at + 3L]],
+    "    tested: no counterexample in 100 random tables"
+  )
+  at <- grep("^  one more", out)
+  expect_match(out[[at]], "false, proven on the exact reading only$")
+  expect_false(any(startsWith(out[at + 1:3], "    axioms")))
+  expect_identical(out[[at + 1L]], "    counterexample:")
+  at <- grep("^  model bug", out)
+  expect_match(out[[at]], "proven$")
+  expect_match(out[[at + 1L]], "^    axioms: ZuProof.float64_exact")
+  expect_identical(out[[at + 2L]], "    counterexample:")
+  expect_match(out[[at + 5L]], "zuproof.s model and zutable disagree")
 })
 
 # In Lean ---------------------------------------------------------------------

@@ -2206,16 +2206,21 @@
       noncomputable section
       
       /-- `r(seq_along(v), int32)`: R code zuproof does not model, a function of the whole columns
-      it reads, of a step's input or of a group's rows (design D18). -/
+      it reads, of a step's input (design D18). Each call is its own axiom (D30). -/
       axiom r1 : List (Option Int) -> List (Option Int)
       
       /-- `r(nchar(g), int32)`: R code zuproof does not model, a function of the whole columns
-      it reads, of a step's input or of a group's rows (design D18). -/
+      it reads, of a step's input (design D18). Each call is its own axiom (D30). -/
       axiom r2 : List (Option String) -> List (Option Int)
       
+      /-- `r(nchar(g), int32)`: R code zuproof does not model, a function of the whole columns
+      it reads, of a step's input (design D18). Each call is its own axiom (D30). -/
+      axiom r3 : List (Option String) -> List (Option Int)
+      
       /-- `r(seq_along(w), int32)`: R code zuproof does not model, a function of the whole columns
-      it reads, of a step's input or of a group's rows (design D18). -/
-      axiom r3 : List (Option Int) -> List (Option Int)
+      it reads of a group's rows, and of the group's key (design D18). Each call
+      is its own axiom (D30). -/
+      axiom r4 : (Option String) -> List (Option Int) -> List (Option Int)
       
       /-- Node 1: a row of the input `x`. -/
       structure Row1 where
@@ -2279,10 +2284,11 @@
       /-- Node 3: `select`, one row per input row. -/
       @[zuproof] def step3 (t : ZuProof.Table Row1) : ZuProof.Table Row3 :=
         let rc1 := r2 (t.map fun (r : Row1) => r.g)
+        let rc2 := r3 (t.map fun (r : Row1) => r.g)
         ZuProof.projectIdx (fun (i : Nat) (r : Row1) => ({
             g := r.g,
             w := (ZuProof.Zt.add (ZuProof.rCell rc1 i) r.v),
-            k := (ZuProof.rCell rc1 i)
+            k := (ZuProof.rCell rc2 i)
           } : Row3)) t
       
       /-- Node 4: `select` with aggregates, `by`: one row per group. -/
@@ -2291,7 +2297,7 @@
           (fun (r : Row3) => r.g)
           (fun (k : (Option String)) (grp : List Row3) => ({
             g := k,
-            s := ((ZuProof.Zt.sumInt32 (let rc1 := r3 (grp.map fun (r : Row3) => r.w); grp.mapIdx fun (i : Nat) (r : Row3) => (ZuProof.rCell rc1 i))) : Option Float),
+            s := ((ZuProof.Zt.sumInt32 (let rc1 := r4 k (grp.map fun (r : Row3) => r.w); grp.mapIdx fun (i : Nat) (r : Row3) => (ZuProof.rCell rc1 i))) : Option Float),
             n := (ZuProof.Zt.count grp)
           } : Row4))
           t
@@ -2308,6 +2314,7 @@
       def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row4) := do
         let t2 := step2 t1
         let rc1 := r2 (t2.map fun (r : Row1) => r.g)
+        let rc2 := r3 (t2.map fun (r : Row1) => r.g)
         let _ <- ZuProof.guardIdx (fun (i : Nat) (r : Row1) => ZuProof.firstFail [ZuProof.Zt.int32Fail (ZuProof.Zt.add (ZuProof.rCell rc1 i) r.v)]) t2
         let t3 := step3 t2
         let t4 := step4 t3
@@ -2319,16 +2326,21 @@
       noncomputable section
       
       /-- `r(seq_along(v), int32)`: R code zuproof does not model, a function of the whole columns
-      it reads, of a step's input or of a group's rows (design D18). -/
+      it reads, of a step's input (design D18). Each call is its own axiom (D30). -/
       axiom r1 : List (Option Int) -> List (Option Int)
       
       /-- `r(nchar(g), int32)`: R code zuproof does not model, a function of the whole columns
-      it reads, of a step's input or of a group's rows (design D18). -/
+      it reads, of a step's input (design D18). Each call is its own axiom (D30). -/
       axiom r2 : List (Option String) -> List (Option Int)
       
+      /-- `r(nchar(g), int32)`: R code zuproof does not model, a function of the whole columns
+      it reads, of a step's input (design D18). Each call is its own axiom (D30). -/
+      axiom r3 : List (Option String) -> List (Option Int)
+      
       /-- `r(seq_along(w), int32)`: R code zuproof does not model, a function of the whole columns
-      it reads, of a step's input or of a group's rows (design D18). -/
-      axiom r3 : List (Option Int) -> List (Option Int)
+      it reads of a group's rows, and of the group's key (design D18). Each call
+      is its own axiom (D30). -/
+      axiom r4 : (Option String) -> List (Option Int) -> List (Option Int)
       
       /-- Node 1: a row of the input `x`. -/
       structure Row1 where
@@ -2362,10 +2374,11 @@
       /-- Node 3: `select`, one row per input row. -/
       @[zuproof] def step3 (t : ZuProof.Table Row1) : ZuProof.Table Row3 :=
         let rc1 := r2 (t.map fun (r : Row1) => r.g)
+        let rc2 := r3 (t.map fun (r : Row1) => r.g)
         ZuProof.projectIdx (fun (i : Nat) (r : Row1) => ({
             g := r.g,
             w := (ZuProof.Zt.add (ZuProof.rCell rc1 i) r.v),
-            k := (ZuProof.rCell rc1 i)
+            k := (ZuProof.rCell rc2 i)
           } : Row3)) t
       
       /-- Node 4: `select` with aggregates, `by`: one row per group. -/
@@ -2374,7 +2387,7 @@
           (fun (r : Row3) => r.g)
           (fun (k : (Option String)) (grp : List Row3) => ({
             g := k,
-            s := ((ZuProof.Zt.sumInt32 (let rc1 := r3 (grp.map fun (r : Row3) => r.w); grp.mapIdx fun (i : Nat) (r : Row3) => (ZuProof.rCell rc1 i))) : Option Rat),
+            s := ((ZuProof.Zt.sumInt32 (let rc1 := r4 k (grp.map fun (r : Row3) => r.w); grp.mapIdx fun (i : Nat) (r : Row3) => (ZuProof.rCell rc1 i))) : Option Rat),
             n := (ZuProof.Zt.count grp)
           } : Row4))
           t

@@ -40,9 +40,10 @@
 #' [lean_as()] translates is its Lean definition (the file then needs the
 #' modules that define it, which [check()] imports); a function whose body
 #' is one expression of `zutable`'s vocabulary is that expression; any
-#' other is an `axiom`, a function of the whole columns the node reads,
-#' and the namespace is `noncomputable`. Names are looked up in the
-#' query's environment.
+#' other is an `axiom`, a function of the whole columns the node reads
+#' (and of the group's key, inside an aggregate), one per call, and the
+#' namespace is `noncomputable`. Names are looked up in the query's
+#' environment.
 #'
 #' @section What is translated:
 #' The steps `where` (a filter), `select` (a projection) and `select` with
@@ -64,6 +65,12 @@
 #' A plan of a version zuproof does not know is refused with class
 #' `zuproof_plan_error`. Errors in the query itself are `zutable`'s own,
 #' raised by [zutable::zt_plan()].
+#'
+#' Where `zutable` follows the platform, the Lean source leaves the value
+#' unknown to a proof, as an `opaque` function whose code is one way to
+#' compute it: `sum()` and `mean()` of numbers, which R adds in
+#' `long double` where it has one, and `upper()` and `lower()` of a
+#' character beyond ASCII, which follow the locale.
 #'
 #' @param q The query: a function of its input tables, made of `zutable`
 #'   brackets, as [zutable::zt_plan()] takes it.
@@ -189,6 +196,9 @@ lean_file <- function(tr, imports = character(), extra = character()) {
 #   `env`, the query's environment, and with none every node is level 1;
 # - opaque: whether a node is level 1, an axiom, so that the query has no
 #   code to run and its declarations are in a `noncomputable section`;
+# - unmodelled: what Lean cannot run as zutable does, so that tier 2 runs
+#   in R (D19, D29): "r", a level-1 r() node, and "sum", a sum() or mean(),
+#   opaque on Float;
 # - checks: whether `run` has a check that can fail (an int32 result, a
 #   cast(), a join's multiple = "error"), so that it can give no result.
 #
@@ -230,6 +240,8 @@ lean_translate <- function(
   } else {
     lean_check_query_name(name)
   }
+  # Each r() node's position: a level-1 node is one axiom per call (D30).
+  nodes <- r_number(nodes)
   rs <- r_nodes_new(env)
   fl <- lean_reading(nodes, "float", rs, shared)
   ex <- NULL
@@ -289,6 +301,10 @@ lean_translate <- function(
   }
   rnodes <- unname(rs$recs)
   opaque <- any(vapply(rnodes, function(r) r$level == 1L, NA))
+  unmodelled <- c(
+    if (opaque) "r",
+    if (any(fl$entries$lean %in% vocab_float_opaque)) "sum"
+  )
   decls <- c(
     sprintf("namespace %s", ns),
     "",
@@ -328,6 +344,7 @@ lean_translate <- function(
     exact_refusal = refusal,
     rnodes = rnodes,
     opaque = opaque,
+    unmodelled = as.character(unmodelled),
     checks = fl$checks
   )
 }
@@ -861,6 +878,7 @@ lean_aggregate_step <- function(node, from, st) {
     row = from,
     by = by,
     nk = nk,
+    kappa = kappa,
     self = id,
     out = row,
     keys = key_cols,
@@ -884,9 +902,27 @@ lean_aggregate_step <- function(node, from, st) {
       zuproof_abort("plan", sprintf("node %d's having is not bool", id))
     }
     st$checks$group <- character()
+    st$having_key <- FALSE
     gctx$having <- TRUE
     h_text <- lean_expr(having, gctx, st)
     h_checks <- st$checks$group
+    if (isTRUE(st$having_key)) {
+      # A level-1 r() node in an aggregate of `having` takes the group's
+      # key (D30), which `having` reads off its result row `o`: a float64
+      # key as Zt.key64 of its value, the group's first.
+      fk <- row$fields[names(by)]
+      fk <- ifelse(
+        key_types == "float64" & identical(st$reading, "float"),
+        sprintf("(ZuProof.Zt.key64 o.%s)", fk),
+        paste0("o.", fk)
+      )
+      h_text <- sprintf(
+        "let k : %s := %s; %s",
+        kappa,
+        if (nk == 1L) fk else sprintf("(%s)", paste(fk, collapse = ", ")),
+        h_text
+      )
+    }
   }
   grp <- sprintf("(grp : List %s)", from$struct)
   row_fun <- if (nk) {
@@ -1743,9 +1779,17 @@ lean_aggregate_call <- function(e, ctx, st, types) {
   } else {
     rctx <- lean_row_ctx(ctx$row, ctx$node)
     rctx$scope <- lean_scope()
+    if (isTRUE(ctx$nk > 0L)) {
+      # A level-1 r() node here is evaluated per group: its axiom takes the
+      # group's key (D30).
+      rctx$group <- list(var = "k", ty = ctx$kappa)
+    }
     before <- length(st$checks$row)
     arg <- lean_expr(e$args[[1L]], rctx, st)
     lets <- rctx$scope$lets
+    if (length(lets) && isTRUE(ctx$having) && isTRUE(ctx$nk > 0L)) {
+      st$having_key <- TRUE
+    }
     if (!length(lets)) {
       sprintf("(%s (grp.map fun (r : %s) => %s))", m$lean, ctx$row$struct, arg)
     } else {

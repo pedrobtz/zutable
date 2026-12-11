@@ -62,11 +62,23 @@ input table of the schema \code{\link[=check]{check()}} is given.
 An assumption is about the input of a query of one input table:
 \code{assume()} on a query of several, such as a \code{\link[zutable:join]{zutable::join()}} of two
 tables, is refused with an error of class \code{zuproof_unsupported_error}.
+}
+
+\section{Names}{
+
+A bare name in a claim is a column of the result (for \code{assume()}, of the
+input). A variable of your session is written \code{..x}, as in \code{zutable}:
+\code{claim()} and \code{assume()} read \code{x} once, when they are called, in the
+environment they are called from, and \code{\link[=check]{check()}}'s report prints its
+value under the claim. So a claim means the same in every session, and a
+misspelled column is an error rather than a variable. \code{Inf} and \code{NaN} are
+the numbers.
 
 Refused, with an error of class \code{zuproof_claim_error}: any other form,
-an aggregate (\code{sum()}, \code{count()}, ...) inside an argument, and
+an aggregate (\code{sum()}, \code{count()}, ...) inside an argument,
 \code{anyDuplicated()} with a second argument, for which \code{all_unique()} is
-the form.
+the form, a bare name that is not a column (when \code{\link[=check]{check()}} types the
+claim), and \code{..x} where there is no variable \code{x}.
 }
 
 \examples{
@@ -77,6 +89,9 @@ by_desk <- function(positions) {
 claim(by_desk, "one row per desk", !anyDuplicated(desk))
 claim(by_desk, "every desk has a position", all(n >= 1L))
 assume(by_desk, all(!is.na(desk)))
+# A variable of the session, read now.
+lo <- 0L
+claim(by_desk, "totals above the floor", all(total > ..lo))
 }
 \seealso{
 \code{\link[=check]{check()}}, which checks the claims.

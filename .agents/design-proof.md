@@ -12,7 +12,13 @@ The RFC called the package `zulean`; it was renamed `zuproof` the same day
   ([#26](https://github.com/pedrobtz/zuproof/issues/26),
   [#22](https://github.com/pedrobtz/zuproof/issues/22)), and D27 the same
   day, when Stage 7 stopped before it was built
-  ([#9](https://github.com/pedrobtz/zuproof/issues/9)). This RFC
+  ([#9](https://github.com/pedrobtz/zuproof/issues/9)), and D29 to D33
+  the same day, in Stage 11's review
+  ([#35](https://github.com/pedrobtz/zuproof/issues/35),
+  [#42](https://github.com/pedrobtz/zuproof/issues/42),
+  [#58](https://github.com/pedrobtz/zuproof/issues/58),
+  [#61](https://github.com/pedrobtz/zuproof/issues/61),
+  [#60](https://github.com/pedrobtz/zuproof/issues/60)). This RFC
   reverses the direction of RFC 0084 (`zulinq`): the query is written in
   R and checked in Lean, rather than written in Lean and run in R. D11
   records what that means for 0084.
@@ -268,11 +274,13 @@ A Lean library, `ZuProof`, shipped in the package repository under
   signatures differ in kind has one definition each (`+` is `Zt.add`,
   `Zt.dateAdd` and `Zt.intAddDate`). `float64` results (`/`, `^`, `sqrt`,
   `exp`, `log`, `sum` and `mean` of `int32`) are Lean's `Float`, computed
-  by the C library as R does; claims about them are proven through D16's
+  by the C library as R does, except `sum()` and `mean()`, which are
+  `opaque` (D29); claims about them are proven through D16's
   exact reading over `Rat` (Stage 5a), except over `sqrt`, `exp`, `log`
   and `^`, which wait for Mathlib (D20). `upper()` and `lower()` map
-  ASCII letters only, the part `zutable` D45 fixes; the goldens use ASCII
-  for them. `between()` is the
+  ASCII letters, the part `zutable` D45 fixes, and any other character
+  through an `opaque` function, as a locale would (D33); the goldens use
+  ASCII for them. `between()` is the
   three-valued `x >= lo & x <= hi`, as both executors and SQL's `BETWEEN`
   compute it.
 
@@ -296,6 +304,8 @@ digits and Lean's `Float` prints six decimals. `sum()` adds in row order,
 where R adds in `long double` on platforms that have one: they agree
 within the goldens' tolerance unless partial sums cancel values of very
 different sizes, so the aggregate goldens draw from moderate values.
+Since D29 that row-order sum is only the code of an `opaque` function,
+which the goldens and Plausible run and no proof can unfold.
 Likewise `^`: where R has a `long double`, it computes `powl()`, which
 can differ from the model's `pow()` by one unit in the last place
 (`0.15 ^ 3`), within the same tolerance. On
@@ -413,7 +423,8 @@ Refused with `zuproof_unsupported_error`, naming what: windows, an
 of a type outside the model,
 `cast(x, string)` of a `float64` (§5.1), a
 `date_trunc()` unit the model lacks, `upper()` and `lower()` of a constant
-beyond ASCII, and `%in%` with `NA` in its set. A plan of another version
+beyond ASCII (whose value would depend on the locale, D33), and `%in%`
+with `NA` in its set. A plan of another version
 than 1, or of a shape version 1 does not have, is a `zuproof_plan_error`;
 wrong arguments to `lean_source()` a `zuproof_type_error`. `upper()` and
 `lower()` of a column are translated, and agree with `zutable` on ASCII
@@ -515,6 +526,11 @@ Built 2026-12-11 (Stage 4), in `R/claims.R`, with the forms D15 fixes;
 - The hypotheses: every NOT NULL column of an input holds no `NA`
   (`r.c.isSome = true`), and each assumption, stated on the input in the
   same forms.
+- A bare name is a column of the result (of the input, in an
+  assumption); any other is a `zuproof_claim_error`. A variable of the
+  session is `zutable`'s `..x`, read by `claim()` or `assume()` when it is
+  called, its value recorded and printed under the claim (D32). `Inf` and
+  `NaN` are numbers.
 
 Built 2026-12-11 (Stage 6): `same(q1, q2)` and `same_total(q1, q2, col)`
 are functions that record a claim about `q1`, as `claim()` does, with a
@@ -543,7 +559,9 @@ take the same arguments, and is recorded as it is when `same()` is called.
   test. D25 (2026-12-11) changed both tiers, below.
 - An `r()` node in either query is refused, `zuproof_unsupported_error`
   of kind `same`: comparing axioms needs the tier-2-in-R path of D19 for
-  two queries, which v0.1.0 does not need.
+  two queries, which v0.1.0 does not need. When either query calls
+  `sum()` or `mean()` of numbers, tier 2 runs both in `zutable` on each
+  random table (D29), and judges them as the replay does.
 
 Decided 2026-12-11 (D25, issue #26): `same(q1, q2)` is a refinement.
 `q2` gives a result wherever `q1` does, with the same rows; where `q1`
@@ -629,7 +647,9 @@ Decided 2026-12-11, for Stages 5a and 5b:
   tables drawn by the same seeded generator, the query run through
   `zutable`, `r()` node included, and each result judged by
   `claim_eval()`, D15's `isTRUE()`. The status is `tested`, with the note
-  "tested in zutable; r() not modelled" (D19).
+  "tested in zutable; r() not modelled" (D19). So does a query that
+  calls `sum()` or `mean()` of numbers, noted "tested in zutable; R's
+  sum() and mean() not modelled" (D29).
 
 Built 2026-12-11 (Stage 5a): tier 1 builds `ProofN`, the claim on
 `Float`, and when that fails and the claim has an exact reading,
@@ -668,6 +688,13 @@ wall-clock limit, `check(timeout = 120)`, in seconds.
 - `grind` is not bounded (`grind (ematch := 2)` was left out): a bound
   that is not calibrated against the whole suite could fail proofs that
   pass now, and the limit already stops a run that does not end.
+
+Decided 2026-12-11 (D31, issue #58): a claim proven on the exact reading,
+by the script or by hand, goes through tier 2 too. A counterexample that
+`zutable` replays as one makes it `false`, noted "proven on the exact
+reading only"; otherwise it stays `proven`, and the report prints what
+tier 2 found under its axioms. The claim keeps its reading and axioms
+either way (`tier2` holds tier 2's status).
 
 Built 2026-12-11 (Stage 7, D27), in `R/proofs.R` and `ZuProof.Hand`:
 
@@ -742,8 +769,10 @@ Built 2026-12-11 (Stage 5b):
   1. A `lean_as()` function called on other than its signature's
   columns, or declared another type, is a `zuproof_type_error`.
 - Level 1 is `axiom <query>.r<k> : List (Option A1) -> ... -> List
-  (Option T)`, one per R code and types, and `<query>.Exact.r<k>` on the
-  exact reading. A row reads it at its position (`ZuProof.rCell`, with
+  (Option T)`, one per call, by its position in the plan (D30; one per R
+  code and types before), and `<query>.Exact.r<k>` on the exact reading.
+  Inside an aggregate it takes the group's key first, `κ -> List ...`,
+  `κ` the type of the key tuple. A row reads it at its position (`ZuProof.rCell`, with
   `filterIdx`, `projectIdx` and `guardIdx`, and `grp.mapIdx` inside an
   aggregate), one value recycled as `zutable` recycles it. The query's
   declarations are then `noncomputable`. Where no column holds the node
@@ -790,7 +819,8 @@ Built 2026-12-11 (Stage 5b):
   proof imports `Checks.<query>`, which imports
   `Checks.Q<md5 of the query's name>.Claims` (D27). A new user
   directory alone does not make Lake resolve the dependencies again.
-- Tier 2 in R (D19): `Checks/Q<md5>/Sample.lean` draws `tests` tables
+- Tier 2 in R (D19, and D29 for `sum()` and `mean()`):
+  `Checks/Q<md5>/Sample.lean` draws `tests` tables
   with Plausible's generators, from the seed and at the sizes Plausible
   tries a claim on (`ZuProof.Sample.tables`). R discards a table an
   assumption fails on, runs the query in `zutable` (a value error is no
@@ -893,7 +923,10 @@ until R exited; the Windows legs found it.
   (D16). The axiom is an unknown reading with no laws, so it is
   consistent (`fun _ => 0` satisfies it), and a proof under it holds for
   every rational reading of the inputs. That proves the formula, not the
-  rounding, `NaN` or the infinities, which tier 2 tests (D20).
+  rounding, `NaN` or the infinities, which tier 2 tests (D20), after the
+  proof too: a counterexample `zutable` confirms makes the claim false
+  (D31). `sum()` and `mean()` are `opaque` on `Float`, so a proof holds
+  for every way R might add, `long double` or not (D29).
 - **Integer overflow.** `zutable` errors on `int32` overflow. The model
   does the same, so a claim proven about a result also holds whenever
   `zutable` returns one; inputs that overflow have no result to claim
@@ -910,7 +943,10 @@ until R exited; the Windows legs found it.
   which is every input `zutable` accepts.
 - **`r()` nodes.** A level-1 node is an axiom of its whole columns, so
   a proof holds for every function R could compute there, including one
-  that depends on row order or on the rows of other groups (D18). A
+  that depends on row order or on the rows of other groups (D18). Each
+  call is its own axiom, and one in an aggregate a function of the
+  group's key too, so two calls of the same code, or two groups with the
+  same rows, need not agree (D30). A
   level-2 or level-3 translation is tested on 10000 inputs, not proven:
   a function that differs from its translation on inputs the test does
   not draw makes a proof about it wrong, and the report names its axiom
@@ -919,6 +955,9 @@ until R exited; the Windows legs found it.
   tested, not proven (D26). The limit changes which tier a claim
   reaches, never what a proof means; a slower machine proves fewer
   claims, not different ones.
+- **Locale.** `upper()` and `lower()` of characters beyond ASCII depend
+  on the platform's locale in `zutable`; the model leaves them unknown,
+  so a proof holds under every locale (D33).
 - **Hypotheses.** A claim proven under `assume()` holds only where the
   assumption does. `zuproof` can emit a runtime check for each hypothesis
   (Q4).
@@ -1308,6 +1347,64 @@ has the measurements.
   default branch, so a tag made at release would leave every build
   between releases naming the previous model; a commit is as immutable
   as a tag and can name each one. Stage 10.
+- **D29.** 2026-12-11. On `Float`, `sum()` and `mean()` of `float64` and
+  of `int32` are `opaque` functions of the values
+  (`ZuProof.Float64.sum`, `mean`, `sumInt`, `meanInt`), whose code, what
+  the goldens and Plausible run, is the row-order sum (and that sum over
+  the count). They add no axiom, and the kernel cannot unfold them: a
+  proof on `Float` holds for every summation algorithm on every
+  platform, and can still use when the result is missing. The exact
+  reading (D16) is unchanged. Tier 2 of a query that calls them runs in
+  R through `zutable`, as D19's does, noted "tested in zutable; R's
+  sum() and mean() not modelled". Reason: R adds in `long double` where
+  the platform has one, and `mean()` makes a second pass, so the same
+  query gives other bits on another platform
+  ([zutable#131](https://github.com/pedrobtz/zutable/issues/131)), and
+  tier 2 may find a claim false on one and not on another (`mean(z) ==
+  sum(z) / count(z)` is false on `c(2, 0, 0)` without a long double, as
+  on arm64 macOS, and holds on the random tables with one); a hand
+  proof showed `mean(z) == sum(z) / count(z)` of the model, which
+  `zutable` violates, and Lean's tier 2 tested the model's arithmetic,
+  not R's (issue #35). Modelling R's algorithm would tie the model to one
+  platform. The goldens compare the code with `zutable` within their
+  tolerance; where a partial sum overflows (`c(1e308, 1e308, -1e308)`:
+  `Inf` in the model, `1e308` on x86_64) they differ, which no proof can
+  use, and the goldens draw moderate values. Stage 11.
+- **D30.** 2026-12-11. A level-1 `r()` node is one axiom per call, keyed
+  on its position in the plan, not on its code: two calls of the same
+  code are two axioms. Inside an aggregate the axiom takes the group's
+  key too, `κ -> List (Option A1) -> ... -> List (Option T)`, a
+  `float64` key as `Zt.key64` on `Float`; in `having` the key is read off
+  the group's result row. No purity detection. Reason: R code may give
+  each call its own values (a counter, a random draw), and a group's rows
+  alone need not decide its values, so one axiom per code proved that
+  two such calls agree, which `zutable` does not give (issue #42); whether
+  R code is pure cannot be decided from it. Stage 11.
+- **D31.** 2026-12-11. Tier 2 runs after a proof on the exact reading. A
+  counterexample `zutable` replays as one makes the claim `false`, noted
+  "proven on the exact reading only"; otherwise it stays `proven`, with
+  what tier 2 found printed under its axioms. No new status. Reason: the
+  exact reading leaves out rounding, `NaN` and the infinities, which
+  `zutable` computes: `y - x == 1` for `y = x + 1` is proven on the
+  rationals and false at `x = 1e17` (issue #58). Stage 11.
+- **D32.** 2026-12-11. A bare name in a claim must be a column of the
+  result, in an assumption of the input, else `zuproof_claim_error`. A
+  variable of the session is written `..x`, as in `zutable`: `claim()`
+  and `assume()` read it once, when called, in the caller's environment,
+  and the report prints its value under the claim. Reason: `zutable`
+  reads a name that is not a column as the caller's variable, so a
+  claim's meaning depended on the session at `check()` time, and a
+  misspelled column became a constant (issue #61). Stage 11.
+- **D33.** 2026-12-11. `upper()` and `lower()` map ASCII letters as
+  before, and any other character through an `opaque` `Char → Char`
+  (`ZuProof.Zt.localeUpper`, `localeLower`), whose code leaves it as it
+  is; no axiom. A proof holds under every locale, and `decide` still
+  closes a claim about an ASCII constant. Reason: `zutable` maps
+  characters beyond ASCII as the locale does (`zutable` D45), and the
+  model's `Char.toUpper` let a proof show that `upper()` leaves `é` as it
+  is (issue #60). `zutable`'s side, ASCII mapped the same in every
+  locale, is [zutable#130](https://github.com/pedrobtz/zutable/issues/130).
+  Stage 11.
 
 ## 12. Open questions
 

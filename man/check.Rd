@@ -41,7 +41,11 @@ their status: a list of \code{query}, the query's name; \code{status}, each
 claim's status named by its description; \code{claims}, per claim its
 \code{description}, \code{claim}, \code{status}, the Lean \code{statement}; for a proven
 claim its \code{reading} (\code{"float"} or \code{"exact"}) and \code{axioms}, the axioms
-the proof rests on as Lean's \verb{#print axioms} lists them; for a claim
+the proof rests on as Lean's \verb{#print axioms} lists them, and for one
+proven on the exact reading \code{tier2}, what the random tables found
+(with \code{counterexample} and \code{replay} where they found one, then \code{false}
+when \code{zutable} confirms it); for a claim that reads variables of the
+session as \code{..x}, \code{values}, theirs when \code{\link[=claim]{claim()}} was called; for a claim
 with no exact reading, \code{refused}, the condition saying why; for a
 claim with a proof by hand, \code{hand}: its \code{status} (\code{"proven"} or
 \code{"broken"}), \code{theorem}, \code{file}, and for a broken one its \code{reason}
@@ -55,10 +59,12 @@ test was stopped at the time limit, \code{stopped}, \code{"hand"}, \code{"proof"
 query of several inputs) and \code{replay}: \code{violated}, whether \code{zutable}'s
 result on it violates the claim, and \code{error}, the message of the error
 \code{zutable} raised instead of a result, if any (for \code{\link[=same]{same()}}, also
-\code{raised}, the query it raised in); for a claim tested in \code{zutable},
-\code{note}, and \code{r_error}, the first error R code raised on a random
-table, of class \code{zuproof_r_error}, with the condition as its \code{parent}
-and the table as its \code{input}; \code{assumptions}; \code{seed}; \code{tests}; \code{timeout}; \code{translations}, per
+\code{raised}, the query it raised in); \code{note}, how the claim was tested
+(in \code{zutable}) or proven ("proven on the exact reading only"); for a
+claim tested in \code{zutable}, \code{r_error}, the first error R code raised on
+a random table, of class \code{zuproof_r_error}, with the condition as its
+\code{parent} and the table as its \code{input}; \code{assumptions}; \code{seed}; \code{tests};
+\code{timeout}; \code{translations}, per
 \code{r()} node its \code{text}, \code{level} (1, not modelled; 2, \code{\link[=lean_as]{lean_as()}}; 3,
 its body), \code{definition} and \code{inputs}, the number its differential test
 ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name;
@@ -179,10 +185,21 @@ at \code{float64} values (one row per key) is proven there with no axiom.
 Then on the query's exact reading, the same formula over exact
 rationals, its \code{float64} inputs read through the axiom
 \code{ZuProof.float64_exact}, which the report lists. Such a proof covers the
-formula, not rounding, \code{NaN} or the infinities, which the random tables
-test. The exact reading has no \code{sqrt()}, \code{exp()}, \code{log()} or \code{^}, nor a
+formula, not rounding, \code{NaN} or the infinities, so the claim is tested
+on random tables too: where they find a counterexample that \code{zutable}
+confirms, the claim is \strong{false}, noted "proven on the exact reading
+only", and otherwise it stays proven, with what the tables found. The
+exact reading has no \code{sqrt()}, \code{exp()}, \code{log()} or \code{^}, nor a
 constant that is not finite: a claim that needs one is not proven, the
 report says why, and it is tested.
+
+\code{sum()} and \code{mean()} of numbers are what R computes, which adds in
+\verb{long double} where the platform has one: on \code{Float} the model leaves
+their values unknown, so a proof holds however they are added, and a
+claim about the values themselves is proven on the exact reading, if at
+all. A query that calls them is tested in \code{zutable} itself, on random
+tables drawn as Plausible draws them, noted "tested in zutable; R's
+sum() and mean() not modelled".
 }
 
 \section{Random tables}{
@@ -204,11 +221,13 @@ node (a \code{\link[=lean_as]{lean_as()}} definition, or a body of \code{zutable
 tested on 10000 inputs before any proof, and a difference stops
 \code{check()} with an error of class \code{zuproof_translation_error}; the report
 lists the node's axiom beside each proof that uses it. A node that is
-not translated is an axiom of its whole columns: a claim that does not
-depend on its values can still be proven, and the others are tested in
-\code{zutable} itself, on random tables drawn as Plausible draws them, since
-Lean cannot run an axiom. Such a claim is never proven by a test, and
-the report notes "tested in zutable; r() not modelled".
+not translated is an axiom of its whole columns, one per call, and
+inside an aggregate a function of the group's key too: two calls of the
+same R code need not agree. A claim that does not depend on its values
+can still be proven, and the others are tested in \code{zutable} itself, on
+random tables drawn as Plausible draws them, since Lean cannot run an
+axiom. Such a claim is never proven by a test, and the report notes
+"tested in zutable; r() not modelled".
 
 Where an \code{r()} node's R code raises an error, or returns a column of
 the wrong length, \code{zutable} gives no result, and the input counts as one

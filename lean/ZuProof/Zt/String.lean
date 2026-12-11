@@ -15,17 +15,35 @@ def nchar (x : Option String) : Option Int := do
   let s ← x
   pure s.length
 
-/-- `upper(x)`. ASCII letters only: `zutable` uses R's `toupper()`, which
-maps other letters as the platform's locale does (`zutable` D45), so the
-model leaves them as they are and the goldens use ASCII. -/
+/-- What `upper()` gives a character beyond ASCII: the platform's locale
+decides (`zutable` D45), so the model leaves it unknown (design D33). It is
+`opaque`, so a proof holds under every locale, with no axiom; its code, which
+the goldens and Plausible run, leaves the character as it is. -/
+opaque localeUpper : Char → Char := id
+
+/-- What `lower()` gives a character beyond ASCII, as `localeUpper`. -/
+opaque localeLower : Char → Char := id
+
+/-- `upper()` of a character: an ASCII letter mapped, any other ASCII
+character itself, the rest as the locale maps it. -/
+def upperChar (c : Char) : Char :=
+  if c.toNat < 128 then c.toUpper else localeUpper c
+
+/-- `lower()` of a character, as `upperChar`. -/
+def lowerChar (c : Char) : Char :=
+  if c.toNat < 128 then c.toLower else localeLower c
+
+/-- `upper(x)`: ASCII letters as `zutable` maps them in every locale, the
+other characters through `localeUpper`. On an ASCII string it computes, so
+`decide` evaluates it. -/
 def upper (x : Option String) : Option String := do
   let s ← x
-  pure s.toUpper
+  pure (String.ofList (s.toList.map upperChar))
 
-/-- `lower(x)`, ASCII letters only, as `upper`. -/
+/-- `lower(x)`, as `upper`. -/
 def lower (x : Option String) : Option String := do
   let s ← x
-  pure s.toLower
+  pure (String.ofList (s.toList.map lowerChar))
 
 /-- `substr(x, start, stop)`, R's: characters `start` to `stop`, counted
 from 1; a `start` below 1 is 1, and `stop < start` gives `""`. -/

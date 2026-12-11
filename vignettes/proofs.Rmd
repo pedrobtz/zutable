@@ -60,9 +60,10 @@ check(loss_by_desk, schema = positions)
 #> loss_by_desk
 #>   loss is never negative   proven
 #>     axioms: ZuProof.float64_exact (float64 read as exact rationals: no rounding, NaN or infinities)
+#>     tested in zutable; R's sum() and mean() not modelled: no counterexample in 100 random tables
 #>   one row per desk         proven
 #>     axioms: none beyond Lean's own
-#>   some desk is reported    false
+#>   some desk is reported    false, tested in zutable; R's sum() and mean() not modelled
 #>     counterexample:
 #>       no rows (columns desk, pnl_base, pnl_stress)
 ```
@@ -77,8 +78,12 @@ hypothesis.
 Each proof lists the axioms it rests on beyond Lean's own. A property of
 `float64` values, such as the first, is proven on the exact formula, over
 rationals, and the axiom that reads a `float64` that way is listed: rounding,
-`NaN` and the infinities are left to the random tables. A property that does
-not look at the values, such as one row per desk, needs no such axiom.
+`NaN` and the infinities are left to the random tables, which still run, and a
+counterexample there makes the claim false. A property that does not look at
+the values, such as one row per desk, needs no such axiom. R adds a `sum()` in
+its own way, `long double` where the platform has one, so Lean leaves its
+value unknown, and the random tables of a query with one run through `zutable`
+itself, as the report notes.
 
 `check()` needs a Lean toolchain. It finds one installed with elan, or
 `install_elan()` installs one into zuproof's own cache directory, and
@@ -111,7 +116,7 @@ claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
 check(loss_by_desk, schema = positions)
 #> loss_by_desk
 #>   ... the claims above, then
-#>   no desk is NA            tested: no counterexample in 100 random tables
+#>   no desk is NA            tested in zutable; R's sum() and mean() not modelled: no counterexample in 100 random tables
 ```
 
 You, or a colleague who writes Lean, can prove it by hand. `check()` states
@@ -161,7 +166,7 @@ check(loss_by_desk, schema = positions, lean = "lean")
 #>       error: Proofs/loss_by_desk.lean:23:9: unsolved goals
 #>       case none
 #>       ...
-#>     tested: no counterexample in 100 random tables
+#>     tested in zutable; R's sum() and mean() not modelled: no counterexample in 100 random tables
 ```
 
 A proof that still goes through after the query changed proves the new
@@ -227,13 +232,14 @@ check(loss_by_desk_r, schema = positions, lean = "lean")
 #> loss_by_desk_r
 #>   loss is never negative   proven
 #>     axioms: loss_by_desk_r.R.loss_eq (R's loss is Risk.loss, tested on 10000 inputs), ...
+#>     tested in zutable; R's sum() and mean() not modelled: no counterexample in 100 random tables
 #>   r() nodes:
 #>     r(loss(pnl_base, pnl_stress), float64): lean_as(), Risk.loss, the same on 10000 inputs
 ```
 
-Without `lean_as()`, an `r()` node is an axiom about its whole columns: a
-claim that does not look at its values, such as one row per desk, is still
-proven, and the others are tested in `zutable` on random tables.
+Without `lean_as()`, an `r()` node is an axiom about its whole columns, one
+per call: a claim that does not look at its values, such as one row per desk,
+is still proven, and the others are tested in `zutable` on random tables.
 
 ## Where next
 
