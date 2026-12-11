@@ -17,7 +17,54 @@
 #'   claim fails;
 #' * **unknown**: Plausible found too few random tables that meet the
 #'   claim's hypotheses (NOT NULL columns, [assume()]), or its test ran
-#'   past the time limit.
+#'   past the time limit;
+#' * **broken**: the claim has a proof by hand (see below) that no longer
+#'   proves its statement, and the random tables found no counterexample.
+#'   Where they find one, the claim is **false**, and the report says the
+#'   proof is broken too.
+#'
+#' @section Proofs by hand:
+#' A claim the script does not prove can be proven by hand, in Lean, in the
+#' directory of Lean modules given as `lean`. `check()` states each claim
+#' about `q` as `Claim.«description»`, in the Lean namespace named after
+#' `q`, a statement about every input table of the schema; a proof by hand
+#' is the theorem `Proof.«description»` in `Proofs/<q>.lean`, which
+#' imports `Checks.<q>`. For the query `loss_by_desk` and the claim
+#' "no desk is NA":
+#'
+#' ```
+#' import Checks.loss_by_desk
+#'
+#' namespace loss_by_desk
+#'
+#' theorem Proof.«no desk is NA» : Claim.«no desk is NA» := by
+#'   ...
+#'
+#' end loss_by_desk
+#' ```
+#'
+#' A claim on a query that computes a `float64` has a second statement,
+#' `Claim.«description».exact`, the claim on its exact reading, which a
+#' proof by hand may prove instead. The guillemets may be left out of a
+#' description that is a plain identifier, such as `nonneg`.
+#'
+#' Only a query whose name is a plain Lean identifier (ASCII letters,
+#' digits and `_`, from a letter, and not a Lean keyword) can have proofs
+#' by hand: `loss_by_desk`, not `loss.by.desk`. `check()` writes nothing in
+#' `lean`: it writes the statements in its own project, and regenerates
+#' them on every check, never the proofs.
+#'
+#' A claim with a proof by hand is checked by it first, before the script:
+#' Lean's kernel checks it against the claim's statement as it is now. The
+#' claim is **proven**, reported "proven by hand", with the axioms the
+#' proof rests on, `sorryAx` included where it uses `sorry`. Where Lean does
+#' not accept it, the proof is broken: the file does not build, which
+#' breaks every claim whose name it holds, or the theorem's type is not the
+#' claim's statement, which changed (a query or an assumption edited) or
+#' never was. The claim is then tested on random tables, and reported
+#' **broken** with what Lean said, or **false**. A proof that still checks
+#' after the query changed proves the new statement, and the claim is
+#' proven.
 #'
 #' @section What runs where:
 #' `check()` writes a Lake project, Lean's build system, into
@@ -87,10 +134,11 @@
 #'   or `NULL` for one drawn from R's random number generator. The report
 #'   records it.
 #' @param lean The directory of your Lean modules, which define what
-#'   [lean_as()] names, or `NULL`: a path. `check()` adds it to its Lake
-#'   project as a library and imports every module in it but those under
-#'   `Proofs/`, writing nothing there; the build output stays in the
-#'   project. Each module's path must be ASCII Lean identifiers
+#'   [lean_as()] names and hold your proofs by hand, or `NULL`: a path.
+#'   `check()` adds it to its Lake project as a library and imports every
+#'   module in it but those under `Proofs/`, the proofs by hand, writing
+#'   nothing there; the build output stays in the project. Each module's
+#'   path outside `Proofs/` must be ASCII Lean identifiers
 #'   (`Risk/Loss.lean` is `Risk.Loss`), and its first part none of the
 #'   roots Lean, Plausible and zuproof's project take: `Lean`, `Init`,
 #'   `Std`, `Lake`, `Plausible`, `ZuProof`, `Checks`, `Golden`, `Test` and
@@ -104,8 +152,14 @@
 #'   claim its `reading` (`"float"` or `"exact"`) and `axioms`, the axioms
 #'   the proof rests on as Lean's `#print axioms` lists them; for a claim
 #'   with no exact reading, `refused`, the condition saying why; for a
-#'   claim whose proof or test was stopped at the time limit, `stopped`,
-#'   `"proof"`, `"test"` or both; and for a false claim its
+#'   claim with a proof by hand, `hand`: its `status` (`"proven"` or
+#'   `"broken"`), `theorem`, `file`, and for a broken one its `reason`
+#'   (`"build"`, the file does not build; `"type"`, the theorem is not the
+#'   claim's statement; `"check"`, Lean does not accept it as a proof of it;
+#'   `"stopped"`, at the time limit) and Lean's `output`, and `tier2`, what
+#'   the random tables found; for a claim whose proof by hand, proof or
+#'   test was stopped at the time limit, `stopped`, `"hand"`, `"proof"`,
+#'   `"test"` or several; and for a false claim its
 #'   `counterexample` (a data frame, or a list of them named by input for a
 #'   query of several inputs) and `replay`: `violated`, whether `zutable`'s
 #'   result on it violates the claim, and `error`, the message of the error
@@ -114,8 +168,11 @@
 #'   `note`; `assumptions`; `seed`; `tests`; `timeout`; `translations`, per
 #'   `r()` node its `text`, `level` (1, not modelled; 2, [lean_as()]; 3,
 #'   its body), `definition` and `inputs`, the number its differential test
-#'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name; and
-#'   `project`, the Lake project's directory.
+#'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name;
+#'   `proofs`, for a query with a file of proofs by hand, its `file`,
+#'   `module`, `dir` (the directory `lean`), whether it `built`, whether it
+#'   was `stopped` at the time limit, and Lean's `output`; and `project`,
+#'   the Lake project's directory.
 #' @section Two queries:
 #' A [same()] or [same_total()] claim about `q` compares it with a second
 #' query, translated beside it on the same input tables. Its proof, tests
@@ -164,8 +221,9 @@ check <- function(
   }
   project <- check_project(lib)
   mod <- lean_module(name)
+  hand <- hand_file(lib, name)
   translations <- diff_translations(tr$rnodes)
-  files <- check_files(tr, claims, mod, tests, seed, lib, sides)
+  files <- check_files(tr, claims, mod, tests, seed, lib, sides, hand)
   if (length(translations)) {
     files[["Diff.lean"]] <- diff_lean_text(translations, lib, seed)
   }
@@ -176,6 +234,8 @@ check <- function(
   for (f in names(files)) {
     write_utf8(files[[f]], file.path(dir, f))
   }
+  # What a hand proof imports: Checks.<query> (D27).
+  hand_alias_write(project, name, mod)
   module <- function(f) paste("Checks", mod, sub("[.]lean$", "", f), sep = ".")
   log <- list()
   # Each run of lake for at most `timeout` seconds, unless `limit` says
@@ -271,6 +331,51 @@ check <- function(
       .call = call
     )
   }
+  # The hand proofs (D27): which statement each claim's has, as Lean says;
+  # when the file does not build, Lean cannot say, and the claims it names
+  # are broken.
+  hands <- vector("list", length(claims$claims))
+  proofs <- NULL
+  if (!is.null(hand)) {
+    probe <- lake(c("lean", paste("Checks", mod, "Hands.lean", sep = "/")))
+    built <- identical(probe$status, 0L) && !probe$timed_out
+    proofs <- list(
+      file = hand$file,
+      module = hand$module,
+      dir = lib$dir,
+      built = built,
+      stopped = probe$timed_out,
+      output = probe$output
+    )
+    descriptions <- vapply(
+      claims$claims,
+      function(cl) cl$claim$description,
+      ""
+    )
+    how <- if (built) {
+      hand_probe_read(probe$output, length(descriptions))
+    } else {
+      ifelse(
+        hand_mentions(hand$text, descriptions),
+        if (probe$timed_out) "stopped" else "build",
+        "none"
+      )
+    }
+    for (i in seq_along(how)) {
+      if (how[[i]] != "none") {
+        hands[[i]] <- list(
+          theorem = paste(
+            tr$namespace,
+            "Proof",
+            hand_name(descriptions[[i]]),
+            sep = "."
+          ),
+          file = hand$file,
+          how = how[[i]]
+        )
+      }
+    }
+  }
   samples <- NULL
   results <- lapply(seq_along(claims$claims), function(i) {
     cl <- claims$claims[[i]]
@@ -280,36 +385,82 @@ check <- function(
       status = NA_character_,
       statement = cl$statement
     )
-    # Tier 1 on Float, then on the exact reading (design §5.5, D16), each
-    # stopped at the time limit (D26).
     stopped <- character()
-    proof <- lake(c("build", module(sprintf("Proof%d.lean", i))))
-    if (identical(proof$status, 0L)) {
-      out$status <- "proven"
-      out$reading <- "float"
-      out$axioms <- axioms_read(proof$output, sprintf("claim%d_holds", i))
-      return(out)
-    }
-    if (proof$timed_out) {
-      stopped <- "proof"
-    }
-    if (!is.null(cl$exact)) {
-      proof <- lake(c("build", module(sprintf("Exact%d.lean", i))))
+    hd <- hands[[i]]
+    if (!is.null(hd)) {
+      # Tier 3 first, the user's own proof (D27): Lean's kernel checks it
+      # against the statement as generated now, or it is broken, and only
+      # tier 2 runs.
+      how <- hd$how
+      hd$how <- NULL
+      if (identical(how, "exact") && is.null(cl$exact)) {
+        how <- "other"
+      }
+      if (how %in% c("float", "exact")) {
+        f <- sprintf(
+          if (how == "float") "Hand%d.lean" else "HandExact%d.lean",
+          i
+        )
+        res <- lake(c("build", module(f)))
+        if (identical(res$status, 0L)) {
+          out$status <- "proven"
+          out$reading <- how
+          out$axioms <- axioms_read(
+            res$output,
+            sprintf(
+              if (how == "float") "claim%d_hand" else "claim%d_exact_holds",
+              i
+            )
+          )
+          out$hand <- c(hd, list(status = "proven"))
+          return(out)
+        }
+        hd$reason <- if (res$timed_out) "stopped" else "check"
+        hd$output <- res$output
+      } else {
+        hd$reason <- switch(how, other = "type", how)
+        if (how != "other") {
+          hd$output <- proofs$output
+        }
+      }
+      if (identical(hd$reason, "stopped")) {
+        stopped <- "hand"
+      }
+      out$hand <- c(list(status = "broken"), hd)
+    } else {
+      # Tier 1 on Float, then on the exact reading (design §5.5, D16), each
+      # stopped at the time limit (D26).
+      proof <- lake(c("build", module(sprintf("Proof%d.lean", i))))
       if (identical(proof$status, 0L)) {
         out$status <- "proven"
-        out$reading <- "exact"
-        out$axioms <- axioms_read(
-          proof$output,
-          sprintf("claim%d_exact_holds", i)
-        )
+        out$reading <- "float"
+        out$axioms <- axioms_read(proof$output, sprintf("claim%d_holds", i))
         return(out)
       }
       if (proof$timed_out) {
         stopped <- "proof"
       }
+      if (!is.null(cl$exact)) {
+        proof <- lake(c("build", module(sprintf("Exact%d.lean", i))))
+        if (identical(proof$status, 0L)) {
+          out$status <- "proven"
+          out$reading <- "exact"
+          out$axioms <- axioms_read(
+            proof$output,
+            sprintf("claim%d_exact_holds", i)
+          )
+          return(out)
+        }
+        if (proof$timed_out) {
+          stopped <- "proof"
+        }
+      }
     }
-    # No exact reading: the reason, on this claim alone (D20).
-    out$refused <- cl$exact_refusal
+    # No exact reading: the reason, on this claim alone (D20), when tier 1
+    # ran.
+    if (is.null(out$hand)) {
+      out$refused <- cl$exact_refusal
+    }
     if (tr$opaque) {
       # Tier 2 in R, on the tables Lean draws (D19): Lean cannot evaluate
       # the query's axioms.
@@ -363,6 +514,13 @@ check <- function(
       out$stopped <- stopped
     }
     out$status <- found$status
+    if (identical(out$hand$status, "broken")) {
+      # Broken, unless the tables show the claim false (D27).
+      out$tier2 <- found$status
+      if (!identical(found$status, "false")) {
+        out$status <- "broken"
+      }
+    }
     if (identical(found$status, "false")) {
       out$counterexample <- found$counterexample
       out$replay <- if (claim_is_pair(cl$claim)) {
@@ -386,6 +544,7 @@ check <- function(
       timeout = timeout,
       translations = check_translations(tr, tested),
       glosses = check_glosses(tr, tested),
+      proofs = proofs,
       project = project,
       toolchain = tc,
       log = log
@@ -488,6 +647,30 @@ check_seconds <- function(timeout) sprintf("%d", as.integer(timeout))
 # Why a run was stopped at the time limit, as the report says it.
 check_stopped <- function(timeout) {
   sprintf("stopped after %s s", check_seconds(timeout))
+}
+
+# What tier 2 found on claim `cl` of the report `x`, `status` "tested" or
+# "unknown", as the report says it; any other status as it is.
+check_tested_text <- function(status, cl, x) {
+  how <- if (!is.null(cl$note)) paste0(" ", cl$note)
+  switch(
+    status,
+    tested = sprintf(
+      "%s: no counterexample in %d random tables",
+      cl$note %||% "tested",
+      x$tests
+    ),
+    unknown = if ("test" %in% cl$stopped) {
+      sprintf("unknown: testing %s", check_stopped(x$timeout))
+    } else {
+      sprintf(
+        "unknown%s: too few of %d random tables met the assumptions",
+        if (is.null(how)) "" else paste0(",", how),
+        x$tests
+      )
+    },
+    status
+  )
 }
 
 # The note on a claim tier 2 tested in R (D19).
@@ -678,7 +861,7 @@ lean_lakefile <- function(lib = NULL) {
         "[[lean_lib]]",
         "name = \"Checks\"",
         "globs = [\"Checks.+\"]",
-        if (!is.null(lib)) {
+        if (length(lib$roots)) {
           c(
             "",
             "[[lean_lib]]",
@@ -688,6 +871,17 @@ lean_lakefile <- function(lib = NULL) {
               "roots = [%s]",
               paste(vapply(lib$roots, toml_string, ""), collapse = ", ")
             )
+          )
+        },
+        # The hand proofs (D27), a library of their own: the query imports
+        # the User library, and a hand proof imports the query's claims.
+        if (length(lib$proofs)) {
+          c(
+            "",
+            "[[lean_lib]]",
+            "name = \"UserProofs\"",
+            sprintf("srcDir = %s", toml_string(lib$dir)),
+            "globs = [\"Proofs.+\"]"
           )
         }
       ),
@@ -714,12 +908,14 @@ user_lean_reserved <- c(
 
 # The user's directory of Lean modules, `check(lean = )` (D17): list(dir,
 # its absolute path with `/`; modules, the names of its `.lean` files, as
-# Lean imports them, sorted; roots, their first components). Left out:
-# `Proofs/` (Stage 7's hand proofs, which import the generated claims),
-# hidden files and directories, and a top-level lakefile. Refused, with a
-# `zuproof_type_error`: what is not one existing directory, a directory
-# with no module, and a module whose name Lean cannot write as it is or
-# that takes a reserved root.
+# Lean imports them, sorted; roots, their first components; proofs, the
+# modules under `Proofs/`, the hand proofs, which import the generated
+# claims and so are not imported by the query (D27), those whose names Lean
+# can write as they are). Left out: hidden files and directories, and a
+# top-level lakefile. Refused, with a `zuproof_type_error`: what is not one
+# existing directory, a directory with no module, and a module outside
+# `Proofs/` whose name Lean cannot write as it is or that takes a reserved
+# root.
 user_lean <- function(lean, call = NULL) {
   refuse <- function(msg) zuproof_abort("type", msg, .call = call)
   if (
@@ -743,28 +939,40 @@ user_lean <- function(lean, call = NULL) {
   )
   files <- enc2utf8(files)
   parts <- strsplit(sub("[.]lean$", "", files), "/", fixed = TRUE)
-  keep <- vapply(
+  visible <- vapply(
     seq_along(files),
     function(k) {
-      p <- parts[[k]]
-      !any(startsWith(p, ".")) &&
-        !(length(p) > 1L && identical(p[[1L]], "Proofs")) &&
+      !any(startsWith(parts[[k]], ".")) &&
         !identical(files[[k]], "lakefile.lean")
     },
     NA
   )
+  in_proofs <- vapply(
+    parts,
+    function(p) length(p) > 1L && identical(p[[1L]], "Proofs"),
+    NA
+  )
+  module_name <- function(p) {
+    all(grepl("^[A-Za-z_][A-Za-z0-9_']*$", p)) && !any(p %in% lean_tokens)
+  }
+  proofs <- sort(
+    vapply(
+      parts[visible & in_proofs & vapply(parts, module_name, NA)],
+      paste,
+      "",
+      collapse = "."
+    ),
+    method = "radix"
+  )
+  keep <- visible & !in_proofs
   files <- files[keep]
   parts <- parts[keep]
-  if (!length(files)) {
-    refuse(sprintf(
-      "`lean`, %s, has no Lean module (a .lean file) outside Proofs/",
-      dir
-    ))
+  if (!length(files) && !length(proofs)) {
+    refuse(sprintf("`lean`, %s, has no Lean module (a .lean file)", dir))
   }
   for (k in seq_along(files)) {
     p <- parts[[k]]
-    ok <- all(grepl("^[A-Za-z_][A-Za-z0-9_']*$", p)) && !any(p %in% lean_tokens)
-    if (!ok) {
+    if (!module_name(p)) {
       refuse(sprintf(
         paste(
           "`lean` holds %s, which is not a module name Lean imports as it",
@@ -784,13 +992,19 @@ user_lean <- function(lean, call = NULL) {
     }
   }
   modules <- sort(
-    vapply(parts, paste, "", collapse = "."),
+    vapply(parts, paste, character(1L), collapse = "."),
     method = "radix"
   )
   list(
     dir = dir,
     modules = modules,
-    roots = unique(vapply(strsplit(modules, ".", fixed = TRUE), `[[`, "", 1L))
+    roots = unique(vapply(
+      strsplit(modules, ".", fixed = TRUE),
+      `[[`,
+      character(1L),
+      1L
+    )),
+    proofs = proofs
   )
 }
 
@@ -840,7 +1054,8 @@ check_files <- function(
   tests,
   seed,
   lib = NULL,
-  sides = list()
+  sides = list(),
+  hand = NULL
 ) {
   ns <- tr$namespace
   # The script unfolds what the query's translated r() nodes are (§5.6).
@@ -853,7 +1068,7 @@ check_files <- function(
     sprintf("  zuproof_auto [%s]", paste(c(query, defs), collapse = ", "))
   }
   imp <- function(f) sprintf("import Checks.%s.%s", mod, f)
-  head <- function(what, f) {
+  head <- function(what, f, also = character()) {
     c(
       sprintf(
         "-- Generated by zuproof's check(): %s of `%s`. Do not edit.",
@@ -861,6 +1076,7 @@ check_files <- function(
         lean_comment(tr$query)
       ),
       imp(f),
+      if (length(also)) sprintf("import %s", also),
       "",
       "set_option linter.unusedVariables false",
       "",
@@ -989,11 +1205,51 @@ check_files <- function(
     "",
     claims,
     exact,
+    hand_statements(lean, tr$query),
     unlist(lapply(tr$inputs, check_arbitrary)),
     section_end,
     sprintf("end %s", ns),
     ""
   )
+  if (!is.null(hand)) {
+    # The hand proofs (D27): which statement each has, then, per claim, the
+    # statement as generated now proven by it, on Float and on the exact
+    # reading; check() builds the one the probe names.
+    files[["Hands.lean"]] <- hand_probe_text(
+      head(
+        sprintf("the statements of the hand proofs in %s", hand$file),
+        "Claims",
+        hand$module
+      ),
+      tr,
+      lean
+    )
+    for (i in seq_along(lean$claims)) {
+      cl <- lean$claims[[i]]
+      files[[sprintf("Hand%d.lean", i)]] <- hand_check_text(
+        head(sprintf("the hand proof of claim %d", i), "Claims", hand$module),
+        tr,
+        cl,
+        i
+      )
+      if (!is.null(cl$exact)) {
+        files[[sprintf("HandExact%d.lean", i)]] <- check_exact_file(
+          head(
+            sprintf("the hand proof of claim %d, on the exact reading", i),
+            "Claims",
+            hand$module
+          ),
+          tr,
+          lean,
+          cl,
+          i,
+          NULL,
+          if (!is.null(cl$ok)) script(cl$run_queries),
+          term = sprintf("Proof.%s", hand_name(cl$claim$description))
+        )
+      }
+    }
+  }
   if (tr$opaque) {
     files[["Sample.lean"]] <- check_sample_file(
       head("the random tables", "Claims"),
@@ -1292,7 +1548,16 @@ zt_try <- function(expr) {
 # it, then on every input of the query read exactly, through the
 # `exactRow<n>` maps and so `ZuProof.float64_exact` (design D16), whose
 # axioms Lean prints.
-check_exact_file <- function(head, tr, lean, cl, i, script, ok_script = NULL) {
+check_exact_file <- function(
+  head,
+  tr,
+  lean,
+  cl,
+  i,
+  script,
+  ok_script = NULL,
+  term = NULL
+) {
   ns <- tr$namespace
   mapped <- sprintf("(%s.map %s)", lean$args, tr$exact$maps)
   args <- paste(lean$args, collapse = " ")
@@ -1382,8 +1647,11 @@ check_exact_file <- function(head, tr, lean, cl, i, script, ok_script = NULL) {
       lean_comment(cl$claim$text)
     ),
     sprintf("theorem claim%d_exact_all :", i),
-    paste0("    ", cl$exact$statement, " := by"),
-    script,
+    if (is.null(term)) {
+      c(paste0("    ", cl$exact$statement, " := by"), script)
+    } else {
+      c(paste0("    ", cl$exact$statement, " :="), paste0("  ", term))
+    },
     "",
     if (is.null(cl$ok)) {
       sprintf(
@@ -1663,25 +1931,29 @@ print.zuproof_report <- function(x, ...) {
     how <- if (!is.null(cl$note)) paste0(" ", cl$note)
     detail <- switch(
       cl$status,
-      proven = "proven",
-      tested = sprintf(
-        "%s: no counterexample in %d random tables",
-        cl$note %||% "tested",
-        x$tests
-      ),
-      false = paste0("false", if (!is.null(how)) paste0(",", how)),
-      unknown = if ("test" %in% cl$stopped) {
-        sprintf("unknown: testing %s", check_stopped(x$timeout))
+      proven = if (identical(cl$hand$status, "proven")) {
+        "proven by hand"
       } else {
-        sprintf(
-          "unknown%s: too few of %d random tables met the assumptions",
-          if (is.null(how)) "" else paste0(",", how),
-          x$tests
-        )
+        "proven"
       },
-      cl$status
+      false = paste0("false", if (!is.null(how)) paste0(",", how)),
+      check_tested_text(cl$status, cl, x)
     )
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
+    if (identical(cl$hand$status, "broken")) {
+      # The hand proof no longer proves the claim's statement (D27), and
+      # what testing found.
+      cat("    hand proof: ", hand_why(cl$hand, x), "\n", sep = "")
+      if (cl$hand$reason %in% c("build", "check")) {
+        cat(
+          paste0("      ", hand_error_lines(cl$hand$output, x$proofs$dir)),
+          sep = "\n"
+        )
+      }
+      if (identical(cl$status, "broken")) {
+        cat("    ", check_tested_text(cl$tier2, cl, x), "\n", sep = "")
+      }
+    }
     if (identical(cl$status, "proven") && !is.null(cl$axioms)) {
       beyond <- axioms_beyond_lean(cl$axioms)
       cat("    axioms: ", axioms_describe(beyond, x$glosses), "\n", sep = "")

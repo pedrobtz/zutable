@@ -22,10 +22,11 @@ or \code{NULL} for one drawn from R's random number generator. The report
 records it.}
 
 \item{lean}{The directory of your Lean modules, which define what
-\code{\link[=lean_as]{lean_as()}} names, or \code{NULL}: a path. \code{check()} adds it to its Lake
-project as a library and imports every module in it but those under
-\verb{Proofs/}, writing nothing there; the build output stays in the
-project. Each module's path must be ASCII Lean identifiers
+\code{\link[=lean_as]{lean_as()}} names and hold your proofs by hand, or \code{NULL}: a path.
+\code{check()} adds it to its Lake project as a library and imports every
+module in it but those under \verb{Proofs/}, the proofs by hand, writing
+nothing there; the build output stays in the project. Each module's
+path outside \verb{Proofs/} must be ASCII Lean identifiers
 (\code{Risk/Loss.lean} is \code{Risk.Loss}), and its first part none of the
 roots Lean, Plausible and zuproof's project take: \code{Lean}, \code{Init},
 \code{Std}, \code{Lake}, \code{Plausible}, \code{ZuProof}, \code{Checks}, \code{Golden}, \code{Test} and
@@ -42,8 +43,14 @@ claim's status named by its description; \code{claims}, per claim its
 claim its \code{reading} (\code{"float"} or \code{"exact"}) and \code{axioms}, the axioms
 the proof rests on as Lean's \verb{#print axioms} lists them; for a claim
 with no exact reading, \code{refused}, the condition saying why; for a
-claim whose proof or test was stopped at the time limit, \code{stopped},
-\code{"proof"}, \code{"test"} or both; and for a false claim its
+claim with a proof by hand, \code{hand}: its \code{status} (\code{"proven"} or
+\code{"broken"}), \code{theorem}, \code{file}, and for a broken one its \code{reason}
+(\code{"build"}, the file does not build; \code{"type"}, the theorem is not the
+claim's statement; \code{"check"}, Lean does not accept it as a proof of it;
+\code{"stopped"}, at the time limit) and Lean's \code{output}, and \code{tier2}, what
+the random tables found; for a claim whose proof by hand, proof or
+test was stopped at the time limit, \code{stopped}, \code{"hand"}, \code{"proof"},
+\code{"test"} or several; and for a false claim its
 \code{counterexample} (a data frame, or a list of them named by input for a
 query of several inputs) and \code{replay}: \code{violated}, whether \code{zutable}'s
 result on it violates the claim, and \code{error}, the message of the error
@@ -52,8 +59,11 @@ result on it violates the claim, and \code{error}, the message of the error
 \code{note}; \code{assumptions}; \code{seed}; \code{tests}; \code{timeout}; \code{translations}, per
 \code{r()} node its \code{text}, \code{level} (1, not modelled; 2, \code{\link[=lean_as]{lean_as()}}; 3,
 its body), \code{definition} and \code{inputs}, the number its differential test
-ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name; and
-\code{project}, the Lake project's directory.
+ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name;
+\code{proofs}, for a query with a file of proofs by hand, its \code{file},
+\code{module}, \code{dir} (the directory \code{lean}), whether it \code{built}, whether it
+was \code{stopped} at the time limit, and Lean's \code{output}; and \code{project},
+the Lake project's directory.
 }
 \description{
 \code{check()} translates the query \code{q} into Lean, as \code{\link[=lean_source]{lean_source()}} does,
@@ -75,9 +85,57 @@ The report shows it as a data frame, and \code{check()} runs it through
 claim fails;
 \item \strong{unknown}: Plausible found too few random tables that meet the
 claim's hypotheses (NOT NULL columns, \code{\link[=assume]{assume()}}), or its test ran
-past the time limit.
+past the time limit;
+\item \strong{broken}: the claim has a proof by hand (see below) that no longer
+proves its statement, and the random tables found no counterexample.
+Where they find one, the claim is \strong{false}, and the report says the
+proof is broken too.
 }
 }
+\section{Proofs by hand}{
+
+A claim the script does not prove can be proven by hand, in Lean, in the
+directory of Lean modules given as \code{lean}. \code{check()} states each claim
+about \code{q} as \verb{Claim.«description»}, in the Lean namespace named after
+\code{q}, a statement about every input table of the schema; a proof by hand
+is the theorem \verb{Proof.«description»} in \verb{Proofs/<q>.lean}, which
+imports \verb{Checks.<q>}. For the query \code{loss_by_desk} and the claim
+"no desk is NA":
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{import Checks.loss_by_desk
+
+namespace loss_by_desk
+
+theorem Proof.«no desk is NA» : Claim.«no desk is NA» := by
+  ...
+
+end loss_by_desk
+}\if{html}{\out{</div>}}
+
+A claim on a query that computes a \code{float64} has a second statement,
+\verb{Claim.«description».exact}, the claim on its exact reading, which a
+proof by hand may prove instead. The guillemets may be left out of a
+description that is a plain identifier, such as \code{nonneg}.
+
+Only a query whose name is a plain Lean identifier (ASCII letters,
+digits and \verb{_}, from a letter, and not a Lean keyword) can have proofs
+by hand: \code{loss_by_desk}, not \code{loss.by.desk}. \code{check()} writes nothing in
+\code{lean}: it writes the statements in its own project, and regenerates
+them on every check, never the proofs.
+
+A claim with a proof by hand is checked by it first, before the script:
+Lean's kernel checks it against the claim's statement as it is now. The
+claim is \strong{proven}, reported "proven by hand", with the axioms the
+proof rests on, \code{sorryAx} included where it uses \code{sorry}. Where Lean does
+not accept it, the proof is broken: the file does not build, which
+breaks every claim whose name it holds, or the theorem's type is not the
+claim's statement, which changed (a query or an assumption edited) or
+never was. The claim is then tested on random tables, and reported
+\strong{broken} with what Lean said, or \strong{false}. A proof that still checks
+after the query changed proves the new statement, and the claim is
+proven.
+}
+
 \section{What runs where}{
 
 \code{check()} writes a Lake project, Lean's build system, into

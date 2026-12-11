@@ -4,6 +4,6 @@
 # Windows hands its -e expression to a shell, which reads `|` as a pipe.
 stopifnot(identical(zuproof:::lean_toolchain()$source, "ZUPROOF_ELAN_HOME"))
 testthat::test_local(
-  filter = "translate-lean|claims|same|axioms|lean-as|toolchain|install|helper-lean",
+  filter = "translate-lean|claims|same|axioms|lean-as|proofs|toolchain|install|helper-lean",
   stop_on_failure = TRUE
 )

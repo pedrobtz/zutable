@@ -123,7 +123,8 @@ sleeping_lake <- function(dir) {
 # A stand-in for lake that check() runs (#22), in `dir`/bin where the
 # option zuproof.elan_home finds it: per call, the first of `rules` whose
 # name, a shell pattern, matches its arguments joined by spaces: a list of
-# `sleep` (seconds), `output` (lines) and `status`. Unix shells only.
+# `sleep` (seconds), `output` (lines, printed as they are, quotes
+# included) and `status`. Unix shells only.
 scripted_lake <- function(dir, rules) {
   bin <- file.path(dir, "bin")
   dir.create(bin, recursive = TRUE, showWarnings = FALSE)
@@ -133,7 +134,7 @@ scripted_lake <- function(dir, rules) {
       sprintf("  %s)", gsub(" ", "\\ ", pattern, fixed = TRUE)),
       if (!is.null(rule$sleep)) sprintf("    sleep %s", rule$sleep),
       if (length(rule$output)) {
-        sprintf("    echo '%s'", rule$output)
+        sprintf("    echo '%s'", gsub("'", "'\\''", rule$output, fixed = TRUE))
       },
       sprintf("    exit %d ;;", as.integer(rule$status %||% 0L))
     )

@@ -112,6 +112,70 @@
       abbrev exactClaim4 (res : ZuProof.Table Exact.Row3) : Prop :=
         (res.map fun (r : Exact.Row3) => (r.g, r.n)).Nodup
       
+      /-- Claim 1, one row per g: `!anyDuplicated(g)`, for every input: what the hand proof
+      `Proof.«one row per g»` in Proofs/by_g.lean proves. -/
+      abbrev Claim.«one row per g» : Prop :=
+          ∀ (t1 : ZuProof.Table Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            ((query t1).map fun (r : Row3) => r.g).Nodup
+      
+      /-- Claim 1 for every input of the exact reading: a hand proof's
+      other statement, under `ZuProof.float64_exact`. -/
+      abbrev Claim.«one row per g».exact : Prop :=
+          ∀ (t1 : ZuProof.Table Exact.Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            ((Exact.query t1).map fun (r : Exact.Row3) => r.g).Nodup
+      
+      /-- Claim 2, every group has a row: `all(n >= 1L)`, for every input: what the hand proof
+      `Proof.«every group has a row»` in Proofs/by_g.lean proves. -/
+      abbrev Claim.«every group has a row» : Prop :=
+          ∀ (t1 : ZuProof.Table Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            ∀ r ∈ (query t1), (ZuProof.Zt.ge r.n (some 1 : Option Int)) = some true
+      
+      /-- Claim 2 for every input of the exact reading: a hand proof's
+      other statement, under `ZuProof.float64_exact`. -/
+      abbrev Claim.«every group has a row».exact : Prop :=
+          ∀ (t1 : ZuProof.Table Exact.Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            ∀ r ∈ (Exact.query t1), (ZuProof.Zt.ge r.n (some 1 : Option Int)) = some true
+      
+      /-- Claim 3, some group has two rows: `any(n + 1L > 2L)`, for every input: what the hand proof
+      `Proof.«some group has two rows»` in Proofs/by_g.lean proves. -/
+      abbrev Claim.«some group has two rows» : Prop :=
+          ∀ (t1 : ZuProof.Table Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            (∀ r ∈ (query t1), ZuProof.firstFail [ZuProof.Zt.int32Fail (ZuProof.Zt.add r.n (some 1 : Option Int))] = none) ∧ (∃ r ∈ (query t1), (ZuProof.Zt.gt (ZuProof.Zt.add r.n (some 1 : Option Int)) (some 2 : Option Int)) = some true)
+      
+      /-- Claim 3 for every input of the exact reading: a hand proof's
+      other statement, under `ZuProof.float64_exact`. -/
+      abbrev Claim.«some group has two rows».exact : Prop :=
+          ∀ (t1 : ZuProof.Table Exact.Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            (∀ r ∈ (Exact.query t1), ZuProof.firstFail [ZuProof.Zt.int32Fail (ZuProof.Zt.add r.n (some 1 : Option Int))] = none) ∧ (∃ r ∈ (Exact.query t1), (ZuProof.Zt.gt (ZuProof.Zt.add r.n (some 1 : Option Int)) (some 2 : Option Int)) = some true)
+      
+      /-- Claim 4, été "keys" - /: `all_unique(g, n)`, for every input: what the hand proof
+      `Proof.«été "keys" - /»` in Proofs/by_g.lean proves. -/
+      abbrev Claim.«été "keys" -/» : Prop :=
+          ∀ (t1 : ZuProof.Table Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            ((query t1).map fun (r : Row3) => (r.g, r.n)).Nodup
+      
+      /-- Claim 4 for every input of the exact reading: a hand proof's
+      other statement, under `ZuProof.float64_exact`. -/
+      abbrev Claim.«été "keys" -/».exact : Prop :=
+          ∀ (t1 : ZuProof.Table Exact.Row1),
+            (∀ r ∈ t1, r.f.isSome = true) →
+            (∀ r ∈ t1, (ZuProof.Zt.not (ZuProof.Zt.isNa r.g)) = some true) →
+            ((Exact.query t1).map fun (r : Exact.Row3) => (r.g, r.n)).Nodup
+      
       instance : Plausible.Arbitrary Row1 where
         arbitrary := do
           let c1 <- ZuProof.Sample.string true
