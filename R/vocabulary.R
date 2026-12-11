@@ -176,9 +176,8 @@ zt_arith_entry <- function(op) {
       if (all(ids == "date") && op == "-") {
         return(sprintf("CAST((%s - %s) AS INTEGER)", a[[1L]], a[[2L]]))
       }
-      if (any(ids == "date")) {
-        return(sprintf("(%s %s %s)", a[[1L]], op, a[[2L]]))
-      }
+      if (ids[[1L]] == "date") return(zt_sql_date_shift(a[[1L]], op, a[[2L]]))
+      if (ids[[2L]] == "date") return(zt_sql_date_shift(a[[2L]], op, a[[1L]]))
       if (r$id == "int32") {
         # Computed in BIGINT and range-checked, as the local executor does.
         return(sprintf("CAST((CAST(%s AS BIGINT) %s %s) AS INTEGER)",
@@ -253,12 +252,26 @@ zt_trunc_unit <- function(unit, x, type) {
 zt_sql_date_trunc <- function(unit, d) {
   sprintf(paste(
     "(CASE %1$s WHEN 'day' THEN %2$s",
-    "WHEN 'week' THEN (%2$s - CAST(isodow(%2$s) - 1 AS INTEGER))",
+    "WHEN 'week' THEN %3$s",
     "WHEN 'month' THEN make_date(year(%2$s), month(%2$s), 1)",
     "WHEN 'quarter' THEN make_date(year(%2$s), 3 * quarter(%2$s) - 2, 1)",
     "WHEN 'year' THEN make_date(year(%2$s), 1, 1)",
     "ELSE error(concat('date_trunc() has no unit ', %1$s, ' for date')) END)"
-  ), unit, d)
+  ), unit, d, zt_sql_date_shift(d, "-", sprintf("(isodow(%s) - 1)", d)))
+}
+
+# A date moved by a number of days in DuckDB, counted in BIGINT and
+# checked against the range of D66 here, not left to DuckDB's own date
+# arithmetic, which let a result of -2^31 days through on the sanitizer
+# legs' build.
+zt_sql_date_shift <- function(d, op, n) {
+  days <- sprintf("(CAST((%s - DATE '1970-01-01') AS BIGINT) %s CAST(%s AS BIGINT))",
+                  d, op, n)
+  sprintf(paste(
+    "(CASE WHEN abs(%1$s) > %2$.0f",
+    "THEN error('date overflow: a date is within 2^31 - 2 days of 1970-01-01')",
+    "ELSE DATE '1970-01-01' + CAST(%1$s AS INTEGER) END)"
+  ), days, zt_date_limit)
 }
 
 zt_date_part <- function(part, x, type) {

@@ -1263,10 +1263,12 @@ maintainer's agreement to the recommendations of 2026-11-26.
   - **Computed dates.** `date + int32`, `int32 + date`, `date - int32` and
     `date_trunc()` of a date whose result leaves the range are a
     `zutable_value_error` in the local executor, as `int32` overflow is
-    (§4.3); in DuckDB they are its out-of-range error. `date_trunc()` of a
-    date is spelled in DuckDB's date functions, not its own
-    `date_trunc()`, which goes through `TIMESTAMP` and fails for dates
-    beyond about 290,000 years. The other functions that give a date
+    (§4.3), and an error in DuckDB too. The emitted SQL counts the days in
+    `BIGINT` and checks the range itself, since DuckDB's own date
+    arithmetic let a result of −2³¹ days through on one build (the
+    sanitizer legs'). `date_trunc()` of a date is spelled in DuckDB's date
+    functions, not its own `date_trunc()`, which goes through `TIMESTAMP`
+    and fails for dates beyond about 290,000 years. The other functions that give a date
     choose among their inputs (`min`, `coalesce`, `ifelse`, ...) or start
     from a type whose range lies inside this one (`cast()` from `string`,
     which reads four-digit years, or from `timestamp`).
