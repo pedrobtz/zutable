@@ -16,7 +16,8 @@
 #'   `zutable` to confirm that `zutable` also gives a result on which the
 #'   claim fails;
 #' * **unknown**: Plausible found too few random tables that meet the
-#'   claim's hypotheses (NOT NULL columns, [assume()]).
+#'   claim's hypotheses (NOT NULL columns, [assume()]), or its test ran
+#'   past the time limit.
 #'
 #' @section What runs where:
 #' `check()` writes a Lake project, Lean's build system, into
@@ -25,6 +26,15 @@
 #' project depends on zuproof's Lean model, `ZuProof`, and on Plausible,
 #' which the first `check()` downloads and builds: a minute or so, once.
 #' Later checks build only what changed.
+#'
+#' Each later run of Lean, a proof attempt or a test, is stopped after
+#' `timeout` seconds, with the processes it started. A proof stopped there
+#' is not proven, the report says "stopped after `timeout` s", and the
+#' claim is tested; a test stopped there leaves the claim unknown, with the
+#' same reason. Building the query and its claims, and the differential test of
+#' its `r()` translations, have the same limit, and running past it stops
+#' `check()` with an error of class `zuproof_lean_error`. The first build,
+#' of the model and Plausible, has none.
 #'
 #' It needs a Lean toolchain: see [install_elan()] for where it looks, and
 #' for how to install one. Without one it stops with an error of class
@@ -85,20 +95,23 @@
 #'   roots Lean, Plausible and zuproof's project take: `Lean`, `Init`,
 #'   `Std`, `Lake`, `Plausible`, `ZuProof`, `Checks`, `Golden`, `Test` and
 #'   `GenGolden`.
+#' @param timeout The time limit of each run of Lean, in seconds: a whole
+#'   number from 1, or `Inf` for none.
 #' @return A report, of class `zuproof_report`, which prints the claims and
 #'   their status: a list of `query`, the query's name; `status`, each
 #'   claim's status named by its description; `claims`, per claim its
 #'   `description`, `claim`, `status`, the Lean `statement`; for a proven
 #'   claim its `reading` (`"float"` or `"exact"`) and `axioms`, the axioms
 #'   the proof rests on as Lean's `#print axioms` lists them; for a claim
-#'   with no exact reading, `refused`, the condition saying why; and for a
-#'   false claim its `counterexample` (a data frame, or a list of them
-#'   named by input for a query of several inputs) and `replay`:
-#'   `violated`, whether `zutable`'s result on it violates the claim, and
-#'   `error`, the message of the error `zutable` raised instead of a
-#'   result, if any (for [same()], also `raised`, the query it raised in);
-#'   for a claim tested in `zutable`, `note`; `assumptions`; `seed`;
-#'   `tests`; `translations`, per
+#'   with no exact reading, `refused`, the condition saying why; for a
+#'   claim whose proof or test was stopped at the time limit, `stopped`,
+#'   `"proof"`, `"test"` or both; and for a false claim its
+#'   `counterexample` (a data frame, or a list of them named by input for a
+#'   query of several inputs) and `replay`: `violated`, whether `zutable`'s
+#'   result on it violates the claim, and `error`, the message of the error
+#'   `zutable` raised instead of a result, if any (for [same()], also
+#'   `raised`, the query it raised in); for a claim tested in `zutable`,
+#'   `note`; `assumptions`; `seed`; `tests`; `timeout`; `translations`, per
 #'   `r()` node its `text`, `level` (1, not modelled; 2, [lean_as()]; 3,
 #'   its body), `definition` and `inputs`, the number its differential test
 #'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name; and
@@ -123,13 +136,21 @@
 #' claim(by_desk, "every desk has a position", all(n >= 1L))
 #' check(by_desk, schema(desk = string, pnl = int32))
 #' }
-check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
+check <- function(
+  q,
+  schema,
+  tests = 100L,
+  seed = NULL,
+  lean = NULL,
+  timeout = 120
+) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   tests <- check_whole(tests, "tests", 1, call)
   if (!is.null(seed)) {
     seed <- check_whole(seed, "seed", 0, call)
   }
+  timeout <- check_timeout(timeout, call)
   lib <- if (!is.null(lean)) user_lean(lean, call)
   prep <- check_claims_lean(q, name, schema, call)
   tr <- prep$tr
@@ -157,15 +178,51 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
   }
   module <- function(f) paste("Checks", mod, sub("[.]lean$", "", f), sep = ".")
   log <- list()
-  lake <- function(args) {
-    res <- lake_run(tc, project, args)
-    log[[length(log) + 1L]] <<- list(args = args, status = res$status)
+  # Each run of lake for at most `timeout` seconds, unless `limit` says
+  # otherwise (D26).
+  lake <- function(args, limit = timeout) {
+    res <- lake_run(tc, project, args, timeout = limit)
+    log[[length(log) + 1L]] <<- list(
+      args = args,
+      status = res$status,
+      timed_out = res$timed_out
+    )
     res
+  }
+  # What the project requires first, with no limit: the first check()
+  # fetches and compiles ZuProof and Plausible, which takes minutes, once
+  # (D26).
+  deps <- lake(c("build", "ZuProof"), limit = Inf)
+  if (!identical(deps$status, 0L)) {
+    zuproof_abort(
+      "lean",
+      paste(
+        c(
+          paste(
+            "Lean could not build zuproof's Lean model, ZuProof, and",
+            "Plausible, which check()'s project requires:"
+          ),
+          utils::tail(deps$output, 40L)
+        ),
+        collapse = "\n"
+      ),
+      output = deps$output,
+      status = deps$status,
+      .call = call
+    )
   }
   # The translations first: no proof rests on one that differs (D21).
   tested <- integer()
   if (length(translations)) {
     diff <- lake(c("lean", paste("Checks", mod, "Diff.lean", sep = "/")))
+    if (diff$timed_out) {
+      check_timeout_error(
+        diff,
+        timeout,
+        "evaluating the r() translations on their differential inputs",
+        call
+      )
+    }
     if (!identical(diff$status, 0L)) {
       check_diff_lean_error(diff, translations, call)
     }
@@ -180,6 +237,14 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
     }
   }
   built <- lake(c("build", module("Claims.lean")))
+  if (built$timed_out) {
+    check_timeout_error(
+      built,
+      timeout,
+      "building the query and its claims",
+      call
+    )
+  }
   if (!identical(built$status, 0L)) {
     zuproof_abort(
       "lean",
@@ -215,13 +280,18 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
       status = NA_character_,
       statement = cl$statement
     )
-    # Tier 1 on Float, then on the exact reading (design §5.5, D16).
+    # Tier 1 on Float, then on the exact reading (design §5.5, D16), each
+    # stopped at the time limit (D26).
+    stopped <- character()
     proof <- lake(c("build", module(sprintf("Proof%d.lean", i))))
     if (identical(proof$status, 0L)) {
       out$status <- "proven"
       out$reading <- "float"
       out$axioms <- axioms_read(proof$output, sprintf("claim%d_holds", i))
       return(out)
+    }
+    if (proof$timed_out) {
+      stopped <- "proof"
     }
     if (!is.null(cl$exact)) {
       proof <- lake(c("build", module(sprintf("Exact%d.lean", i))))
@@ -234,6 +304,9 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
         )
         return(out)
       }
+      if (proof$timed_out) {
+        stopped <- "proof"
+      }
     }
     # No exact reading: the reason, on this claim alone (D20).
     out$refused <- cl$exact_refusal
@@ -245,6 +318,9 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
           "lean",
           paste("Checks", mod, "Sample.lean", sep = "/")
         ))
+        if (drawn$timed_out) {
+          check_timeout_error(drawn, timeout, "drawing the random tables", call)
+        }
         if (!identical(drawn$status, 0L)) {
           zuproof_abort(
             "lean",
@@ -276,7 +352,15 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
         "lean",
         paste("Checks", mod, sprintf("Test%d.lean", i), sep = "/")
       ))
-      found <- check_read_test(test$output, i, tr)
+      found <- if (test$timed_out) {
+        stopped <- c(stopped, "test")
+        list(status = "unknown")
+      } else {
+        check_read_test(test$output, i, tr)
+      }
+    }
+    if (length(stopped)) {
+      out$stopped <- stopped
     }
     out$status <- found$status
     if (identical(found$status, "false")) {
@@ -299,6 +383,7 @@ check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
       assumptions = vapply(entry$assumptions, `[[`, "", "text"),
       seed = seed,
       tests = tests,
+      timeout = timeout,
       translations = check_translations(tr, tested),
       glosses = check_glosses(tr, tested),
       project = project,
@@ -345,6 +430,64 @@ check_claims_lean <- function(q, name, schema, call = NULL) {
     )
   }
   list(plan = plan, tr = tr, entry = entry, sides = sides, claims = claims)
+}
+
+# check(timeout = ): whole seconds from 1, or Inf for no limit, as a
+# double (D26).
+check_timeout <- function(x, call) {
+  ok <- is.numeric(x) &&
+    !is.object(x) &&
+    length(x) == 1L &&
+    !is.na(x) &&
+    (identical(as.numeric(x), Inf) ||
+      (is.finite(x) && x == trunc(x) && x >= 1 && x <= .Machine$integer.max))
+  if (!ok) {
+    zuproof_abort(
+      "type",
+      sprintf(
+        "`timeout` is whole seconds from 1 to %d, or Inf for no limit",
+        .Machine$integer.max
+      ),
+      .call = call
+    )
+  }
+  as.numeric(x)
+}
+
+# The run `res` of a step every claim needs (the claims' build, the
+# differential test, the random tables) was stopped at the time limit
+# `timeout`, while `what`: a `zuproof_lean_error` with field `timeout`.
+check_timeout_error <- function(res, timeout, what, call) {
+  zuproof_abort(
+    "lean",
+    paste(
+      c(
+        sprintf(
+          paste(
+            "Lean stopped after %s s %s, at check()'s time limit;",
+            "check(timeout = ) sets it. Lean had printed:"
+          ),
+          check_seconds(timeout),
+          what
+        ),
+        utils::tail(res$output, 40L)
+      ),
+      collapse = "\n"
+    ),
+    output = res$output,
+    status = res$status,
+    timeout = timeout,
+    .call = call
+  )
+}
+
+# A time limit in whole seconds, as the report writes it, whatever the
+# session's options.
+check_seconds <- function(timeout) sprintf("%d", as.integer(timeout))
+
+# Why a run was stopped at the time limit, as the report says it.
+check_stopped <- function(timeout) {
+  sprintf("stopped after %s s", check_seconds(timeout))
 }
 
 # The note on a claim tier 2 tested in R (D19).
@@ -1527,11 +1670,15 @@ print.zuproof_report <- function(x, ...) {
         x$tests
       ),
       false = paste0("false", if (!is.null(how)) paste0(",", how)),
-      unknown = sprintf(
-        "unknown%s: too few of %d random tables met the assumptions",
-        if (is.null(how)) "" else paste0(",", how),
-        x$tests
-      ),
+      unknown = if ("test" %in% cl$stopped) {
+        sprintf("unknown: testing %s", check_stopped(x$timeout))
+      } else {
+        sprintf(
+          "unknown%s: too few of %d random tables met the assumptions",
+          if (is.null(how)) "" else paste0(",", how),
+          x$tests
+        )
+      },
       cl$status
     )
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
@@ -1549,6 +1696,9 @@ print.zuproof_report <- function(x, ...) {
     }
     if (!is.null(cl$refused)) {
       cat("    no proof: ", conditionMessage(cl$refused), "\n", sep = "")
+    }
+    if ("proof" %in% cl$stopped && !identical(cl$status, "proven")) {
+      cat("    no proof: ", check_stopped(x$timeout), "\n", sep = "")
     }
     if (identical(cl$status, "false")) {
       ce <- cl$counterexample

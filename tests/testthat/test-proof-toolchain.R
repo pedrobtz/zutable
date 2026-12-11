@@ -220,3 +220,193 @@ test_that("check() runs in a cache directory with a space and letters beyond ASC
     lean_toolchain_pin
   )
 })
+
+# Time limits (#22) -------------------------------------------------------------
+
+test_that("lake_run() stops lake at the time limit, its children with it (#22)", {
+  dir <- withr::local_tempdir()
+  withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
+  tc <- list(
+    lake = sleeping_lake(dir),
+    elan_home = NA_character_,
+    source = "test"
+  )
+  marker <- function(name) file.path(dir, name)
+  printed <- function(res) {
+    intersect(trimws(res$output), c("started", "finished"))
+  }
+  # The limit is 3 s; the runs straddle it at 1 s and 6 s, apart enough
+  # for a slow runner (at the limit itself, which side wins is the OS's).
+  res <- lake_run(tc, dir, c("1", marker("under"), "7"), timeout = 3)
+  expect_identical(res$status, 7L)
+  expect_false(res$timed_out)
+  expect_identical(printed(res), c("started", "finished"))
+  expect_true(file.exists(marker("under")))
+  start <- proc.time()[["elapsed"]]
+  res <- lake_run(tc, dir, c("6", marker("over"), "7"), timeout = 3)
+  took <- proc.time()[["elapsed"]] - start
+  expect_true(res$timed_out)
+  expect_identical(res$status, 124L)
+  expect_gte(took, 3)
+  expect_lt(took, 6)
+  # What it printed before the limit is kept.
+  expect_identical(printed(res), "started")
+  # Nothing is left running: the child would have written the marker by
+  # 6 s.
+  Sys.sleep(max(0, 9 - (proc.time()[["elapsed"]] - start)))
+  expect_false(file.exists(marker("over")))
+  # 124 within the limit is lake's own status, not the limit's.
+  res <- lake_run(tc, dir, c("0", marker("own"), "124"), timeout = 3)
+  expect_identical(res$status, 124L)
+  expect_false(res$timed_out)
+  # No limit: Inf, as check() gives the dependencies' build, and 0.
+  for (none in list(Inf, 0)) {
+    res <- lake_run(tc, dir, c("1", marker("none"), "0"), timeout = none)
+    expect_identical(res$status, 0L)
+    expect_false(res$timed_out)
+  }
+})
+
+test_that("check() stops a proof at the limit, then tests the claim (#22)", {
+  skip_on_os("windows") # scripted_lake() is a shell script
+  withr::defer(claims_clear())
+  # The stand-in comes first in the lookup (D14); the PATH stays, for its
+  # shell's sleep.
+  dir <- withr::local_tempdir()
+  withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
+  withr::local_options(zuproof.elan_home = dir)
+  s <- zutable::schema(v = int32)
+  q <- function(x) x[v > 0L, .(v)]
+  claim(q, "v positive", all(v > 0L))
+  # The dependencies' build runs past the limit and is not stopped; the
+  # proof is.
+  scripted_lake(
+    dir,
+    list(
+      "build ZuProof" = list(sleep = 3),
+      "build *.Claims" = list(),
+      "build *.Proof1" = list(sleep = 20, status = 1L),
+      "lean */Test1.lean" = list(output = "#zuproof tested 1")
+    )
+  )
+  r <- check(q, s, seed = 1L, timeout = 2)
+  expect_identical(r$timeout, 2)
+  cl <- r$claims[[1L]]
+  expect_identical(cl$status, "tested")
+  expect_identical(cl$stopped, "proof")
+  steps <- vapply(r$log, function(l) l$args[[2L]], "")
+  expect_identical(
+    sub("^Checks[./]Q[0-9a-f]+[./]", "", steps),
+    c("ZuProof", "Claims", "Proof1", "Test1.lean")
+  )
+  expect_identical(
+    vapply(r$log, `[[`, NA, "timed_out"),
+    c(FALSE, FALSE, TRUE, FALSE)
+  )
+  out <- utils::capture.output(print(r))
+  at <- grep("v positive", out, fixed = TRUE)
+  expect_match(out[[at]], "tested: no counterexample in 100 random tables")
+  expect_identical(out[[at + 1L]], "    no proof: stopped after 2 s")
+  # A test stopped at the limit: unknown, and why.
+  scripted_lake(
+    dir,
+    list(
+      "build ZuProof" = list(),
+      "build *.Claims" = list(),
+      "build *.Proof1" = list(status = 1L),
+      "lean */Test1.lean" = list(sleep = 20)
+    )
+  )
+  r <- check(q, s, seed = 1L, timeout = 2)
+  cl <- r$claims[[1L]]
+  expect_identical(cl$status, "unknown")
+  expect_identical(cl$stopped, "test")
+  out <- utils::capture.output(print(r))
+  at <- grep("v positive", out, fixed = TRUE)
+  expect_match(out[[at]], "unknown: testing stopped after 2 s$")
+  expect_false(any(grepl("no proof", out, fixed = TRUE)))
+})
+
+test_that("check() stops with a Lean error when the claims' build or the differential test runs out of time (#22)", {
+  skip_on_os("windows") # scripted_lake() is a shell script
+  withr::defer(claims_clear())
+  # The stand-in comes first in the lookup (D14); the PATH stays, for its
+  # shell's sleep.
+  dir <- withr::local_tempdir()
+  withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
+  withr::local_options(zuproof.elan_home = dir)
+  s <- zutable::schema(v = int32)
+  q <- function(x) x[v > 0L, .(v)]
+  claim(q, "v positive", all(v > 0L))
+  scripted_lake(
+    dir,
+    list(
+      "build ZuProof" = list(),
+      "build *.Claims" = list(sleep = 20)
+    )
+  )
+  cnd <- expect_error(
+    check(q, s, seed = 1L, timeout = 2),
+    class = "zuproof_lean_error"
+  )
+  expect_identical(cnd$timeout, 2)
+  expect_identical(cnd$status, 124L)
+  expect_match(conditionMessage(cnd), "stopped after 2 s", fixed = TRUE)
+  # A translation's differential test, before any proof.
+  inc <- function(v) v + 1L
+  t <- function(x) x[, .(w = r(inc(v), int32))]
+  claim(t, "w positive", all(w > 0L))
+  scripted_lake(
+    dir,
+    list(
+      "build ZuProof" = list(),
+      "lean */Diff.lean" = list(sleep = 20)
+    )
+  )
+  cnd <- expect_error(
+    check(t, s, seed = 1L, timeout = 2),
+    class = "zuproof_lean_error"
+  )
+  expect_identical(cnd$timeout, 2)
+  # The dependencies failing to build is a Lean error too, and nothing
+  # after it runs.
+  scripted_lake(dir, list("build ZuProof" = list(status = 1L)))
+  cnd <- expect_error(check(q, s, seed = 1L), class = "zuproof_lean_error")
+  expect_identical(cnd$status, 1L)
+})
+
+test_that("check() stops a Lean proof at the limit, and Lean runs again after it (Lean, #22)", {
+  local_check_env()
+  s <- zutable::schema(g = string, v = int32, z = float64)
+  # On the exact reading of this pair the script's grind runs for minutes
+  # (Lean v4.36.0): the rows part, n = ((v + 2147483647) - 2147483647) + 1
+  # against v + 1. On Float it fails at once.
+  doubled <- function(x) x[, .(g, w = z * 2, n = v + 1L)]
+  shifted <- function(x) {
+    x[, .(g, w = z + z, n = ((v + 2147483647L) - 2147483647L) + 1L)]
+  }
+  same(doubled, shifted)
+  start <- proc.time()[["elapsed"]]
+  r <- check(doubled, s, seed = 20261211L, timeout = 5)
+  took <- proc.time()[["elapsed"]] - start
+  steps <- vapply(r$log, function(l) l$args[[2L]], "")
+  expect_identical(
+    sub("^Checks[./]Q[0-9a-f]+[./]", "", steps),
+    c("ZuProof", "Claims", "Proof1", "Exact1", "Test1.lean")
+  )
+  exact <- r$log[[4L]]
+  expect_true(exact$timed_out)
+  expect_identical(exact$status, 124L)
+  expect_false(any(vapply(r$log[-4L], `[[`, NA, "timed_out")))
+  # Not proven, the reason kept; then the test ran, in a project the stop
+  # left as Lean can build it, and found the claim false: the same rows on
+  # the exact reading, but q2 raises where q1 does not (D25).
+  cl <- r$claims[[1L]]
+  expect_identical(cl$stopped, "proof")
+  expect_identical(cl$status, "false")
+  expect_identical(cl$replay$raised, "shifted")
+  expect_identical(r$log[[5L]]$status, 0L)
+  expect_lt(took, 90)
+  out <- utils::capture.output(print(r))
+  expect_true("    no proof: stopped after 5 s" %in% out)
+})

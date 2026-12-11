@@ -534,12 +534,13 @@ test_that("D18: a level-1 node is read per column, and tier 2 in R finds the cla
   expect_identical(
     args,
     c(
+      "build ZuProof",
       sprintf("build Checks.%s.Claims", mod),
       sprintf("build Checks.%s.Proof1", mod),
       sprintf("lean Checks/%s/Sample.lean", mod)
     )
   )
-  expect_identical(r$log[[2L]]$status, 1L)
+  expect_identical(r$log[[3L]]$status, 1L)
   # The round trip: zutable gives a result on the counterexample that
   # violates the claim, and the counterexample is shrunk to two equal v.
   ce <- cl$counterexample
