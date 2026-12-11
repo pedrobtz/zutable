@@ -317,6 +317,27 @@ zt_restore <- function(value, like, type) {
   )
 }
 
+# upper() and lower() (D45, D67): ASCII letters by their own table, in
+# every locale, and only text holding a non-ASCII character through the
+# platform's mapping, which then finds no ASCII letter of the other case
+# to change. Strings are marked UTF-8 (D58), so chartr() maps characters,
+# not bytes, whatever LC_CTYPE is.
+zt_case_map <- function(x, upper) {
+  lower_az <- "abcdefghijklmnopqrstuvwxyz"
+  upper_az <- "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  wide <- !is.na(x) & grepl("[^\001-\177]", x, useBytes = TRUE)
+  out <- if (upper) chartr(lower_az, upper_az, x) else chartr(upper_az, lower_az, x)
+  if (any(wide)) out[wide] <- enc2utf8(zt_platform_case(out[wide], upper))
+  out
+}
+
+# R's toupper() or tolower(): the platform's mapping of a character, which
+# for an ASCII letter depends on the locale where the C library's does
+# (i to dotted capital I under tr_TR on glibc).
+zt_platform_case <- function(x, upper) {
+  if (upper) toupper(x) else tolower(x)
+}
+
 zt_quote_sql_string <- function(x) paste0("'", gsub("'", "''", x, fixed = TRUE), "'")
 
 # --- the table ------------------------------------------------------------------
@@ -506,13 +527,15 @@ zt_vocab_list <- list(
     sql = function(a, t, r) sprintf("CAST(length(%s) AS INTEGER)", a[[1L]]),
     synonyms = "length", doc = "number of characters"),
   vocab_entry("upper", list(sig("string", "string")),
-    impl = function(v, t, r, n) toupper(v[[1L]]),
+    impl = function(v, t, r, n) zt_case_map(v[[1L]], upper = TRUE),
     sql = function(a, t, r) sprintf("upper(%s)", a[[1L]]),
-    synonyms = "toupper"),
+    synonyms = "toupper",
+    doc = "ASCII letters alike in every locale; other letters as the platform maps them"),
   vocab_entry("lower", list(sig("string", "string")),
-    impl = function(v, t, r, n) tolower(v[[1L]]),
+    impl = function(v, t, r, n) zt_case_map(v[[1L]], upper = FALSE),
     sql = function(a, t, r) sprintf("lower(%s)", a[[1L]]),
-    synonyms = "tolower"),
+    synonyms = "tolower",
+    doc = "ASCII letters alike in every locale; other letters as the platform maps them"),
   vocab_entry("substr", list(sig(c("string", "int32", "int32"), "string")),
     impl = function(v, t, r, n) substr(v[[1L]], v[[2L]], v[[3L]]),
     sql = function(a, t, r) sprintf(paste0(

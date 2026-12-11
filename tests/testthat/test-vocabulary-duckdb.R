@@ -216,3 +216,27 @@ test_that("zoned timestamps agree with DuckDB's ICU in zones east and west (#78)
     expect_identical(as.double(parts$dt)[same], as.double(want$dt)[same], info = tz)
   }
 })
+
+test_that("upper() and lower() of ASCII agree with DuckDB under any LC_CTYPE (D67, #130)", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  con <- duck_connect()
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  # DuckDB maps case by Unicode's tables, never the locale's.
+  x <- c(ascii_chars(), "title Case", "TITLE case", NA)
+  s <- schema(s = string)
+  old <- Sys.getlocale("LC_CTYPE")
+  withr::defer(Sys.setlocale("LC_CTYPE", old))
+  locales <- c("C", "tr_TR.UTF-8", "tr_TR.ISO8859-9", "tr_TR.ISO-8859-9", "tr_TR.iso88599")
+  tried <- character()
+  for (loc in locales) {
+    if (!nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", loc)))) next
+    tried <- c(tried, loc)
+    for (fn in c("upper", "lower")) {
+      node <- zt_translate(call(fn, quote(s)), s, environment())
+      res <- duck_compare(con, node, list(s = x), length(x), FALSE)
+      expect_identical(res$want, res$got, info = paste(loc, fn))
+    }
+  }
+  expect_true("C" %in% tried)
+})

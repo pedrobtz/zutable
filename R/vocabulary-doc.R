@@ -12,7 +12,7 @@ zt_vocab_rd <- function() {
     syn <- if (length(e$synonyms)) {
       sprintf(" Also spelt %s.", paste0("\\code{", e$synonyms, "}", collapse = ", "))
     } else ""
-    what <- if (nzchar(e$doc)) paste0(" ", toupper(substr(e$doc, 1, 1)),
+    what <- if (nzchar(e$doc)) paste0(" ", zt_case_map(substr(e$doc, 1, 1), upper = TRUE),
                                       substring(e$doc, 2), ".") else ""
     sig_text <- if (length(sigs)) paste0(" Types: ", paste(unique(sigs), collapse = "; "), ".") else ""
     sprintf("\\item{\\code{%s}}{%s%s%s%s}", gsub("%", "\\\\%", e$name),
@@ -42,7 +42,8 @@ zt_vocab_rd <- function() {
 #' aggregates skip missing values and give `NA` over none; `int32`
 #' arithmetic that overflows is an error, and so is date arithmetic or
 #' truncation that leaves a date's range, 2^31 - 2 days either side of
-#' 1970-01-01; `paste0()` gives `NA` when any
+#' 1970-01-01; `upper()` and `lower()` map ASCII letters the same in every
+#' locale; `paste0()` gives `NA` when any
 #' part is `NA`; `ifelse()` gives `NA` for an `NA` condition, while
 #' `case()` skips it; `substr()` takes R's start and stop. A literal takes
 #' the type of its context when it is exactly representable there, so

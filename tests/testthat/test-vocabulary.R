@@ -45,6 +45,38 @@ test_that("strings compare by bytes under a collation that does not", {
   expect_identical(ev(quote(min(a)), a = c("a", "B")), "B")
 })
 
+test_that("upper() and lower() map ASCII under tr_TR.UTF-8 as anywhere (D67, #130)", {
+  # Turkish maps i to dotted capital I in the C library's tables (glibc).
+  local_ctype("tr_TR.UTF-8")
+  check_case_mapping("tr_TR.UTF-8")
+})
+
+test_that("upper() and lower() map ASCII under a hostile LC_CTYPE (D67, #130)", {
+  local_ctype("C")
+  check_case_mapping("C")
+})
+
+test_that("upper() and lower() map ASCII under a single-byte Turkish LC_CTYPE (D67, #130)", {
+  old <- Sys.getlocale("LC_CTYPE")
+  avail <- Filter(function(l) nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", l))),
+                  c("tr_TR.ISO8859-9", "tr_TR.ISO-8859-9", "tr_TR.iso88599"))
+  Sys.setlocale("LC_CTYPE", old)
+  skip_if(!length(avail), "the system has no single-byte tr_TR locale")
+  local_ctype(avail[[1L]])
+  check_case_mapping(avail[[1L]])
+})
+
+test_that("ASCII never reaches the platform's case mapping (D67, #130)", {
+  # glibc's tables under tr_TR: i to dotted capital I, I to dotless i.
+  # macOS's R maps neither, so the tests above pass there either way; this
+  # platform is the one they guard against.
+  turkish <- function(x, upper) {
+    if (upper) toupper(chartr("i", "\u0130", x)) else tolower(chartr("I", "\u0131", x))
+  }
+  local_mocked_bindings(zt_platform_case = turkish)
+  check_case_mapping("a Turkish platform mapping")
+})
+
 test_that("strings compare by bytes, whatever the collation", {
   a <- c("B", "a", "Z", "é", "e")
   b <- c("a", "B", "a", "f", "é")

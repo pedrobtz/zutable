@@ -1020,6 +1020,7 @@ overturn it.
   engine and whatever the session's collation. `upper()` and `lower()`
   use R's `toupper()` and `tolower()`, which map non-ASCII letters as the
   platform's locale does; ASCII agrees everywhere. 2026-11-17, Stage 3.
+  ASCII is mapped by its own table since D67.
 - **D46 (C).** NA rules are SQL's: a missing operand gives a missing
   result, so `NA^0` and `1^NA` are `NA` (R gives 1), and `paste0()` gives
   `NA` when a part is `NA` (R writes `"NA"`); aggregates skip missing
@@ -1271,6 +1272,15 @@ maintainer's agreement to the recommendations of 2026-11-26.
     which reads four-digit years, or from `timestamp`).
 
   2026-12-11, #128.
+- **D67 (C).** Case mapping of ASCII ignores the locale (#130). `upper()`
+  and `lower()` map the 26 ASCII letters by their own table, whatever
+  `LC_CTYPE` is, as DuckDB's do; only a string holding a non-ASCII
+  character also goes through R's `toupper()` or `tolower()`, after the
+  ASCII letters are mapped, and that mapping of its non-ASCII letters is
+  still the platform's (D45). Under `tr_TR` the C library's tables map
+  `i` to `İ` and `I` to `ı` (glibc; macOS's R uses its own tables and
+  does not), which would make an ASCII query's result depend on the
+  machine. 2026-12-11, #130.
 
 ## 16. Order of work
 

@@ -8,6 +8,8 @@
   in both executors. `date_trunc()` of a date is emitted in DuckDB's date
   functions, so it no longer fails there for dates beyond its `TIMESTAMP`
   range (#128).
+* `upper()` and `lower()` map ASCII letters by their own table, whatever
+  the locale, so `upper("i")` is `"I"` under `tr_TR.UTF-8` too (#130).
 * `zt_plan()` returns the typed plan of a query, a function of its input
   tables, built from their schemas alone, as a documented list with a
   version (#116).
