@@ -26,6 +26,14 @@ golden_known <- list(
     columns = "r2"
   ),
   list(
+    issue = 118L,
+    what = "round(x, digits) of an int32 ignores digits, so never overflows",
+    set = "vocab",
+    plans = "round",
+    engines = c("local", "duckdb"),
+    tables = c("max_plus_1", "min_minus_1")
+  ),
+  list(
     issue = 119L,
     what = "cast(bool, string) of no values gives a logical vector",
     set = "vocab",
@@ -37,7 +45,7 @@ golden_known <- list(
     issue = 120L,
     what = "an int32 result of -2^31 is NA on DuckDB, not an error",
     set = "vocab",
-    plans = c("add", "sub", "mul", "cast_string_int32"),
+    plans = c("add", "sub", "mul", "date_arith", "cast_string_int32"),
     engines = "duckdb",
     tables = "min_minus_1"
   ),

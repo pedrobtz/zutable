@@ -722,6 +722,30 @@ vignette runs what it can without a toolchain.
 - `assurance.yml` green, and every remaining `gap #<issue>` either closed
   or moved under "After 0.1.0" with a reason.
 
+**Deviations.**
+
+- Tests were added after all: the audit found rows and branches whose
+  oracle existed but which no test reached, and filling them was smaller
+  than filing them. The `int32` limit is straddled on `date - date` and
+  `round(x, -1)` too (the row named `+`, `-` and `*` only); a `having`
+  with a check of its own, and a level-1 `r()` node with a check in an
+  aggregate's argument, run in Lean against `zutable`; tier 2 in R under
+  assumptions; the differential test's edges (Lean giving no value, an R
+  error on the inputs reversed, the first 100 inputs searched for the one
+  an R error is reported on, a new Limits row); a primitive under
+  `lean_as()`; the table reader's refusals; `assume()` on two tables.
+  Each was seen to fail with the code it guards broken.
+- The PDF manual (#29): `lean_as()`'s type variable `φ` became `phi`,
+  and `tests/testthat/test-manual.R` holds the Rd sources to Latin-1,
+  since `devtools::check()` builds no manual.
+- Coverage is read with the Lean tests run in place
+  (`covr::package_coverage(type = "none", code = testthat::test_dir(<the
+  source's tests/testthat>))`): from the installed copy the Lean tests
+  skip, since they need `lean/` at the package root. 95.5% with them;
+  what is left unrun is refusals of plans `zutable` does not make, Lean
+  failures reported as `zuproof_lean_error`, and the Windows branches.
+- No gap was left open, so none moved to After 0.1.0.
+
 **Design.** [§7](design.md#7-validating-the-model-against-zutable) and
 [§9](design.md#9-testing).
 

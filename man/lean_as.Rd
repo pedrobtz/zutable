@@ -71,8 +71,8 @@ is, since R's own functions are not \code{zutable}'s (`.Machine$integer.max
 
 It takes one \code{Option} per argument and gives an \code{Option} (\code{none} is
 \code{NA}), of the Lean types of zuproof's model: \code{Int} for \code{int32}, \code{String},
-\code{Bool}, \code{ZuProof.Date}, and for \code{float64} a type \verb{φ} the definition is
-generic over, as \verb{\{φ : Type\} [ZuProof.F64 φ]}: \code{\link[=check]{check()}} uses it at
+\code{Bool}, \code{ZuProof.Date}, and for \code{float64} a type \code{phi} the definition is
+generic over, as \verb{\{phi : Type\} [ZuProof.F64 phi]}: \code{\link[=check]{check()}} uses it at
 \code{Float}, what R computes, and at \code{Rat}, the exact reading its proofs of
 \code{float64} values use.
 }

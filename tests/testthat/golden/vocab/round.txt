@@ -198,6 +198,100 @@ list(
           "r2" = c(0L, -3L, NA_integer_, NA_integer_, 0L, 0L, -3L, 10L, 5L, -3L, 2L)
         )
       )
+    ),
+    list(
+      table = "max",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(2147483645L),
+            "j" = c(-1L),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(NA_real_), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      expected = list(
+        types = c("r1" = "int32", "r2" = "int32"),
+        nullable = c("r1" = TRUE, "r2" = TRUE),
+        columns = list(
+          "r1" = c(2147483645L),
+          "r2" = c(2147483640L)
+        )
+      )
+    ),
+    list(
+      table = "max_plus_1",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(2147483646L),
+            "j" = c(-1L),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(NA_real_), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      error = "int32_overflow"
+    ),
+    list(
+      table = "min",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(-2147483645L),
+            "j" = c(-1L),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(NA_real_), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      expected = list(
+        types = c("r1" = "int32", "r2" = "int32"),
+        nullable = c("r1" = TRUE, "r2" = TRUE),
+        columns = list(
+          "r1" = c(-2147483645L),
+          "r2" = c(-2147483640L)
+        )
+      )
+    ),
+    list(
+      table = "min_minus_1",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(-2147483646L),
+            "j" = c(-1L),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(NA_real_), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      error = "int32_overflow"
     )
   )
 )

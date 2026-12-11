@@ -114,6 +114,18 @@ test_that("an r() node is level 2 under lean_as(), 3 for a vocabulary body, else
   # Without an environment to resolve names in, every node is level 1.
   tr <- lean_translate(zutable::zt_plan(q, s), "q")
   expect_true(all(vapply(tr$rnodes, `[[`, 0L, "level") == 1L))
+  # A primitive: its arguments are the columns in the order of the call,
+  # bare and unnamed.
+  lean_as(`%%`, "Fixture.fmod", type = float64(float64, float64))
+  q <- function(t) t[, .(a = r(y %% x, float64), b = r(x %% y, float64))]
+  tr <- lean_translate(zutable::zt_plan(q, s), "q", env = environment())
+  expect_identical(lapply(tr$rnodes, `[[`, "level"), list(2L, 2L))
+  expect_identical(lapply(tr$rnodes, `[[`, "cols"), list(c("y", "x"), c("x", "y")))
+  q <- function(t) t[, .(a = r(`%%`(e1 = y, e2 = x), float64))]
+  expect_error(
+    lean_translate(zutable::zt_plan(q, s), "q", env = environment()),
+    class = "zuproof_type_error"
+  )
 })
 
 test_that("a lean_as() function called on other than its signature's columns is refused", {
@@ -174,6 +186,70 @@ test_that("outputs compare bit for bit, all NaNs equal and NA apart from NaN", {
     ),
     c(TRUE, TRUE, FALSE)
   )
+})
+
+test_that("an R error is reported on its input among the first 100, past them on none", {
+  # diff_check() on a table as diff_read() gives it, with no Lean: the
+  # function fails on input `k` alone, and Lean agrees everywhere else.
+  n <- 150L
+  tab <- data.frame(a1 = as.numeric(seq_len(n)), out = as.numeric(seq_len(n)))
+  tab$fail <- FALSE
+  for (k in c(99L, 100L, 101L)) {
+    rec <- list(
+      f = local({
+        k <- k
+        function(x) if (any(x == k)) stop("not ", k) else x
+      }),
+      fn = "f",
+      args = "float64",
+      result = "float64",
+      level = 2L,
+      definition = "Fixture.f",
+      text = "f(x)"
+    )
+    cnd <- expect_error(diff_check(rec, tab), class = "zuproof_translation_error")
+    expect_identical(cnd$reason, "R error", label = k)
+    if (k <= 100L) {
+      expect_identical(cnd$input, list(a1 = as.numeric(k)), label = k)
+      expect_match(conditionMessage(cnd), sprintf("first on (a1 = %d)", k), fixed = TRUE)
+    } else {
+      expect_null(cnd$input, label = k)
+      expect_no_match(conditionMessage(cnd), "first on", fixed = TRUE)
+    }
+    expect_match(conditionMessage(cnd), sprintf("not %d", k), fixed = TRUE)
+  }
+})
+
+test_that("Lean giving no value where R gives one differs; an R error on the inputs reversed is not row-wise", {
+  rec <- function(f, result = "int32") {
+    list(
+      f = f,
+      fn = "f",
+      args = "int32",
+      result = result,
+      level = 2L,
+      definition = "Fixture.f",
+      text = "f(x)"
+    )
+  }
+  # Lean's int32 overflow on input 3 (no value, `out` NA), where R gives NA.
+  tab <- data.frame(a1 = c(1L, 2L, 2147483647L, NA), out = c(2L, 3L, NA, NA))
+  tab$fail <- c(FALSE, FALSE, TRUE, FALSE)
+  plus <- function(x) suppressWarnings(x + 1L)
+  cnd <- expect_error(diff_check(rec(plus), tab), class = "zuproof_translation_error")
+  expect_identical(cnd$reason, "differs")
+  expect_identical(cnd$input, list(a1 = 2147483647L))
+  expect_null(cnd$lean_output)
+  expect_match(conditionMessage(cnd), "Lean gives no value", fixed = TRUE)
+  tab$fail[[3L]] <- FALSE
+  expect_identical(diff_check(rec(plus), tab), 4L)
+  # A function that fails when its first input is not its first in order.
+  first <- function(x) if (!identical(x[[1L]], 1L)) stop("first is not 1") else x
+  tab <- data.frame(a1 = c(1L, 2L, 3L), out = c(1L, 2L, 3L), fail = FALSE)
+  cnd <- expect_error(diff_check(rec(first), tab), class = "zuproof_translation_error")
+  expect_identical(cnd$reason, "not row-wise")
+  expect_null(cnd$input)
+  expect_match(conditionMessage(cnd$r_error), "first is not 1", fixed = TRUE)
 })
 
 test_that("an error message writes values exactly, the same in any locale and options", {
@@ -587,7 +663,11 @@ test_that("level-1 nodes read whole columns, and per group in an aggregate, as z
       x[, .(s = sum(r(seq_along(v), int32)), n = count()), by = g]
     },
     r_recycled = function(x) x[, .(v, n = r(length(v), int32))],
-    r_checked = function(x) x[, .(w = r(seq_along(v), int32) + v)]
+    r_checked = function(x) x[, .(w = r(seq_along(v), int32) + v)],
+    # An aggregate's argument with a check: the group's, per row.
+    r_group_checked = function(x) {
+      x[, .(m = max(r(seq_along(v), int32) + v), n = count()), by = g]
+    }
   )
   # The axioms, given the Lean meaning of the R code they stand for.
   impl <- c(

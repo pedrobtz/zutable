@@ -49,8 +49,8 @@ lean_as_inputs <- 10000L
 #' @section The Lean definition:
 #' It takes one `Option` per argument and gives an `Option` (`none` is
 #' `NA`), of the Lean types of zuproof's model: `Int` for `int32`, `String`,
-#' `Bool`, `ZuProof.Date`, and for `float64` a type `φ` the definition is
-#' generic over, as `{φ : Type} [ZuProof.F64 φ]`: [check()] uses it at
+#' `Bool`, `ZuProof.Date`, and for `float64` a type `phi` the definition is
+#' generic over, as `{phi : Type} [ZuProof.F64 phi]`: [check()] uses it at
 #' `Float`, what R computes, and at `Rat`, the exact reading its proofs of
 #' `float64` values use.
 #'

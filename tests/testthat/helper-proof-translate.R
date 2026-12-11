@@ -226,6 +226,11 @@ translate_plans <- function() {
     names = list(
       q = function(x) x[def > 0L, .(def, `a b`, rec, `rec'`, mk, `x.y`, `_u`)],
       schema = s$names
+    ),
+    # A having with an int32 check of its own, on the result row's `m`.
+    having_checked = list(
+      q = function(x) x[, .(m = max(v)), by = g, having = m * 2L > 0L],
+      schema = s$core
     )
   )
 }

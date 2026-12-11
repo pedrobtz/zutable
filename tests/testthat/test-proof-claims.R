@@ -54,6 +54,22 @@ test_that("claim() and assume() refuse what is not a query, description or claim
   expect_identical(ls(claims_registry), character())
 })
 
+test_that("check() refuses an assumption about a query of two tables", {
+  withr::defer(claims_clear())
+  local_no_toolchain()
+  pair <- function(x, y) zutable::join(x, y, on = .(g == h))
+  s <- list(
+    x = zutable::schema(g = string, v = int32),
+    y = zutable::schema(h = string, k = int32)
+  )
+  claim(pair, "v positive", all(v > 0L))
+  # Without the assumption, check() goes on to look for Lean.
+  expect_error(check(pair, s), class = "zuproof_toolchain_error")
+  assume(pair, all(v > 0L))
+  cnd <- expect_error(check(pair, s), class = "zuproof_unsupported_error")
+  expect_identical(cnd$kind, "assume")
+})
+
 test_that("only the claim forms of D15 are accepted", {
   withr::defer(claims_clear())
   q <- function(x) x[v > 0L]
@@ -414,6 +430,45 @@ test_that("check_read_test() reads Plausible's report and the counterexample", {
     check_read_test(plausible_output(short), 3L, tr),
     class = "zuproof_lean_error"
   )
+  # The types right, the columns named otherwise or of another R type.
+  named <- sub("\"v\" = c(NA", "\"w\" = c(NA", table, fixed = TRUE)
+  expect_error(
+    check_read_test(plausible_output(named), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+  typed <- sub("NA_integer_, -2L", "\"a\", \"b\"", table, fixed = TRUE)
+  expect_error(
+    check_read_test(plausible_output(typed), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+  dated <- sub("NA_integer_, -2L", "NA_real_, -2", table, fixed = TRUE)
+  expect_error(
+    check_read_test(plausible_output(dated), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+})
+
+test_that("tier 2 in R discards a table the assumptions reject, and shrinks within them", {
+  q <- function(x) x[, .(v)]
+  s <- zutable::schema(v = int32)
+  tab <- function(v) list(x = data.frame(v = v))
+  cl <- test_claim(all(v > 0L))
+  some_big <- test_claim(any(v > 3L))
+  # Each table fails the claim; only the second meets the assumption.
+  samples <- list(tab(c(-1L, 2L)), tab(c(-1L, 5L, 2L)))
+  got <- check_tier2_r(q, s, NULL, cl, list(some_big), samples[1L])
+  expect_identical(got, list(status = "unknown"))
+  got <- check_tier2_r(q, s, NULL, cl, list(some_big), samples)
+  expect_identical(got$status, "false")
+  # Shrunk to the rows the claim and the assumption both need.
+  expect_identical(got$counterexample, data.frame(v = c(-1L, 5L)))
+  # Without the assumption, one row is enough.
+  got <- check_tier2_r(q, s, NULL, cl, list(), samples)
+  expect_identical(got$counterexample, data.frame(v = -1L))
+  # A table the claim holds on, beside one the assumptions reject: tested.
+  ok <- list(tab(c(-1L, 2L)), tab(c(1L, 4L)))
+  got <- check_tier2_r(q, s, NULL, cl, list(some_big), ok)
+  expect_identical(got, list(status = "tested"))
 })
 
 # The report -------------------------------------------------------------------
