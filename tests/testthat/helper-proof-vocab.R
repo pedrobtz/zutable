@@ -54,9 +54,9 @@ vocab_parse_types <- function(text) {
   )
 }
 
-# In scope (design §3): every operand among bool, int32, string and date,
-# with a type variable `T` counted in (it ranges over them), and the special
-# forms.
+# In scope (design §3): every operand among bool, int32, float64, string and
+# date (float64 since Stage 5a), with a type variable `T` counted in (it
+# ranges over them), and the special forms.
 vocab_in_scope <- function(args) {
   vapply(
     args,
@@ -66,7 +66,7 @@ vocab_in_scope <- function(args) {
       }
       all(
         strsplit(a, ", ", fixed = TRUE)[[1L]] %in%
-          c("bool", "int32", "string", "date", "T", "...")
+          c("bool", "int32", "float64", "string", "date", "T", "...")
       )
     },
     NA,
@@ -74,10 +74,11 @@ vocab_in_scope <- function(args) {
   )
 }
 
-# The entries the vocab goldens record: entry, args and the Lean name the
-# Lean compiler resolved.
+# The entries the vocab and float64 goldens record: entry, args and the
+# Lean name the Lean compiler resolved.
 golden_entries <- function() {
-  rows <- lapply(golden_files("vocab"), function(path) {
+  paths <- c(golden_files("vocab"), golden_files("float64"))
+  rows <- lapply(paths, function(path) {
     g <- read_golden(path)
     do.call(
       rbind,

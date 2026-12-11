@@ -3,14 +3,28 @@
 # entries and signatures are in scope; and the vocab goldens, whose Lean
 # names the Lean compiler resolved when it wrote them.
 
-test_that("every zt_vocab entry and signature on the four types is mapped", {
+test_that("every zt_vocab entry and signature on the five types is mapped", {
   sigs <- vocab_signatures()
   in_scope <- sigs[vocab_in_scope(sigs$args), , drop = FALSE]
   # A zutable release that adds an entry or signature in scope fails here
   # until the model has it.
   expect_setequal(vocab_key(vocab_lean_table), unique(vocab_key(in_scope)))
   expect_setequal(unique(vocab_lean_table$entry), unique(sigs$entry))
-  expect_false(anyDuplicated(vocab_key(vocab_lean_table)) > 0L)
+  # A signature with a type variable may have one row per set of types it
+  # ranges over (`==` on float64 is not `==` on the others), and those
+  # sets cover the five types once.
+  key <- paste(vocab_key(vocab_lean_table), vocab_lean_table$t)
+  expect_false(anyDuplicated(key) > 0L)
+  for (k in unique(vocab_key(vocab_lean_table))) {
+    ts <- unlist(strsplit(
+      vocab_lean_table$t[vocab_key(vocab_lean_table) == k],
+      ","
+    ))
+    expect_false(anyDuplicated(ts) > 0L, label = k)
+    if (grepl("T|\\*", k)) {
+      expect_setequal(ts, vocab_lean_types)
+    }
+  }
 })
 
 test_that("each mapped name is the definition a golden plan exercises", {
@@ -46,7 +60,7 @@ test_that("the vocabulary page parses into its 52 entries and their signatures",
   )
 })
 
-test_that("vocab_in_scope() takes operands among bool, int32, string and date", {
+test_that("vocab_in_scope() takes operands among bool, int32, float64, string and date", {
   expect_identical(
     vocab_in_scope(c(
       "int32, int32",
@@ -57,9 +71,10 @@ test_that("vocab_in_scope() takes operands among bool, int32, string and date", 
       "*",
       "timestamp",
       "string, date",
-      "enum"
+      "enum",
+      "float64"
     )),
-    c(TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE)
+    c(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, TRUE)
   )
 })
 
@@ -82,15 +97,43 @@ test_that("vocab_lean_name() finds the definition for argument types", {
   expect_identical(vocab_lean_name("count"), "ZuProof.Zt.count")
   expect_identical(vocab_lean_name("count", "date"), "ZuProof.Zt.countValues")
   expect_identical(vocab_lean_name("cast", "int32"), "ZuProof.Zt.cast")
+  # float64 (Stage 5a): its own definitions, generic over the reading; a
+  # mixed signature takes the float64 one, its int32 operand widened.
+  expect_identical(
+    vocab_lean_name("+", c("float64", "float64")),
+    "ZuProof.Zt.addF"
+  )
+  expect_identical(
+    vocab_lean_name("+", c("int32", "float64")),
+    "ZuProof.Zt.addF"
+  )
+  expect_identical(
+    vocab_lean_name("==", c("float64", "float64")),
+    "ZuProof.Zt.eqF"
+  )
+  expect_identical(
+    vocab_lean_name("==", c("float64", "int32")),
+    "ZuProof.Zt.eqF"
+  )
+  expect_identical(vocab_lean_name("%in%", "float64"), "ZuProof.Zt.isInF")
+  expect_identical(vocab_lean_name("%in%", "int32"), "ZuProof.Zt.isIn")
+  expect_identical(vocab_lean_name("first", "float64"), "ZuProof.Zt.first")
+  expect_identical(
+    vocab_lean_name("round", c("float64", "int32")),
+    "ZuProof.Zt.roundDigitsF"
+  )
+  expect_true(vocab_lean_match("+", c("int32", "float64"))$widen)
+  expect_false(vocab_lean_match("round", c("float64", "int32"))$widen)
+  expect_false(vocab_lean_match("+", c("float64", "float64"))$widen)
 })
 
 test_that("vocab_lean_name() is NA outside the model", {
-  # A signature out of scope, a type variable bound to two types or to
-  # float64, a wrong arity, an entry zutable does not have.
-  expect_identical(vocab_lean_name("+", c("float64", "float64")), NA_character_)
+  # A signature out of scope, a type variable bound to two types, a wrong
+  # arity, an entry zutable does not have.
+  expect_identical(vocab_lean_name("+", c("timestamp", "int32")), NA_character_)
   expect_identical(vocab_lean_name("==", c("int32", "string")), NA_character_)
   expect_identical(
-    vocab_lean_name("==", c("float64", "float64")),
+    vocab_lean_name("==", c("float64", "string")),
     NA_character_
   )
   expect_identical(vocab_lean_name("abs", c("int32", "int32")), NA_character_)
