@@ -35,8 +35,8 @@ kept.
 Values enter exactly or not at all: strings are converted to UTF-8, a
 \code{POSIXct} with no time zone is given \code{"UTC"} (it already counts from
 1970 in UTC), and a value a type cannot hold, such as a date with a
-fraction of a day or \code{NA} in a \code{not_null()} field, is a
-\code{zutable_value_error}.
+fraction of a day, an infinite date or one more than 2^31 - 2 days from
+1970-01-01, or \code{NA} in a \code{not_null()} field, is a \code{zutable_value_error}.
 }
 \examples{
 zutable(id = 1:3, name = c("Ada", "Linus", "Grace"), score = NA_real_)

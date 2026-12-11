@@ -40,7 +40,9 @@ zt_vocab_rd <- function() {
 #' every engine: a double's `NA` is the missing value and `NaN` a value,
 #' equal to itself and above every number; strings compare by bytes;
 #' aggregates skip missing values and give `NA` over none; `int32`
-#' arithmetic that overflows is an error; `paste0()` gives `NA` when any
+#' arithmetic that overflows is an error, and so is date arithmetic or
+#' truncation that leaves a date's range, 2^31 - 2 days either side of
+#' 1970-01-01; `paste0()` gives `NA` when any
 #' part is `NA`; `ifelse()` gives `NA` for an `NA` condition, while
 #' `case()` skips it; `substr()` takes R's start and stop. A literal takes
 #' the type of its context when it is exactly representable there, so

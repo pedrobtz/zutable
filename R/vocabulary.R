@@ -124,6 +124,20 @@ zt_strip <- function(x) {
 
 zt_as_date <- function(x) structure(as.double(x), class = "Date")
 
+# A computed date, or a value error when it leaves the range of D66, as
+# zt_int_result() is for int32.
+zt_date_result <- function(x) {
+  x <- as.double(x)
+  bad <- !is.na(x) & abs(x) > zt_date_limit
+  if (any(bad)) {
+    zutable_abort("value", sprintf(paste(
+      "date overflow: %s days from 1970-01-01 is outside +/-(2^31 - 2),",
+      "the range of a date (years -5877641 to 5881580)"
+    ), format(x[bad][[1L]], digits = 15L)), call = zt_eval_call())
+  }
+  zt_as_date(x)
+}
+
 zt_arith_entry <- function(op) {
   f <- match.fun(op)
   sigs <- list(
@@ -152,7 +166,7 @@ zt_arith_entry <- function(op) {
       out <- zt_na_wins(f(a, b), a, b)
       switch(r$id,
         int32 = zt_int_result(out),
-        date = zt_as_date(out),
+        date = zt_date_result(out),
         out
       )
     },
@@ -207,7 +221,7 @@ zt_trunc_unit <- function(unit, x, type) {
       week = day - (day + 3) %% 7,
       day = day
     )
-    return(zt_as_date(out))
+    return(zt_date_result(out))
   }
   # D63: truncate the local wall clock, then find its instant; no local
   # time is formatted to text and read back (#58).
@@ -230,6 +244,21 @@ zt_trunc_unit <- function(unit, x, type) {
   )
   out <- zt_wall_to_instant(start, tz, prefer = wall - secs)
   .POSIXct(out, tz)
+}
+
+# date_trunc() of a date in DuckDB's date functions, which hold every date
+# of D66; its own date_trunc() goes through TIMESTAMP, whose range is
+# about 290,000 years. A start before the range is DuckDB's out-of-range
+# error, as it is a value error locally; a unit no date has is an error.
+zt_sql_date_trunc <- function(unit, d) {
+  sprintf(paste(
+    "(CASE %1$s WHEN 'day' THEN %2$s",
+    "WHEN 'week' THEN (%2$s - CAST(isodow(%2$s) - 1 AS INTEGER))",
+    "WHEN 'month' THEN make_date(year(%2$s), month(%2$s), 1)",
+    "WHEN 'quarter' THEN make_date(year(%2$s), 3 * quarter(%2$s) - 2, 1)",
+    "WHEN 'year' THEN make_date(year(%2$s), 1, 1)",
+    "ELSE error(concat('date_trunc() has no unit ', %1$s, ' for date')) END)"
+  ), unit, d)
 }
 
 zt_date_part <- function(part, x, type) {
@@ -556,9 +585,7 @@ zt_vocab_list <- list(
       zt_trunc_unit(unit, v[[2L]], t[[2L]])
     },
     sql = function(a, t, r) {
-      if (identical(r$id, "date")) {
-        return(sprintf("CAST(date_trunc(%s, %s) AS DATE)", a[[1L]], a[[2L]]))
-      }
+      if (identical(r$id, "date")) return(zt_sql_date_trunc(a[[1L]], a[[2L]]))
       sprintf("date_trunc(%s, %s)", a[[1L]], a[[2L]])
     },
     arg_names = c("unit", "x"),

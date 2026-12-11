@@ -1,6 +1,13 @@
 # zutable 0.1.0
 
 * Initial CRAN submission.
+* A date is whole days within 2^31 - 2 of 1970-01-01, DuckDB's finite
+  `DATE`. An infinite date, or one beyond that, is a `zutable_value_error`
+  on entry, from `r()` and as a caller's constant, and so is `date +
+  int32`, `date - int32` or `date_trunc()` whose result leaves the range,
+  in both executors. `date_trunc()` of a date is emitted in DuckDB's date
+  functions, so it no longer fails there for dates beyond its `TIMESTAMP`
+  range (#128).
 * `zt_plan()` returns the typed plan of a query, a function of its input
   tables, built from their schemas alone, as a documented list with a
   version (#116).

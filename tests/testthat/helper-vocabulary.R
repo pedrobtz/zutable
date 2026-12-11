@@ -308,3 +308,26 @@ dst_cases <- function() {
 }
 
 utc <- function(s) as.double(as.POSIXct(s, tz = "UTC", format = "%Y-%m-%d %H:%M:%OS"))
+
+# The date range of D66 (#128), written out here rather than read from the
+# package: whole days within 2^31 - 2 of 1970-01-01.
+date_limit <- function() 2^31 - 2
+
+days_date <- function(days) structure(as.double(days), class = "Date")
+
+# One expression over one row, run locally and as SQL in DuckDB: each
+# side's value, or NULL where it raised an error (locally a value error,
+# which is the only error the local side may raise here).
+duck_outcome <- function(con, node, cols) {
+  df <- as.data.frame(cols, stringsAsFactors = FALSE)
+  duckdb::duckdb_register(con, "one", df, overwrite = TRUE)
+  on.exit(duckdb::duckdb_unregister(con, "one"))
+  sql <- sprintf("SELECT %s AS r FROM one", zt_sql_expr(node))
+  local <- tryCatch(zt_eval(node, cols, 1L), zutable_value_error = function(e) NULL)
+  duck <- tryCatch(DBI::dbGetQuery(con, sql)$r, error = function(e) NULL)
+  list(sql = sql, local = local, duck = duck)
+}
+
+show_outcome <- function(x) {
+  if (is.null(x)) "an error" else paste(format(x), collapse = " ")
+}
