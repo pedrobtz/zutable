@@ -610,7 +610,9 @@ test_that("a field Lean reserves in a structure takes primes until it is free", 
 })
 
 test_that("int32, bool and date values are written exactly", {
+  expect_identical(lean_value(2147483646L, "int32"), "2147483646")
   expect_identical(lean_value(2147483647L, "int32"), "2147483647")
+  expect_identical(lean_value(-2147483646L, "int32"), "(-2147483646)")
   expect_identical(lean_value(-2147483647L, "int32"), "(-2147483647)")
   expect_identical(lean_value(123456789L, "int32"), "123456789")
   expect_identical(lean_value(0L, "int32"), "0")
