@@ -92,13 +92,14 @@ sleeping_lake <- function(dir) {
       c(
         "@echo off",
         "echo started",
-        paste0(
-          "powershell -NoProfile -NonInteractive -Command ",
-          "\"Start-Sleep -Seconds %1; ",
-          "Set-Content -LiteralPath '%~2' -Value late\""
-        ),
+        # ping waits a second between its n echoes: a sleep that starts at
+        # once, as PowerShell does not. %~ drops the quotes shQuote() adds.
+        "set /a n=%~1+1",
+        "set \"m=%~2\"",
+        "set \"m=%m:/=\\%\"",
+        "cmd /c \"ping -n %n% 127.0.0.1 >nul & echo late>\"%m%\"\"",
         "echo finished",
-        "exit /b %3"
+        "exit /b %~3"
       ),
       lake
     )

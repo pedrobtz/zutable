@@ -154,23 +154,31 @@ local_envvars <- function(vars, frame = parent.frame()) {
 # started (on Unix SIGINT to its process group, then SIGTERM and SIGKILL;
 # on Windows its job object), keeps what it printed, and gives status 124.
 # A command can exit with 124 itself, so the status counts as the limit's
-# only when the limit had passed.
+# only when the limit had passed. The output goes to a file, not to R
+# through a pipe: on Windows, R stops a piped command at the limit but not
+# its job, so the lean processes lake started ran on until R exited
+# (src/gnuwin32/run.c, threadedwait(), R 4.6.2).
 run_command <- function(command, args, dir, quote = TRUE, timeout = 0) {
   old <- setwd(dir)
   on.exit(setwd(old), add = TRUE)
+  out <- tempfile("zuproof-run-", fileext = ".txt")
+  on.exit(unlink(out), add = TRUE)
   limit <- if (is.finite(timeout)) timeout else 0
   start <- proc.time()[["elapsed"]]
-  output <- suppressWarnings(system2(
+  status <- suppressWarnings(system2(
     command,
     if (quote) shQuote(args) else args,
-    stdout = TRUE,
-    stderr = TRUE,
+    stdout = out,
+    stderr = out,
     timeout = limit
   ))
   took <- proc.time()[["elapsed"]] - start
-  status <- as.integer(attr(output, "status") %||% 0L)
-  output <- as.character(output)
-  Encoding(output) <- "UTF-8"
+  status <- as.integer(status)
+  output <- if (file.exists(out)) {
+    readLines(out, warn = FALSE, encoding = "UTF-8")
+  } else {
+    character()
+  }
   list(
     status = status,
     output = output,
