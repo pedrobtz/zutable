@@ -30,8 +30,8 @@ echo "::group::install_elan() on $os"
 tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 init_log="${tmp//\\//}/elan-init.log"
 rm -f "$init_log"
-# Rscript crashed on Windows given an -e expression spanning lines, so each
-# is one line.
+# Rscript crashed on Windows given an -e expression spanning lines (it
+# hands the expression to a shell), so each is one line, with no `|`.
 if ! ZUPROOF_INIT_LOG="$init_log" Rscript -e 'tryCatch(zuproof::install_elan(), zuproof_install_error = function(e) { writeBin(charToRaw(paste(c(sprintf("status: %s", format(e$status)), e$output), collapse = "\n")), Sys.getenv("ZUPROOF_INIT_LOG")); stop(e) })'; then
   if [ -f "$init_log" ]; then
     echo "elan-init printed:"
@@ -48,5 +48,5 @@ test ! -e "$HOME/.elan"
 echo "::endgroup::"
 
 echo "::group::The Lean tests, from R"
-ZUPROOF_ELAN_HOME="$elan_home" ZUPROOF_LEAN_REQUIRED=true Rscript -e 'stopifnot(identical(zuproof:::lean_toolchain()$source, "ZUPROOF_ELAN_HOME")); testthat::test_local(filter = "translate-lean|claims|toolchain|install|helper-lean", stop_on_failure = TRUE)'
+ZUPROOF_ELAN_HOME="$elan_home" ZUPROOF_LEAN_REQUIRED=true Rscript tools/ci/lean-tests.R
 echo "::endgroup::"
