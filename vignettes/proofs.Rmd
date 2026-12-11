@@ -105,10 +105,13 @@ same_total(loss_by_desk, loss_by_desk_v2, loss)
 
 Lean knows nothing about an R function outside `zutable`'s vocabulary until
 you tell it. `lean_as()` claims that the R function computes a Lean
-definition. The claim becomes a Lean axiom, and the report lists it, so you
-can see what each proof depends on.
+definition, which you write in a directory of Lean modules and pass to
+`check()` as `lean`. Before any proof, `check()` runs both on 10000 inputs
+and stops if they differ. The claim then becomes a Lean axiom, and the
+report lists it, so you can see what each proof depends on.
 
 ```{r}
+loss <- function(base, stress) ifelse(stress - base > 0, stress - base, 0)
 loss_by_desk_r <- function(positions) {
   positions[where  = desk != "XVA",
             select = .(loss = sum(r(loss(pnl_base, pnl_stress), float64))),
@@ -117,11 +120,17 @@ loss_by_desk_r <- function(positions) {
 
 lean_as(loss, "Risk.loss", type = float64(float64, float64))
 claim(loss_by_desk_r, "loss is never negative", all(is.na(loss) | loss >= 0))
-check(loss_by_desk_r, schema = positions)
+check(loss_by_desk_r, schema = positions, lean = "lean")
 #> loss_by_desk_r
 #>   loss is never negative   proven
-#>   axioms: Risk.loss_eq (tested on 10000 inputs)
+#>     axioms: loss_by_desk_r.R.loss_eq (R's loss is Risk.loss, tested on 10000 inputs), ...
+#>   r() nodes:
+#>     r(loss(pnl_base, pnl_stress), float64): lean_as(), Risk.loss, the same on 10000 inputs
 ```
+
+Without `lean_as()`, an `r()` node is an axiom about its whole columns: a
+claim that does not look at its values, such as one row per desk, is still
+proven, and the others are tested in `zutable` on random tables.
 
 ## Where next
 

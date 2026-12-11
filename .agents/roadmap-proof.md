@@ -17,7 +17,7 @@ one sub-issue per stage.
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | [#18](https://github.com/pedrobtz/zuproof/pull/18) | 2026-12-10 |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | [#19](https://github.com/pedrobtz/zuproof/pull/19) | 2026-12-11 |
 | 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | [#23](https://github.com/pedrobtz/zuproof/pull/23) | 2026-12-11 |
-| 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | | |
+| 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | | 2026-12-11 |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | | |
@@ -531,6 +531,31 @@ and before Stage 7, which reuses the directory.
   fail.
 - The differential test fails when the Lean definition is altered on one
   input.
+
+**Deviations.**
+
+- Level 3 is tested by the differential test too, which design §5.6 does
+  not ask for: R's own functions are not `zutable`'s vocabulary (`NaN >
+  0` is `NA` in R and `TRUE` in `zutable`; an `int32` overflow is `NA` in
+  R and an error in `zutable`). So §5.6's example body, on a `float64`
+  column, stops `check()` at `NaN`; it goes through `lean_as()` instead.
+  Pending the maintainer's approval (design §5.6, Built 2026-12-11).
+- A level-1 node is refused where no column holds it: a `by` key and a
+  group-level expression outside an aggregate's argument (`having`). D18
+  reads a node as a function of the step's or the group's columns, and
+  those positions have neither (design §5.6).
+- A query with a `lean_as()` node and no `lean =` is refused before
+  Lean runs, rather than failing in Lean's build.
+- The automatic script needed two model lemmas for a translated `abs()`:
+  `F64.abs`, `floor` and `ceil` on `Rat` unapplied, and a `grind`
+  pattern taking `some (decide p) ≠ some true` to `¬p`.
+- Extra tests: the bit-for-bit comparison (`NaN` payloads, `NA` against
+  `NaN`, `-0`), the differential's inputs (every D21 edge, the grid
+  crossed, 10000 rows), `lean_as()` and `check(lean = )` refusals, the
+  lakefile, level resolution, level-1 nodes compiled and run against
+  `zutable` (whole column, per group, recycled, with a check), and the
+  refusal of `r()` in claims, in `tests/testthat/test-lean-as.R`,
+  `test-translate.R` and `test-claims.R`.
 
 **Design.** [§5.5](design.md#55-three-tiers-of-checking),
 [§5.6](design.md#56-user-translations-for-r-nodes),

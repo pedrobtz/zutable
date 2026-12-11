@@ -37,3 +37,19 @@
   `#print axioms` prints them, beyond Lean's own `propext`,
   `Classical.choice` and `Quot.sound`, so `sorryAx` would show;
   `ZuProof.float64_exact` is printed with what it means (#7).
+* `r()` nodes, which call R code, are translated (#20). By default a node
+  is an axiom, a function of the whole columns it reads (of the group's
+  rows inside an aggregate), as `zutable` runs it: a claim that does not
+  depend on its values (one row per key) is proven, the report naming the
+  axiom, and the others are tested in `zutable` itself on random tables.
+  A function whose body is one expression of `zutable`'s vocabulary is
+  translated as that expression. `lean_as(f, "Risk.loss", type = ...)`
+  says that an R function computes a Lean definition, which
+  `check(lean = )` reads from a directory of the user's Lean modules,
+  writing nothing there. Either translation is tested before any proof:
+  on 10000 inputs (an edge grid with `NA`, `NaN`, both infinities, `-0`,
+  the `int32` limits, subnormals and text beyond ASCII, then random
+  bits), R through `zutable`'s own `r()` against Lean, bit for bit, and
+  on the inputs reversed. A difference stops `check()` with a
+  `zuproof_translation_error` naming the input and both outputs. A claim
+  calling `r()` is refused.

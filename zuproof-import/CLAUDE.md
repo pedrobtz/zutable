@@ -46,7 +46,11 @@ counterexample through `zutable`; and `install_elan()` and
 `uninstall_elan()` (D14). Stage 5a adds `float64` (D16, D20): its
 vocabulary and keys on `Float`, the exact reading over `Rat` beside it,
 tier 1 on both, and the axioms of each proof from `#print axioms` in the
-report. The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
+report. Stage 5b translates `r()` nodes at the three levels of design
+§5.6 (D17 to D19, D21): an axiom of whole columns, tested in `zutable`;
+`lean_as()` with `check(lean = )`, the user's Lean directory; a
+vocabulary body; each translation tested on 10000 inputs before any
+proof. The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -130,7 +134,28 @@ The translator (design §5.2), Stage 3:
   `zuproof_<kind>_error` and `zuproof_error`: `type`, `plan`,
   `unsupported`, and from Stage 4 `claim`, `toolchain`, `lean` (Lean
   failed, or printed what zuproof cannot read; fields `output`, `status`)
-  and `install` (field `reason`).
+  and `install` (field `reason`), and from Stage 5b `translation` (the
+  differential test failed; fields `fn`, `definition`, `reason`, `input`,
+  the outputs).
+
+`r()` nodes (design §5.6), Stage 5b:
+
+- `R/rnode.R`: `r_resolve()` reads a node at level 2 (`lean_as()`'s
+  function, by name in the query's environment), 3 (a closure whose body
+  `zutable` plans as one vocabulary expression, `r_body_typed()`) or 1;
+  `lean_r()` is the translator's case: level 1 an `axiom <ns>.r<k>` of
+  whole columns, bound per step by `let rc<n>` (`lean_scope()`,
+  `lean_r_lets()`) and read with `ZuProof.rCell` in the `Idx` steps;
+  level 2 `opaque R.<f>` and `axiom R.<f>_eq`; level 3 the body in place.
+  `lean_translate(plan, name, env = )` records the nodes in `rnodes`, and
+  `opaque` when one is level 1.
+- `R/lean-as.R`: `lean_as()`, exported, records into `lean_as_registry`
+  by the function's name; `lean_as_inputs` (10000).
+- `R/differential.R`: the differential test (D21): `diff_lean_text()`
+  writes `Diff.lean`, `diff_read()` reads Lean's tables, `diff_check()`
+  runs the R function through `zutable`'s `r()` (`diff_run_r()`), in
+  order and reversed, compares with `diff_same()` and raises the
+  translation error.
 
 Claims and checking (design §5.4 to §5.8), Stage 4:
 
@@ -151,7 +176,11 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   counterexample through `zutable` (`check_replay()`), and returns a
   `zuproof_report` (statuses `proven`, `tested`, `false`, `unknown`; per
   proven claim its `reading` and `axioms`, per claim with no exact reading
-  `refused`).
+  `refused`). From Stage 5b: `check(lean = )` (`user_lean()`, the
+  `User` library in `lean_lakefile()`), `Diff.lean` before any proof, and
+  for a query with a level-1 node `Sample.lean` and tier 2 in R
+  (`check_tier2_r()`, `check_shrink_r()`, the claim's `note`) instead of
+  `TestN`; the report's `translations` and `glosses`.
 - `R/axioms.R`: `axioms_read()`, the set `#print axioms` printed for a
   theorem (each proof file prints its own, after `end <ns>`), and how the
   report lists it (`axioms_beyond_lean()`, `axioms_describe()`, the
@@ -172,15 +201,19 @@ Plausible `v4.36.0` (D13):
   the `int32` range, `Date`,
   `Failure`), `Row` (`Cell`, `Column`, the class `Row`), `Table` (`Table`,
   `filter`, `project`, `aggregate`, `aggregateAll`, `aggregateHaving`,
-  `aggregateAllHaving`, `groups`, `guard`, `firstFail`), `Zt` (the
+  `aggregateAllHaving`, `groups`, `guard`, `firstFail`), `RNode` (a
+  level-1 `r()` node's column by position: `rCell`, `filterIdx`,
+  `projectIdx`, `guardIdx`), `Zt` (the
   vocabulary: `Zt/Arith`, `Compare`,
   `String`, `Date`, `Aggregate`, `Cast`, `Float64`, the last generic over
   the reading),
   `Lemmas` (proven once, in the `zuproof` simp set), `Tactic`
   (`zuproof_auto [q]`, the automatic script), `RSource` (tables printed as
   R source, for goldens and counterexamples), `Sample` (Plausible's random
-  tables and the `#zuproof` lines `check()` reads). `ZuProof` imports
-  Plausible.
+  tables and the `#zuproof` lines `check()` reads; `Sample.tables`, the
+  tables tier 2 in R runs), `Differential` (the differential test's
+  inputs, D21's edge grid then random bits, and `run`, which prints them
+  with a definition's outputs). `ZuProof` imports Plausible.
 - `Golden/` test code: `Write` (golden files as R source, re-exporting
   `ZuProof.RSource`; `TPlan`, a translated plan as the generator runs it), `Core`,
   `Vocab` and `Float64` (the input tables of the Stage 1, 2 and 5a
@@ -188,7 +221,9 @@ Plausible `v4.36.0` (D13):
   by `tools/golden-plans.R`: never edit them).
 - `GenGolden.lean` the `gen_golden` executable; `Test/` the Lean tests,
   which pass when they build (`Test/Float`: the kernel computes IEEE
-  rounding, so a law axiom on `float64_exact` would prove `False`, D16).
+  rounding, so a law axiom on `float64_exact` would prove `False`, D16;
+  `Test/Differential`: the differential inputs' count and order, and
+  `rCell`).
 
 ## Invariants that are easy to break
 
@@ -198,6 +233,11 @@ Plausible `v4.36.0` (D13):
   `lake` on the `PATH` (D9). Tests needing Lean skip without a toolchain.
 - The report never shows a tested claim as proven, and its axiom list comes
   from Lean's `#print axioms`, not from `zuproof`'s own bookkeeping (§5.5, §5.7).
+- `check(lean = )` writes nothing in the user's directory (D17): Lake's
+  output goes to the cache project. No proof runs before the
+  differential test of every translated `r()` node passed (D21), and a
+  query with a level-1 node is never tested in Lean, whose axioms
+  cannot run (D19).
   Until Stage 5a it lists no axioms at all.
 - Nothing installs from `check()`, tests or examples (D14). Tests that
   look for a toolchain isolate `HOME`, `ELAN_HOME` and `PATH`
@@ -271,6 +311,21 @@ hypotheses of the exact reading) and, in
 golden run muffles base R's own warnings (`golden_run()`): zutable raises
 none, and R's `^` warns on `(-Inf)^1e300` while giving the model's value.
 
+Stage 5b adds `test-lean-as.R` (`lean_as()` and `check(lean = )`
+refusals, level resolution, the bit-for-bit comparison, the lakefile;
+Lean: the differential test stopping `check()` on `-0`, `NA` against
+`NaN` and a function that is not row-wise, a matching translation proven
+with its axiom against `Lean.collectAxioms`, level-1 nodes proven, found
+false and tested by tier 2 in R, level-1 axioms given the R code's
+meaning and run against `zutable`, the differential's inputs, the user's
+directory byte-identical) and, in `test-translate.R` and
+`test-claims.R`, the level-1 and level-3 snapshots and the refusals of
+`r()`. Helpers: `local_user_lean()` (a `Fixture` module under a path with
+a space and `é`), `dir_fingerprint()`, `diff_inputs_fixture()`
+(`helper-lean-as.R`), `project_axioms()` (`helper-check.R`) and the
+`post` argument of `expect_lean_runs_as_zutable()`
+(`helper-lean-run.R`).
+
 ## Continuous integration
 
 Calls the shared r-actions workflows `r-cmd-check.yml`, `coverage.yml`,
@@ -281,7 +336,8 @@ scaffold's own `pkgdown.yaml`. `zutable` is installed by every job from
 `lake build` and `lake test`, sets up R, fails when `tools/golden.sh`
 changes the committed `lean/Golden/Gen/` or goldens, runs
 the Lean tests from R (`test-translate-lean.R`, `test-claims.R`,
-`test-axioms.R`, `test-toolchain.R`) with `ZUPROOF_LEAN_REQUIRED=true`, and runs
+`test-axioms.R`, `test-lean-as.R`, `test-toolchain.R`) with
+`ZUPROOF_LEAN_REQUIRED=true`, and runs
 `tools/lake-timing.R`; it is gated by
 r-actions' `changes.yml` (`skip-ci:lean` skips it). `platforms.yaml`
 calls r-actions' `platforms.yml` on macOS and Windows, full profile only:
