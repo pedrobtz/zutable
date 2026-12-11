@@ -414,6 +414,53 @@ test_that("lean_as(): a function that is not row-wise is caught by the reversed 
   expect_match(conditionMessage(cnd), "not row-wise", fixed = TRUE)
 })
 
+test_that("a level-3 body is tested too: R's ifelse() differs from zutable's at NaN, > agrees (Lean)", {
+  local_check_env()
+  # R's own functions are not zutable's vocabulary (design 5.6, Stage 5b):
+  # NaN > 0 is NA in R and TRUE in zutable, so R's ifelse() gives NA where
+  # zutable's gives NaN.
+  s <- zutable::schema(x = float64, y = float64)
+  gain <- function(x, y) ifelse(y - x > 0, y - x, 0)
+  q <- function(t) t[, .(x, y, d = r(gain(x, y), float64))]
+  claim(q, "d", all(is.na(d) | d >= 0))
+  expect_identical(
+    lean_translate(zutable::zt_plan(q, s), "q", env = environment())$rnodes[[
+      1L
+    ]]$level,
+    3L
+  )
+  cnd <- expect_error(
+    check(q, s, tests = 5L, seed = 1L),
+    class = "zuproof_translation_error"
+  )
+  expect_identical(cnd$reason, "differs")
+  expect_identical(cnd$fn, "gain")
+  # R's own value on the input, and zutable's on the same input.
+  input <- cnd$input
+  expect_true(is.nan(input$a1) || is.nan(input$a2))
+  expect_identical(cnd$r_output, as.double(gain(input$a1, input$a2)))
+  inline <- function(t) t[, .(d = ifelse(y - x > 0, y - x, 0))]
+  tab <- zutable::as_zutable(data.frame(x = input$a1, y = input$a2), schema = s)
+  expect_identical(cnd$lean_output, as.data.frame(inline(tab))$d)
+  expect_false(identical(cnd$r_output, cnd$lean_output))
+  expect_match(
+    conditionMessage(cnd),
+    "whose body zuproof reads as zutable's vocabulary",
+    fixed = TRUE
+  )
+  # A body on which R and zutable agree, a comparison: tested, then proven
+  # with no axiom, as if the query held it.
+  si <- zutable::schema(v = int32)
+  pos <- function(v) v > 0L
+  qp <- function(t) t[r(pos(v), bool), .(v)]
+  claim(qp, "v positive", all(v > 0L))
+  r <- check(qp, si, tests = 5L, seed = 1L)
+  expect_identical(unname(r$status), "proven")
+  expect_identical(r$translations[[1L]]$level, 3L)
+  expect_identical(r$translations[[1L]]$inputs, 10000L)
+  expect_identical(axioms_beyond_lean(r$claims[[1L]]$axioms), character())
+})
+
 test_that("lean_as(): a matching translation proves the claim, and the report lists its axiom (Lean)", {
   local_check_env()
   dir <- local_user_lean()
