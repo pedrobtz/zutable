@@ -40,9 +40,12 @@ claim its \code{reading} (\code{"float"} or \code{"exact"}) and \code{axioms}, t
 the proof rests on as Lean's \verb{#print axioms} lists them; for a claim
 with no exact reading, \code{refused}, the condition saying why; and for a
 false claim its \code{counterexample} (a data frame, or a list of them
-named by input for a query of several inputs) and \code{replay} (whether
-\code{zutable}'s result on it violates the claim); for a claim tested in
-\code{zutable}, \code{note}; \code{assumptions}; \code{seed}; \code{tests}; \code{translations}, per
+named by input for a query of several inputs) and \code{replay}:
+\code{violated}, whether \code{zutable}'s result on it violates the claim, and
+\code{error}, the message of the error \code{zutable} raised instead of a
+result, if any (for \code{\link[=same]{same()}}, also \code{raised}, the query it raised in);
+for a claim tested in \code{zutable}, \code{note}; \code{assumptions}; \code{seed};
+\code{tests}; \code{translations}, per
 \code{r()} node its \code{text}, \code{level} (1, not modelled; 2, \code{\link[=lean_as]{lean_as()}}; 3,
 its body), \code{definition} and \code{inputs}, the number its differential test
 ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name; and
@@ -134,7 +137,8 @@ the report notes "tested in zutable; r() not modelled".
 A \code{\link[=same]{same()}} or \code{\link[=same_total]{same_total()}} claim about \code{q} compares it with a second
 query, translated beside it on the same input tables. Its proof, tests
 and counterexample are those of a claim, the counterexample run through
-\code{zutable} with both queries.
+\code{zutable} with both queries: on it, \code{zutable} gives them different rows,
+or raises an error in the second query where the first gives a result.
 }
 
 \examples{

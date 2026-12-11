@@ -183,7 +183,9 @@ lean_file <- function(tr, imports = character(), extra = character()) {
 #   order, with its Lean `name` (design §5.6): names in them resolve in
 #   `env`, the query's environment, and with none every node is level 1;
 # - opaque: whether a node is level 1, an axiom, so that the query has no
-#   code to run and its declarations are in a `noncomputable section`.
+#   code to run and its declarations are in a `noncomputable section`;
+# - checks: whether `run` has a check that can fail (an int32 result, a
+#   cast(), a join's multiple = "error"), so that it can give no result.
 #
 # `shared`, for the second query of same() and same_total() (design §5.4),
 # translates the plan in the namespace `<parent>.<name>`, nested in the
@@ -318,15 +320,17 @@ lean_translate <- function(
     exact = exact,
     exact_refusal = refusal,
     rnodes = rnodes,
-    opaque = opaque
+    opaque = opaque,
+    checks = fl$checks
   )
 }
 
 # One reading of the plan's nodes: "float", float64 as Float, or "exact",
 # as Rat, its r() nodes recorded in `rs` (r_nodes_new()). Returns the lines
 # of the r() nodes' declarations, the structures, the steps and `query`,
-# the lines of `run`'s body (its checks and steps), the binders of `query`,
-# the entries called, and the row structures of the inputs and the result.
+# the lines of `run`'s body (its checks and steps) and `checks`, whether it
+# has a check, the binders of `query`, the entries called, and the row
+# structures of the inputs and the result.
 lean_reading <- function(
   nodes,
   reading,
@@ -345,6 +349,7 @@ lean_reading <- function(
   steps <- character()
   chain <- character()
   run <- character()
+  checks <- FALSE
   for (i in seq_along(nodes)) {
     node <- nodes[[i]]
     kind <- node$kind
@@ -418,6 +423,7 @@ lean_reading <- function(
     )
     chain <- c(chain, let)
     run <- c(run, s$checks, let)
+    checks <- checks || length(s$checks) > 0L
   }
   last <- length(nodes)
   params <- paste(
@@ -454,6 +460,7 @@ lean_reading <- function(
       ""
     ),
     run = run,
+    checks = checks,
     params = params,
     entries = entries,
     inputs = rows[inputs],

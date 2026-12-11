@@ -20,13 +20,13 @@ string. A column of both results, of a type \code{sum()} takes.}
 The recorded claim, invisibly.
 }
 \description{
-\code{same(q1, q2)} claims that the queries \code{q1} and \code{q2} give the same rows,
-in the same order, for every input: the same columns, of the same types,
-with the same values, compared as \code{\link[=identical]{identical()}} compares them (\code{NA} equal
-to \code{NA} and \code{NaN} to \code{NaN}, \code{-0} equal to \code{0}, \code{NA} not equal to \code{NaN}).
-\code{same_total(q1, q2, col)} claims that they give the same total of the
-column \code{col}: \code{zutable}'s \code{sum(col)} of each result, compared the same
-way.
+\code{same(q1, q2)} claims that the query \code{q2} gives a result wherever \code{q1}
+does, and the same rows, in the same order: the same columns, of the
+same types, with the same values, compared as \code{\link[=identical]{identical()}} compares them
+(\code{NA} equal to \code{NA} and \code{NaN} to \code{NaN}, \code{-0} equal to \code{0}, \code{NA} not equal
+to \code{NaN}). \code{same_total(q1, q2, col)} claims that \code{q2} gives a result
+wherever \code{q1} does, and the same total of the column \code{col}: \code{zutable}'s
+\code{sum(col)} of each result, compared the same way.
 }
 \details{
 Both are claims about \code{q1}, recorded under the name it is passed by, as
@@ -36,11 +36,14 @@ from the call, as "same rows as q2" or "same total of col as q2", so a
 repeated call replaces the earlier one. \code{q2} is recorded as it is when
 \code{same()} is called.
 
-A proof is about the two queries' exact results. A random table on which
-\code{zutable} raises a value error in either query (an \code{int32} out of range)
-has no result to compare, and tests nothing, as for \code{\link[=claim]{claim()}}. A
+Where \code{zutable} raises an error in \code{q1} (an \code{int32} out of range, a
+join's \code{multiple = "error"}), the claim says nothing, as for \code{\link[=claim]{claim()}}.
+Where it raises one in \code{q2} and not in \code{q1}, the claim is false: a
+rewrite that newly fails is not the same query. The claim goes one way:
+that the two are equivalent is \code{same(q1, q2)} and \code{same(q2, q1)}. A
 counterexample is run through \code{zutable}, which gives the two queries
-different rows (or totals) on it.
+different rows (or totals) on it, or raises an error in \code{q2} where \code{q1}
+gives a result.
 
 Refused, with an error of class \code{zuproof_claim_error}: queries that do
 not take the same arguments, and, by \code{\link[=check]{check()}}, for \code{same()}, queries
