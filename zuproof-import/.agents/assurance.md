@@ -13,10 +13,11 @@ columns as they are.
 spec: the Lean model implements zutable's documented semantics.
 emits: the package writes Lean source and Lake projects that Lean reads.
 There is no C layer, so it is not compiled; no object outlives a call, so
-it has no lifecycle. The output of Lean it parses (`zuproof_kernel`'s
-answers and counterexamples) comes from the user's own toolchain, and
-has an oracle row below; the user's Lean modules are untrusted input to
-it (D34 to D37), with rows below too.
+it has no lifecycle. The output of Lean it parses (the answers of its
+own executable, zuproof_kernel, and counterexamples) comes from the
+user's own toolchain, and has an oracle row below. The user's Lean
+modules are read by Lean, not by zuproof, and check() does not trust
+what they prove (D34 to D37): rows below.
 
 ## Boundaries
 
