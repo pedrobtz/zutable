@@ -1,9 +1,9 @@
-# The Lean side of the package (roadmap Stages 1 to 5a, design §7 and §9):
+# The Lean side of the package (roadmap Stages 1 to 5b, design §7 and §9):
 # builds the ZuProof library under lean/ with its Lean tests, regenerates
 # the translated golden plans and the goldens and fails if they differ from
 # the committed ones, runs the translator's and the claims' Lean tests
 # (tests/testthat/test-translate-lean.R, test-claims.R, test-axioms.R,
-# test-toolchain.R),
+# test-lean-as.R, test-toolchain.R),
 # and times `lake build` of a
 # one-query project from R (tools/lake-timing.R).
 #
@@ -111,7 +111,9 @@ jobs:
       # golden plan compiles, and runs on the golden inputs as zutable does.
       # Claims (§5.4, §5.5): check() proves, tests and refutes them, and its
       # counterexamples replay through zutable; R and Lean decide the claim
-      # forms alike; the report's axioms are Lean's (§5.7).
+      # forms alike; the report's axioms are Lean's (§5.7). r() nodes
+      # (§5.6): the differential test of a translation, level-1 axioms
+      # against zutable, tier 2 in R, the user's directory left as it was.
       # ZUPROOF_LEAN_REQUIRED turns the tests' skip without Lean into a
       # failure, so the step cannot pass by skipping.
       - name: Translated plans and claims run in Lean
@@ -119,7 +121,7 @@ jobs:
           ZUPROOF_LEAN_REQUIRED: "true"
         run: >-
           Rscript -e 'testthat::test_local(filter =
-          "translate-lean|claims|axioms|toolchain|helper-lean",
+          "translate-lean|claims|axioms|lean-as|toolchain|helper-lean",
           stop_on_failure = TRUE)'
 
       - name: Time lake build from R
