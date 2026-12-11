@@ -162,7 +162,8 @@ test_that("run_elan_init() starts elan-init by its own name on Windows", {
   dir <- withr::local_tempdir(pattern = "init dir")
   script <- file.path(dir, "elan-init-show.cmd")
   writeLines(
-    c("@echo off", "echo name:%~nx0", "echo home:%ELAN_HOME%", "echo arg:%~1"),
+    # %0 as the script was started; %~nx0 would look up its long name.
+    c("@echo off", "echo name:%0", "echo home:%ELAN_HOME%", "echo arg:%~1"),
     script
   )
   res <- run_elan_init(
@@ -172,13 +173,11 @@ test_that("run_elan_init() starts elan-init by its own name on Windows", {
     dir = dir
   )
   expect_identical(res$status, 0L)
+  started <- gsub("\"", "", sub("^name:", "", res$output[[1L]]), fixed = TRUE)
+  expect_identical(basename(started), "elan-init-show.cmd")
   expect_identical(
-    res$output,
-    c(
-      "name:elan-init-show.cmd",
-      paste0("home:", file.path(dir, "elan x")),
-      "arg:a b"
-    )
+    res$output[-1L],
+    c(paste0("home:", file.path(dir, "elan x")), "arg:a b")
   )
   expect_identical(Sys.getenv("ELAN_HOME"), "before")
 })
