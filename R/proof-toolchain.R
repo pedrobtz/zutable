@@ -145,14 +145,15 @@ local_envvars <- function(vars, frame = parent.frame()) {
   invisible(old)
 }
 
-# Runs `command` with `args` (each passed as one argument) in `dir`: a list
+# Runs `command` with `args` (each passed as one argument, or as written
+# when `quote` is FALSE) in `dir`: a list
 # of `status` and `output`, its stdout and stderr lines as UTF-8.
-run_command <- function(command, args, dir) {
+run_command <- function(command, args, dir, quote = TRUE) {
   old <- setwd(dir)
   on.exit(setwd(old), add = TRUE)
   output <- suppressWarnings(system2(
     command,
-    shQuote(args),
+    if (quote) shQuote(args) else args,
     stdout = TRUE,
     stderr = TRUE
   ))
@@ -415,7 +416,33 @@ elan_install <- function(
 }
 
 # Runs elan-init with ELAN_HOME set to `elan_home`, restored on exit.
+#
+# elan picks its mode from the file name it was started by: as `elan-init`
+# it installs, under any other name it runs as a proxy for a Lean tool. R
+# on Windows starts a program by its 8.3 short name (ELAN-I~1.EXE: see
+# expandcmd() in R's src/gnuwin32/run.c), so there elan-init is started
+# through cmd.exe, which starts it by the name it is given.
 run_elan_init <- function(command, args, elan_home, dir) {
   local_envvars(c(ELAN_HOME = elan_home))
+  if (is_windows()) {
+    return(run_command(
+      "cmd",
+      c("/d", "/s", "/c", cmd_line(command, args)),
+      dir,
+      quote = FALSE
+    ))
+  }
   run_command(command, args, dir)
+}
+
+# One command line for `cmd /s /c`: the program and each argument in double
+# quotes, and the whole in one more pair, which /s strips.
+cmd_line <- function(command, args) {
+  if (
+    anyNA(c(command, args)) || any(grepl("\"", c(command, args), fixed = TRUE))
+  ) {
+    stop("a command line for cmd.exe cannot hold NA or a double quote")
+  }
+  command <- gsub("/", "\\", command, fixed = TRUE)
+  paste0("\"", paste0("\"", c(command, args), "\"", collapse = " "), "\"")
 }

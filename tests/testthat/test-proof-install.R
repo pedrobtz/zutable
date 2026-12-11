@@ -153,6 +153,46 @@ test_that("run_elan_init() gives elan-init ELAN_HOME and restores it", {
   expect_identical(Sys.getenv("ELAN_HOME"), "before")
 })
 
+test_that("run_elan_init() starts elan-init by its own name on Windows", {
+  # elan installs only when started as elan-init, and R on Windows starts a
+  # program by its 8.3 short name (ELAN-I~1.EXE), so run_elan_init() goes
+  # through cmd.exe there.
+  skip_on_os(c("mac", "linux", "solaris"))
+  withr::local_envvar(ELAN_HOME = "before")
+  dir <- withr::local_tempdir(pattern = "init dir")
+  script <- file.path(dir, "elan-init-show.cmd")
+  writeLines(
+    c("@echo off", "echo name:%~nx0", "echo home:%ELAN_HOME%", "echo arg:%~1"),
+    script
+  )
+  res <- run_elan_init(
+    script,
+    c("a b", "--default-toolchain"),
+    elan_home = file.path(dir, "elan x"),
+    dir = dir
+  )
+  expect_identical(res$status, 0L)
+  expect_identical(
+    res$output,
+    c(
+      "name:elan-init-show.cmd",
+      paste0("home:", file.path(dir, "elan x")),
+      "arg:a b"
+    )
+  )
+  expect_identical(Sys.getenv("ELAN_HOME"), "before")
+})
+
+test_that("cmd_line() quotes the program and each argument for cmd /s /c", {
+  expect_identical(
+    cmd_line("C:/a b/elan-init.exe", c("-y", "leanprover/lean4:v4.36.0")),
+    "\"\"C:\\a b\\elan-init.exe\" \"-y\" \"leanprover/lean4:v4.36.0\"\""
+  )
+  expect_identical(cmd_line("x", character()), "\"\"x\"\"")
+  expect_error(cmd_line("x", "a\"b"))
+  expect_error(cmd_line("x", NA_character_))
+})
+
 test_that("a download whose checksum differs is refused, and nothing is installed", {
   skip_on_os("windows")
   root <- local_install_root()
