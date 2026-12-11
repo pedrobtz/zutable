@@ -1359,7 +1359,10 @@ has the measurements.
   sum() and mean() not modelled". Reason: R adds in `long double` where
   the platform has one, and `mean()` makes a second pass, so the same
   query gives other bits on another platform
-  ([zutable#131](https://github.com/pedrobtz/zutable/issues/131)); a hand
+  ([zutable#131](https://github.com/pedrobtz/zutable/issues/131)), and
+  tier 2 may find a claim false on one and not on another (`mean(z) ==
+  sum(z) / count(z)` is false on `c(2, 0, 0)` without a long double, as
+  on arm64 macOS, and holds on the random tables with one); a hand
   proof showed `mean(z) == sum(z) / count(z)` of the model, which
   `zutable` violates, and Lean's tier 2 tested the model's arithmetic,
   not R's (issue #35). Modelling R's algorithm would tie the model to one

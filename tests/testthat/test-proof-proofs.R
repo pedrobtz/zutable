@@ -887,19 +887,33 @@ test_that("a hand proof that mean() is the sum over the count no longer builds; 
   expect_identical(cl$hand$status, "broken")
   expect_identical(cl$hand$reason, "build")
   expect_null(cl$axioms)
-  # Tier 2 ran in R, on what zutable computes. Its tables draw from a pool
-  # whose sums are exact, so it does not meet #35's table, and the claim
-  # stays broken.
+  # Tier 2 ran in R, on what zutable computes.
   expect_identical(
     cl$note,
     "tested in zutable; R's sum() and mean() not modelled"
   )
-  expect_identical(cl$status, "broken")
-  expect_identical(cl$tier2, "tested")
   out <- utils::capture.output(print(r))
   expect_false(any(grepl("proven", out, fixed = TRUE)))
-  expect_true(any(grepl(
-    "^    tested in zutable; R's sum\\(\\) and mean\\(\\) not modelled: no counterexample",
-    out
-  )))
+  differ <- function(z) {
+    t <- zutable::as_zutable(data.frame(z = z), schema = s)
+    !same_rows(mean_q(t), mean_q2(t))
+  }
+  # The random tables draw from a pool whose sums are exact. mean()'s
+  # second pass runs in a long double where R has one, and there agrees
+  # with the sum over the count on every such table: the claim stays
+  # broken. Without one (arm64 macOS) it moves mean(c(2, 0, 0)) by a unit,
+  # and tier 2 finds the claim false (D29).
+  if (differ(c(2, 0, 0))) {
+    expect_identical(cl$status, "false")
+    expect_identical(cl$tier2, "false")
+    expect_true(differ(cl$counterexample$z))
+    expect_true(cl$replay$violated)
+  } else {
+    expect_identical(cl$status, "broken")
+    expect_identical(cl$tier2, "tested")
+    expect_true(any(grepl(
+      "^    tested in zutable; R's sum\\(\\) and mean\\(\\) not modelled: no counterexample",
+      out
+    )))
+  }
 })
