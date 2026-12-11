@@ -487,6 +487,59 @@ test_that("tier 2 in R discards a table the assumptions reject, and shrinks with
   expect_identical(got, list(status = "tested"))
 })
 
+test_that("the replay says whether zutable's result fails the claim (#45)", {
+  q <- function(x) x[, .(v)]
+  s <- zutable::schema(v = int32)
+  tr <- lean_translate(zutable::zt_plan(q, s), "q")
+  cl <- test_claim(all(v > 0L))
+  # A counterexample zutable does not confirm (a bug in the model) is not
+  # reported as violated.
+  expect_identical(
+    check_replay(q, s, tr, data.frame(v = 1L), cl),
+    list(violated = FALSE, error = NULL)
+  )
+  expect_identical(
+    check_replay(q, s, tr, data.frame(v = -1L), cl),
+    list(violated = TRUE, error = NULL)
+  )
+})
+
+test_that("a table Lean prints is refused where a column has the other class than its type (#45)", {
+  s <- zutable::schema(d = date, f = float64)
+  tr <- lean_translate(zutable::zt_plan(function(x) x[, .(d, f)], s), "q")
+  table <- function(d, f) {
+    c(
+      "list(",
+      "  types = c(\"d\" = \"date\", \"f\" = \"float64\"),",
+      "  nullable = c(\"d\" = TRUE, \"f\" = TRUE),",
+      "  columns = list(",
+      sprintf("    \"d\" = %s,", d),
+      sprintf("    \"f\" = %s", f),
+      "  )",
+      ")"
+    )
+  }
+  dates <- "structure(c(1, NA_real_), class = \"Date\")"
+  got <- check_read_test(plausible_output(table(dates, "c(1, 2)")), 3L, tr)
+  expect_identical(
+    got$counterexample,
+    data.frame(d = as.Date(c(1, NA)), f = c(1, 2))
+  )
+  # The same doubles, the date without its class, or the float64 with it.
+  expect_error(
+    check_read_test(plausible_output(table("c(1, NA_real_)", "c(1, 2)")), 3L, tr),
+    class = "zuproof_lean_error"
+  )
+  expect_error(
+    check_read_test(
+      plausible_output(table(dates, "structure(c(1, 2), class = \"Date\")")),
+      3L,
+      tr
+    ),
+    class = "zuproof_lean_error"
+  )
+})
+
 test_that("tier 2 in R and the replay count a failing r() as no result, and keep R's own error (#40)", {
   s <- zutable::schema(v = int32)
   tab <- function(v) list(x = data.frame(v = v))

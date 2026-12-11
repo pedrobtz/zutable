@@ -87,6 +87,14 @@ test_that("axioms_read() reads what #print axioms prints, as a set", {
   }
 })
 
+test_that("axioms_read() reads the last of two messages for one theorem (#45)", {
+  # Design §5.7: the last message counts, as when a build is replayed.
+  dep <- "'q.claim1_holds' depends on axioms: [sorryAx]"
+  none <- "'q.claim1_holds' does not depend on any axioms"
+  expect_identical(axioms_read(c(dep, none), "claim1_holds"), character())
+  expect_identical(axioms_read(c(none, dep), "claim1_holds"), "sorryAx")
+})
+
 test_that("axioms_read() refuses output it cannot read", {
   bad <- list(
     "error: unknown constant 'q.claim1_holds'",
