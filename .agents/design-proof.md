@@ -745,7 +745,10 @@ has the measurements.
   elan v4.4.0, with the SHA-256 of each platform's asset in
   `R/toolchain.R`; `elan-init` runs with `-y --no-modify-path
   --default-toolchain` the release `lean/` pins, so the first `check()`
-  downloads nothing more. `~/.elan` is `USERPROFILE` on Windows.
+  downloads nothing more. `~/.elan` is `USERPROFILE` on Windows. There
+  `elan-init` is started through `cmd /d /s /c`: R starts a program by
+  its 8.3 short name (`ELAN-I~1.EXE`), and elan, which picks its mode
+  from the name it was started by, then runs as a proxy.
   `uninstall_elan()` removes `zuproof`'s cache directory when it is left
   empty; R's per-user cache directories above it stay.
 - **D15 (Q8).** Claims are plain R, in two layers: a closed set of claim
