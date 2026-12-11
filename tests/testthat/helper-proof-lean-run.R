@@ -233,6 +233,13 @@ golden_schemas <- function() {
       t = string,
       d = date,
       e = date
+    ),
+    float64 = zutable::schema(
+      b = bool,
+      i = int32,
+      j = int32,
+      x = float64,
+      y = float64
     )
   )
 }
