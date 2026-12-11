@@ -133,6 +133,12 @@ attribute [zuproof] Zt.widen Zt.addF Zt.subF Zt.mulF Zt.divF Zt.negF Zt.eqF
 @[zuproof] theorem F64.lt_rat (a b : Rat) : F64.lt a b = decide (a < b) := rfl
 @[zuproof] theorem F64.le_rat (a b : Rat) : F64.le a b = decide (a ≤ b) := rfl
 @[zuproof] theorem F64.sum_rat (xs : List Rat) : F64.sum xs = xs.sum := rfl
+@[zuproof] theorem F64.mean_rat (xs : List Rat) :
+    F64.mean xs = xs.sum / ((xs.length : Int) : Rat) := rfl
+@[zuproof] theorem F64.sumInt_rat (xs : List Int) :
+    (F64.sumInt xs : Rat) = ((xs.sum : Int) : Rat) := rfl
+@[zuproof] theorem F64.meanInt_rat (xs : List Int) :
+    (F64.meanInt xs : Rat) = ((xs.sum : Int) : Rat) / ((xs.length : Int) : Rat) := rfl
 @[zuproof] theorem F64.floor_rat (a : Rat) : F64.floor a = (a.floor : Rat) := rfl
 @[zuproof] theorem F64.ceil_rat (a : Rat) : F64.ceil a = (a.ceil : Rat) := rfl
 @[zuproof] theorem F64.abs_rat (a : Rat) : F64.abs a = if a < 0 then -a else a := rfl

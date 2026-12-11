@@ -49,8 +49,14 @@ class F64 (φ : Type) where
   eq : φ → φ → Bool
   lt : φ → φ → Bool
   le : φ → φ → Bool
-  /-- The sum of values, none of them missing. -/
+  /-- `sum()` of values, none of them missing. -/
   sum : List φ → φ
+  /-- `mean()` of values, none of them missing, at least one. -/
+  mean : List φ → φ
+  /-- `sum()` of `int32` values, none of them missing. -/
+  sumInt : List Int → φ
+  /-- `mean()` of `int32` values, none of them missing, at least one. -/
+  meanInt : List Int → φ
   /-- The `int32` `cast(x, int32)` gives: a whole number within the range,
   else `none`. -/
   int32? : φ → Option Int
@@ -134,6 +140,30 @@ has the equality `zutable`'s `by` and `anyDuplicated()` use. -/
 def key (x : Float) : UInt64 :=
   if x.isNaN then 0x7ff8000000000000 else if x == 0 then 0 else x.toBits
 
+/-! `sum()` and `mean()` as `zutable` computes them (design D29): R adds in
+`long double` where the platform has one, and `mean()` corrects its first
+quotient with a second pass over the residuals, so the result depends on the
+platform and on the order of the values. Each is `opaque`, a function of the
+values in row order that the kernel cannot unfold, so a proof holds for every
+summation R could do, with no axiom. The code, which the goldens run and
+which agrees with R within their tolerance, adds doubles in row order; the
+exact reading over `Rat` keeps the formula. -/
+
+/-- `sum()` of values. -/
+opaque sum : List Float → Float := fun xs => xs.foldl (· + ·) 0
+
+/-- `mean()` of values. -/
+opaque mean : List Float → Float := fun xs =>
+  xs.foldl (· + ·) 0 / Float.ofInt xs.length
+
+/-- `sum()` of `int32` values: its code is the exact sum, rounded once. -/
+opaque sumInt : List Int → Float := fun xs => Float.ofInt xs.sum
+
+/-- `mean()` of `int32` values: its code is the exact sum over the count,
+rounded once. -/
+opaque meanInt : List Int → Float := fun xs =>
+  Float.ofInt xs.sum / Float.ofInt xs.length
+
 end Float64
 
 instance : F64 Float where
@@ -146,7 +176,10 @@ instance : F64 Float where
   eq := Float64.eq
   lt := Float64.lt
   le := Float64.le
-  sum xs := xs.foldl (· + ·) 0
+  sum := Float64.sum
+  mean := Float64.mean
+  sumInt := Float64.sumInt
+  meanInt := Float64.meanInt
   int32? := Float64.int32?
 
 /-! ## `Rat`: the exact reading -/
@@ -180,6 +213,9 @@ instance : F64 Rat where
   lt a b := decide (a < b)
   le a b := decide (a ≤ b)
   sum xs := xs.sum
+  mean xs := xs.sum / ((xs.length : Int) : Rat)
+  sumInt xs := ((xs.sum : Int) : Rat)
+  meanInt xs := ((xs.sum : Int) : Rat) / ((xs.length : Int) : Rat)
   int32? x := if x.den = 1 ∧ inInt32 x.num then some x.num else none
 
 end ZuProof

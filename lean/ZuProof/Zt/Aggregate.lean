@@ -25,20 +25,20 @@ def countDistinct [BEq τ] (xs : List (Option τ)) : Option Int :=
   some (xs.filterMap id).eraseDups.length
 
 /-- `sum()` of `int32`: `float64` (`zutable` §7.2), over the values that
-are not missing, `NA` over none. The sum is exact before it is rounded once
-to `Float`; `zutable` adds doubles, which is the same while partial sums
-stay below `2^53`, as they do for fewer than `2^22` rows. -/
+are not missing, `NA` over none. On `Float` opaque (`Float64.sumInt`,
+design D29), as `sum()` of `float64`: `zutable` adds the values as doubles,
+in `long double` where R has one. On the exact reading, the exact sum. -/
 def sumInt32 [F64 φ] (xs : List (Option Int)) : Option φ :=
   match xs.filterMap id with
   | [] => none
-  | ys => some (F64.ofInt ys.sum)
+  | ys => some (F64.sumInt ys)
 
-/-- `mean()` of `int32`: `float64`, the exact sum over the count, rounded
-once; R's `mean()` and DuckDB's `avg()` agree within the tolerance. -/
-def meanInt32 [F64 φ] [Div φ] (xs : List (Option Int)) : Option φ :=
+/-- `mean()` of `int32`: `float64`, `NA` over no values. On `Float` opaque
+(`Float64.meanInt`), on the exact reading the exact sum over the count. -/
+def meanInt32 [F64 φ] (xs : List (Option Int)) : Option φ :=
   match xs.filterMap id with
   | [] => none
-  | ys => some (F64.ofInt ys.sum / F64.ofInt ys.length)
+  | ys => some (F64.meanInt ys)
 
 /-- `min(x)`: the least value; `FALSE` for `bool` if any is `FALSE`. -/
 def min [LE τ] [∀ a b : τ, Decidable (a ≤ b)] (xs : List (Option τ)) : Option τ :=
