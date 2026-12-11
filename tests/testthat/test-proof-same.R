@@ -453,6 +453,9 @@ test_that("a rewrite whose checks cannot newly fail is still proven (Lean, #26)"
   same_total(late, early, w)
   r <- check(late, s, seed = 1L)
   expect_identical(unname(r$status), c("proven", "proven"))
+  for (cl in r$claims) {
+    expect_identical(axioms_beyond_lean(cl$axioms), character())
+  }
   proof <- readLines(
     file.path(r$project, "Checks", lean_module("late"), "Proof1.lean"),
     encoding = "UTF-8"
@@ -472,7 +475,8 @@ test_that("on the exact reading, the conjunct is proven on Float (Lean, #26)", {
   expect_identical(unname(r$status), "proven")
   cl <- r$claims[[1L]]
   expect_identical(cl$reading, "exact")
-  expect_true("ZuProof.float64_exact" %in% cl$axioms)
+  # The ok part too rests on no other axiom (no sorryAx).
+  expect_identical(axioms_beyond_lean(cl$axioms), "ZuProof.float64_exact")
   exact <- readLines(
     file.path(r$project, "Checks", lean_module("doubled"), "Exact1.lean"),
     encoding = "UTF-8"
