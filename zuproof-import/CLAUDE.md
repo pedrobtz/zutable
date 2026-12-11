@@ -135,7 +135,7 @@ Claims and checking (design §5.4 to §5.8), Stage 4:
   runs `lake build` per proof, `lake lean` per test, reads the `#zuproof`
   lines `ZuProof.Sample.report` prints, replays a counterexample through
   `zutable` (`check_replay()`), and returns a `zuproof_report` (statuses
-  `proven`, `tested`, `false`, `unknown`; no axioms until Stage 5).
+  `proven`, `tested`, `false`, `unknown`; no axioms until Stage 5a).
 - `R/rsource.R`: reads the tables Lean prints as R source, accepting only
   what `ZuProof.RSource` writes.
 - `R/toolchain.R`: the lookup (`lean_toolchain()`), `lake_run()` (working
@@ -173,7 +173,7 @@ Plausible `v4.36.0` (D13):
   `lake` on the `PATH` (D9). Tests needing Lean skip without a toolchain.
 - The report never shows a tested claim as proven, and its axiom list comes
   from Lean's `#print axioms`, not from `zuproof`'s own bookkeeping (§5.5, §5.7).
-  Until Stage 5 it lists no axioms at all.
+  Until Stage 5a it lists no axioms at all.
 - Nothing installs from `check()`, tests or examples (D14). Tests that
   look for a toolchain isolate `HOME`, `ELAN_HOME` and `PATH`
   (`local_no_toolchain()`), never this machine's `~/.elan`.

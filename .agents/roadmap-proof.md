@@ -16,7 +16,8 @@ one sub-issue per stage.
 | 2 | [Vocabulary model and the DuckDB oracle](#stage-2--vocabulary-model-and-the-duckdb-oracle) | full | [#4](https://github.com/pedrobtz/zuproof/issues/4) | [#17](https://github.com/pedrobtz/zuproof/pull/17) | 2026-12-10 |
 | 3 | [Plan translator](#stage-3--plan-translator) | quick | [#5](https://github.com/pedrobtz/zuproof/issues/5) | [#18](https://github.com/pedrobtz/zuproof/pull/18) | 2026-12-10 |
 | 4 | [Claims, automatic and tested tiers, the report](#stage-4--claims-automatic-and-tested-tiers-the-report) | full | [#6](https://github.com/pedrobtz/zuproof/issues/6) | [#19](https://github.com/pedrobtz/zuproof/pull/19) | 2026-12-11 |
-| 5 | [User translations and axioms](#stage-5--user-translations-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
+| 5a | [float64 and axioms](#stage-5a--float64-and-axioms) | quick | [#7](https://github.com/pedrobtz/zuproof/issues/7) | | |
+| 5b | [User translations for r()](#stage-5b--user-translations-for-r) | quick | [#20](https://github.com/pedrobtz/zuproof/issues/20) | | |
 | 6 | [Joins, distinct, sort, limit, and same()](#stage-6--joins-distinct-sort-limit-and-same) | quick | [#8](https://github.com/pedrobtz/zuproof/issues/8) | | |
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | | |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | | |
@@ -352,7 +353,7 @@ the report never shows a tested claim as proven.
   option `zuproof.lean_path` or `ZUPROOF_LEAN_PATH`, which the tests and
   CI use (design §5.8).
 - Claims on `float64` columns are refused with the rest of the `float64`
-  vocabulary until Stage 5 (D8), so the vignette's claims are about
+  vocabulary until Stage 5a (D8), so the vignette's claims are about
   `desk`; `install_elan()` also installs the pinned Lean toolchain, so the
   first `check()` downloads no more (design D14).
 - The platform legs run on macOS and Windows; Linux runs the same Lean
@@ -363,50 +364,149 @@ the report never shows a tested claim as proven.
 [§5.7](design.md#57-the-report-and-its-axioms) and
 [§5.8](design.md#58-running-lean-from-r).
 
-## Stage 5 — User translations and axioms
+## Stage 5a — float64 and axioms
 
 **Issue.** [#7](https://github.com/pedrobtz/zuproof/issues/7), sub-issue of
 [v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
 
 **CI.** `quick`.
 
-**Goal.** `r()` nodes work at all three levels of §5.6, `float64` claims
-can be proven under D8's assumption, and the report lists the axioms each
-proof rests on, as Lean reports them.
+**Goal.** `float64` claims are proven on `Float` where they do not look at
+values, and otherwise over exact rationals under `ZuProof.float64_exact`
+(D16); the report lists the axioms each proof rests on, as Lean prints
+them; a claim beyond the exact reading is refused on that claim alone
+(D20).
+
+Stage 5 was split on 2026-12-11 (D24), after it stopped before it was
+built; the analysis is on
+[#7](https://github.com/pedrobtz/zuproof/issues/7).
 
 **Work.**
 
-- D8: `float64` claims proven under the named assumption, read over `Rat`
-  (D13), and listed by the report like any other axiom. The design's own
-  example (`sum` of `int32` is `float64`) needs it.
-- Opaque constants for `r()` nodes; `lean_as()` (level 2, an `axiom` plus a
-  random differential test); level 3 derivation of vocabulary-only bodies;
-  the `@lean` roxygen tag.
-- `#print axioms` run on each proven claim, parsed into the report.
+- The `float64` vocabulary, keys and claims un-refused. The translator
+  writes, beside the `Float` query, its exact reading over `Rat` (D13),
+  with inputs read through `axiom ZuProof.float64_exact : Float → Rat`, a
+  reading with no laws (D16).
+- Tier 1 on a `float64` query: the `Float` query as it is first, then
+  the exact reading.
+- `sqrt`, `exp`, `log` and `^` in a claim's exact reading: the refusal,
+  a `zuproof_unsupported_error` condition naming the call, recorded on
+  that claim and printed in the report; tier 1 skipped, tier 2 run;
+  `check()` goes on with the other claims (D20).
+- `ZuProof.Sample.float64`'s pool widened to `NaN`, both infinities, `-0`
+  and large values (D20).
+- `#print axioms` run on each proven claim, parsed as a set, every axiom
+  listed except `propext`, `Classical.choice` and `Quot.sound` (so
+  `sorryAx` and `native_decide`'s axioms show); `ZuProof.float64_exact`
+  printed with its gloss, "float64 read as exact rationals: no rounding,
+  NaN or infinities" (design §5.7).
+- A Lean test that the kernel proves `2^53 + 1 = 2^53` on `Float`, so a
+  law axiom never returns (D16).
+- The `#print axioms` row of `.agents/assurance.md` filled.
 
 **Tests.**
 
-- `#print axioms` parsing, on fixture proofs with no user axioms, one, and
-  several, against the sets Lean prints, in `tests/testthat/test-axioms.R`
-  (Lean test, with recorded outputs for the parser alone).
-- `lean_as()` on an R function that differs from its Lean definition on
-  some input: the differential test fails, in
-  `tests/testthat/test-lean-as.R`.
-- An opaque `r()` node: a key claim is still proven, in
-  `tests/testthat/test-lean-as.R`.
-- A level 3 body translates like a plan expression, in
-  `tests/testthat/test-translate.R`.
-- D8: the non-negativity claim of §1 is proven, and its report lists the
-  `float64` assumption, in `tests/testthat/test-axioms.R`.
+- `#print axioms` parsing: fixture proofs with no axiom beyond Lean's
+  own, one, several, `sorryAx` and a `native_decide` axiom, against the
+  sets Lean prints (test vectors, compared as sets), in
+  `tests/testthat/test-axioms.R` (Lean test, with recorded outputs for the
+  parser alone).
+- D16: the non-negativity claim of design §1 is proven, and its report
+  lists `ZuProof.float64_exact` with its gloss and nothing else beyond
+  Lean's own, in `tests/testthat/test-axioms.R`.
+- A claim on a `float64` query that does not look at its values (one row
+  per key) is proven on `Float` with no axiom listed, in
+  `tests/testthat/test-axioms.R`.
+- No law axiom: `decide` proves `Float.ofInt (2^53 + 1) = Float.ofInt
+  (2^53)` (IEEE rounding as the test vector), in `lean/Test/Float.lean`.
+- A claim over `sqrt()`: refused on that claim with the call named, tier 2
+  run, and the other claims of the same `check()` proven, in
+  `tests/testthat/test-claims.R`.
+- The wider pool: a `float64` claim false only on `NaN` or an infinity is
+  found `false` by tier 2, and the counterexample, replayed through
+  `zutable`, violates it (round trip), in `tests/testthat/test-claims.R`.
 
 **Exit criteria.**
 
-- The tests exist, compare against the oracles named, and were seen to fail.
-- The report's axiom list for each fixture matches Lean's output exactly.
+- The tests exist, compare against the oracles named, and were seen to
+  fail.
+- The report's axiom list for each fixture matches Lean's output exactly,
+  as a set.
 
-**Design.** [§5.6](design.md#56-user-translations-for-r-nodes),
+**Design.** [§5.5](design.md#55-three-tiers-of-checking),
 [§5.7](design.md#57-the-report-and-its-axioms),
-[§6](design.md#6-where-the-guarantee-can-fail), [D7 and D8](design.md#11-decisions).
+[§6](design.md#6-where-the-guarantee-can-fail),
+[D8, D13, D16 and D20](design.md#11-decisions).
+
+## Stage 5b — User translations for r()
+
+**Issue.** [#20](https://github.com/pedrobtz/zuproof/issues/20), sub-issue
+of [v0.1.0](https://github.com/pedrobtz/zuproof/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** `r()` nodes work at all three levels of design §5.6, with the
+Lean definitions `lean_as()` names read from the user's directory and
+checked against the R function by a differential test. After Stage 5a,
+and before Stage 7, which reuses the directory.
+
+**Work.**
+
+- `check(..., lean = NULL)`: a directory of the user's Lean modules,
+  added to the generated Lake project as a `lean_lib` whose `srcDir` is
+  that directory; build output stays in the cache project, and nothing
+  is written to the user's directory (D17).
+- Level 1: an `r()` node as an `axiom` of its declared type, a function
+  of the whole column, or of the group's column inside an aggregate
+  (D18).
+- Tier 2 for a query with a level-1 node, in R: tables from the same
+  seeded generator, the query run through `zutable`, each result judged
+  with `claim_eval()`; status `tested`, noted "tested in zutable; r() not
+  modelled" (D19).
+- Level 2: `lean_as(f, name, type)`, name only; an `axiom` that the R
+  function is the Lean definition; the differential test of D21, and
+  `zuproof_translation_error` with the first differing input and both
+  outputs. A `float64` signature's definition generic over the number
+  type, so `Float` and the `Rat` reading share it.
+- Level 3: a body that uses only vocabulary functions translated like a
+  plan expression.
+- The `lean_as()` row of `.agents/assurance.md` filled.
+
+**Tests.**
+
+- `lean_as()` on an R function that differs from its Lean definition on
+  one edge input (`-0`, or `NA` against `NaN`): `check()` stops with
+  `zuproof_translation_error` carrying that input and both outputs
+  (equivalent inputs compared), in `tests/testthat/test-lean-as.R`.
+- A function that is not row-wise but agrees with a row-wise Lean
+  definition on the inputs in order: the reversed-vector call catches it,
+  in `tests/testthat/test-lean-as.R`.
+- A matching `lean_as()`: the claim is proven and the report lists its
+  axiom, tested on 10000 inputs, in `tests/testthat/test-lean-as.R`.
+- A level-1 node: a key claim is proven and the report names the node's
+  axiom, in `tests/testthat/test-lean-as.R`.
+- A level-1 node read per column: a claim that holds row-wise but not on
+  the column (`r(seq_along(v), int32)` equal for equal `v`) is not
+  proven, and tier 2 in R finds it `false` with a counterexample that
+  `zutable` replays (round trip), in `tests/testthat/test-lean-as.R`.
+- A level-1 node, true claim: tier 2 in R reports `tested` with its
+  note, never `proven`, in `tests/testthat/test-lean-as.R`.
+- `check(lean = )` leaves the user's directory byte-identical, and works
+  with a space and `é` in its path, in `tests/testthat/test-lean-as.R`.
+- A level 3 body translates like a plan expression (snapshot), in
+  `tests/testthat/test-translate.R`.
+
+**Exit criteria.**
+
+- The tests exist, compare against the oracles named, and were seen to
+  fail.
+- The differential test fails when the Lean definition is altered on one
+  input.
+
+**Design.** [§5.5](design.md#55-three-tiers-of-checking),
+[§5.6](design.md#56-user-translations-for-r-nodes),
+[§5.7](design.md#57-the-report-and-its-axioms),
+[D7 and D17 to D21](design.md#11-decisions).
 
 ## Stage 6 — Joins, distinct, sort, limit, and same()
 
@@ -454,7 +554,8 @@ vignette runs what it can without a toolchain.
 **Work.**
 
 - The risk example as a test fixture; a hand proof in
-  `lean/Proofs/loss_by_desk.lean`.
+  `Proofs/loss_by_desk.lean`, under the directory `check(lean = )` reads
+  (D17, Stage 5b).
 - Statements regenerated without touching proofs; a proof whose statement
   changed is reported as broken.
 - The Get started vignette: `eval` on for chunks that need no toolchain.
@@ -594,6 +695,9 @@ vignette runs what it can without a toolchain.
   scope by design.
 - [D8](design.md#11-decisions): `float64` functions that need real analysis
   (`sqrt`, `exp`, `log`, `^`), through the opt-in Mathlib package (D13).
+- [D22](design.md#11-decisions): the `@lean` roxygen tag for a package's
+  `lean_as()` translations. Installed packages keep no roxygen comments,
+  and a `lean_as()` call does the job.
 - [§8 L1 to L3](design.md#8-requests-to-zutable): list aggregate, `unnest`,
   ordered windows in `zutable`; not needed by v0.1.0.
 - [§12](design.md#12-open-questions) Q2 (`zusmt` as a second checker), Q3
@@ -603,6 +707,7 @@ vignette runs what it can without a toolchain.
 ## Blocking open questions
 
 None. Q1, Q5, Q6 and Q8 were decided on 2026-12-10 as
-[D12 to D15](design.md#11-decisions). Stage 3 waited on a dependency rather
-than a question, request [L0](design.md#8-requests-to-zutable), merged in
-`zutable` on 2026-12-10.
+[D12 to D15](design.md#11-decisions), and what Stage 5 left open on
+2026-12-11 as [D16 to D24](design.md#11-decisions). Stage 3 waited on a
+dependency rather than a question, request
+[L0](design.md#8-requests-to-zutable), merged in `zutable` on 2026-12-10.
