@@ -157,8 +157,16 @@ local_envvars <- function(vars, frame = parent.frame()) {
 # only when the limit had passed. The output goes to a file, not to R
 # through a pipe: on Windows, R stops a piped command at the limit but not
 # its job, so the lean processes lake started ran on until R exited
-# (src/gnuwin32/run.c, threadedwait(), R 4.6.2).
-run_command <- function(command, args, dir, quote = TRUE, timeout = 0) {
+# (src/gnuwin32/run.c, threadedwait(), R 4.6.2). `open` is how the file is
+# opened (output_read()).
+run_command <- function(
+  command,
+  args,
+  dir,
+  quote = TRUE,
+  timeout = 0,
+  open = output_open
+) {
   old <- setwd(dir)
   on.exit(setwd(old), add = TRUE)
   out <- tempfile("zuproof-run-", fileext = ".txt")
@@ -174,17 +182,57 @@ run_command <- function(command, args, dir, quote = TRUE, timeout = 0) {
   ))
   took <- proc.time()[["elapsed"]] - start
   status <- as.integer(status)
-  output <- if (file.exists(out)) {
-    readLines(out, warn = FALSE, encoding = "UTF-8")
-  } else {
-    character()
-  }
+  output <- output_read(out, open = open)
   list(
     status = status,
     output = output,
     timed_out = limit > 0 && identical(status, 124L) && took + 0.5 >= limit
   )
 }
+
+# Reads the file `path` a command's output went to, as UTF-8 lines, none
+# when there is no file. When the file cannot be opened it tries again
+# for up to `wait` seconds, then warns and gives no lines: an output it
+# cannot read is no reason for check() to stop.
+#
+# On Windows the file can stay locked a moment after system2() returns
+# from a stop at the limit. R opens it for the command with no sharing
+# (getOutputHandle()), and the processes the command started inherit the
+# handle: elan's `lake` proxy starts the toolchain's lake.exe. At the limit
+# R terminates the command, then its job object, and waits for the job to
+# count no processes, for at most the limit again (pwait2(), waitForJob():
+# src/gnuwin32/run.c, R 4.6.2). Termination is asynchronous: a process can
+# leave the count, or outlast that wait, before Windows has closed its
+# handles, and opening the file fails with "Permission denied" meanwhile.
+# Once the file opens, no process holds it any more.
+output_read <- function(path, open = output_open, wait = 10) {
+  if (!file.exists(path)) {
+    return(character())
+  }
+  deadline <- proc.time()[["elapsed"]] + wait
+  repeat {
+    con <- tryCatch(suppressWarnings(open(path)), error = function(e) NULL)
+    if (!is.null(con)) {
+      break
+    }
+    if (proc.time()[["elapsed"]] >= deadline) {
+      warning(
+        "the output of a Lean run could not be read: ",
+        "its file stayed locked for ",
+        wait,
+        " s",
+        call. = FALSE
+      )
+      return(character())
+    }
+    Sys.sleep(0.1)
+  }
+  on.exit(close(con))
+  readLines(con, warn = FALSE, encoding = "UTF-8")
+}
+
+# How output_read() opens a file, as readLines() opens a file name.
+output_open <- function(path) file(path, "r")
 
 # Runs `lake` of the toolchain `tc` with `args` in the Lake project `dir`,
 # with LAKE_CACHE_DIR set to zuproof's cache and ELAN_HOME to the

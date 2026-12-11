@@ -327,6 +327,49 @@ test_that("lake_run() stops lake at the time limit, its children with it (#22)",
   }
 })
 
+test_that("run_command() waits for an output file it cannot open yet, then reads it", {
+  # On Windows, after a stop at the limit, a process R's job terminated can
+  # hold the output file a moment after system2() returns, and nobody can
+  # open it meanwhile (R opens it with no sharing).
+  dir <- withr::local_tempdir()
+  tries <- 0L
+  locked <- function(times) {
+    function(path) {
+      tries <<- tries + 1L
+      if (tries <= times) {
+        stop("cannot open the connection")
+      }
+      file(path, "r")
+    }
+  }
+  rscript <- file.path(R.home("bin"), "Rscript")
+  args <- c("-e", "cat('one\\ntwo\\n')")
+  res <- run_command(rscript, args, dir, open = locked(3L))
+  expect_identical(res$status, 0L)
+  expect_identical(res$output, c("one", "two"))
+  expect_identical(tries, 4L)
+  # It gives up after `wait` seconds with a warning, not an error, and
+  # what it could read, nothing.
+  out <- withr::local_tempfile(lines = "kept")
+  tries <- 0L
+  expect_warning(
+    lines <- output_read(out, open = locked(.Machine$integer.max), wait = 0.3),
+    "could not be read"
+  )
+  expect_identical(lines, character())
+  expect_gt(tries, 1L)
+  # A file that is not there is no output, at once.
+  tries <- 0L
+  expect_identical(
+    output_read(file.path(dir, "none"), open = locked(0L)),
+    character()
+  )
+  expect_identical(tries, 0L)
+  # The default reads the file as UTF-8.
+  writeLines(enc2utf8("café"), out, useBytes = TRUE)
+  expect_identical(output_read(out), "café")
+})
+
 test_that("check() stops a proof at the limit, then tests the claim (#22)", {
   skip_on_os("windows") # scripted_lake() is a shell script
   withr::defer(claims_clear())
