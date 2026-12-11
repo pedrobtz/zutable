@@ -19,6 +19,14 @@ translate_schemas <- function() {
       d = date,
       e = date
     ),
+    # The float64 goldens' schema (Stage 5a).
+    float64 = zutable::schema(
+      b = bool,
+      i = int32,
+      j = int32,
+      x = float64,
+      y = float64
+    ),
     # Column names that are Lean keywords, not identifiers, and names
     # Lean reserves in a structure.
     names = zutable::schema(
@@ -105,6 +113,40 @@ translate_plans <- function() {
         )]
       },
       schema = s$vocab
+    ),
+    # float64 (Stage 5a): design §1's loss, both readings; the exact one
+    # over Rat, its constants exact.
+    loss = list(
+      q = function(x) x[b, .(loss = sum(ifelse(x - y > 0, x - y, 0))), by = i],
+      schema = s$float64
+    ),
+    # Mixed signatures, their int32 operand widened, and the float64 forms.
+    float64_forms = list(
+      q = function(x) {
+        x[, .(
+          w = i + y,
+          c = x > j,
+          inn = x %in% c(0.5, -1),
+          r = round(x, j),
+          md = x %% y,
+          k = cast(x, float64),
+          ki = cast(y, int32),
+          q = i / j,
+          lit = 0.1
+        )]
+      },
+      schema = s$float64
+    ),
+    # A float64 key: grouped by zutable's equality on Float, its first
+    # row's value in the result.
+    float64_key = list(
+      q = function(x) x[, .(n = count(), m = max(y)), by = .(x, b)],
+      schema = s$float64
+    ),
+    # sqrt() and an infinite constant: the Float reading only.
+    float64_refused = list(
+      q = function(x) x[, .(s = sqrt(x) + Inf)],
+      schema = s$float64
     ),
     # Column names Lean cannot take as they are.
     names = list(

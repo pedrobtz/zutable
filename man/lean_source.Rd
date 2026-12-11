@@ -41,18 +41,28 @@ are stated about;
 raises a value error (an \code{int32} result out of range, a \code{cast()} that
 cannot represent its value).
 }
+
+A query whose steps compute or carry a \code{float64} has a second reading,
+in the namespace \code{Exact}: the same structures, steps and \code{query} with
+\code{float64} read as exact rationals (\code{Rat}), and beside it \code{exactRow1},
+..., which read an input row exactly through the axiom
+\code{ZuProof.float64_exact}. It is what \code{\link[=check]{check()}} proves claims about
+\code{float64} values on. It has no \code{sqrt()}, \code{exp()}, \code{log()} or \code{^}, and no
+constant that is not finite: a query with one has no exact reading, and
+a comment in the file says why.
 }
 
 \section{What is translated}{
 
 The steps \code{where} (a filter), \code{select} (a projection) and \code{select} with
 aggregates, \code{by} and \code{having}, over columns of type \code{bool}, \code{int32},
-\code{string}, \code{date} and \code{float64}, and every vocabulary function on \code{bool},
-\code{int32}, \code{string} and \code{date}. The rest is refused with an error of class
-\code{zuproof_unsupported_error}, which names what was refused: a \code{distinct},
-\code{sort}, \code{limit} or \code{join} step, a window (\code{over()}), an \code{r()}
-expression, a column of another type, a vocabulary call on \code{float64} or
-grouping by it, a \code{date_trunc()} unit other than \code{"year"}, \code{"quarter"},
+\code{string}, \code{date} and \code{float64}, grouping by any of them, and every
+vocabulary function on those types. The rest is refused with an error
+of class \code{zuproof_unsupported_error}, which names what was refused: a
+\code{distinct}, \code{sort}, \code{limit} or \code{join} step, a window (\code{over()}), an
+\code{r()} expression, a column of another type, \code{cast()} of a \code{float64} to
+\code{string} (\code{zutable} writes a double's shortest digits, which the model
+does not), a \code{date_trunc()} unit other than \code{"year"}, \code{"quarter"},
 \code{"month"}, \code{"week"} and \code{"day"}, and \code{upper()} or \code{lower()} of a
 constant that is not ASCII, which \code{zutable} maps as the platform does.
 A plan of a version zuproof does not know is refused with class

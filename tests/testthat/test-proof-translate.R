@@ -125,11 +125,7 @@ test_that("a window or an r() expression is refused, naming its kind", {
 test_that("a call, cast, unit or type outside the model is refused, naming it", {
   s <- zutable::schema(g = string, v = int32, x = float64, d = date)
   refused <- list(
-    `>` = function(x) x[x > 1],
-    `+` = function(x) x[, .(y = x + 1)],
-    sum = function(x) x[, .(s = sum(x)), by = g],
-    first = function(x) x[, .(s = first(x)), by = g],
-    cast = function(x) x[, .(y = cast(x, int32))],
+    cast = function(x) x[, .(y = cast(x, string))],
     date_trunc = function(x) x[, .(y = date_trunc("hour", d))],
     date_trunc = function(x) x[, .(y = date_trunc(g, d))],
     upper = function(x) x[, .(y = upper(concat(g, "\u00e9")))],
@@ -143,6 +139,16 @@ test_that("a call, cast, unit or type outside the model is refused, naming it", 
     expect_identical(cnd$kind, "call")
     expect_identical(cnd$fn, names(refused)[[i]])
   }
+  # float64 is the model's since Stage 5a, cast to string aside.
+  for (q in list(
+    function(x) x[x > 1],
+    function(x) x[, .(y = x + 1)],
+    function(x) x[, .(s = sum(x)), by = g],
+    function(x) x[, .(s = first(x)), by = g],
+    function(x) x[, .(y = cast(x, int32))]
+  )) {
+    expect_no_error(lean_source(q, s))
+  }
   # ASCII is the model's, and so are the units it has.
   expect_no_error(lean_source(function(x) x[, .(y = upper(concat(g, "a")))], s))
   for (unit in vocab_date_units) {
@@ -152,7 +158,7 @@ test_that("a call, cast, unit or type outside the model is refused, naming it", 
   }
 })
 
-test_that("a column of a type outside the model, or a float64 key, is refused", {
+test_that("a column of a type outside the model is refused; a float64 key is not", {
   s <- zutable::schema(g = string, ts = timestamp("s", "UTC"))
   cnd <- expect_error(
     lean_source(function(x) x[, .(g)], s),
@@ -160,14 +166,130 @@ test_that("a column of a type outside the model, or a float64 key, is refused", 
   )
   expect_identical(cnd$type, "timestamp")
   expect_match(conditionMessage(cnd), "column `ts` of node 1", fixed = TRUE)
+  # A float64 key (Stage 5a) groups by zutable's equality on Float, and
+  # by Rat's on the exact reading.
   s <- zutable::schema(g = string, x = float64)
-  cnd <- expect_error(
-    lean_source(function(x) x[, .(n = count()), by = x], s),
-    class = "zuproof_unsupported_error"
-  )
-  expect_identical(cnd$kind, "aggregate")
-  # A float64 column is in the model where it is only read or written.
+  src <- lean_source(function(x) x[, .(n = count()), by = x], s)
+  expect_match(src, "ZuProof.Zt.key64 r.x", fixed = TRUE)
+  expect_match(src, "(k : (Option UInt64))", fixed = TRUE)
+  expect_match(src, "(k : (Option Rat))", fixed = TRUE)
   expect_no_error(lean_source(function(x) x[!is.na(g), .(x, g)], s))
+})
+
+test_that("a float64 plan has an exact reading over Rat beside its Float one", {
+  s <- translate_schemas()$float64
+  tr <- lean_translate(zutable::zt_plan(translate_plans()$loss$q, s), "loss")
+  expect_null(tr$exact_refusal)
+  expect_identical(tr$exact$result$struct, "Exact.Row3")
+  expect_identical(
+    unname(tr$exact$inputs[[1L]]$types),
+    unname(tr$inputs[[1L]]$types)
+  )
+  decls <- paste(tr$decls, collapse = "\n")
+  expect_match(decls, "namespace Exact", fixed = TRUE)
+  expect_match(decls, "x : Option Rat", fixed = TRUE)
+  expect_match(decls, "(some (0 : Rat) : Option Rat)", fixed = TRUE)
+  expect_match(
+    decls,
+    "noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=",
+    fixed = TRUE
+  )
+  expect_match(decls, "ZuProof.float64_exact", fixed = TRUE)
+  # A plan with no float64 anywhere has one reading.
+  tr <- lean_translate(
+    zutable::zt_plan(function(x) x[, .(n = count()), by = i], s),
+    "q"
+  )
+  expect_null(tr$exact)
+  expect_false(any(grepl("Exact", tr$decls, fixed = TRUE)))
+})
+
+test_that("the exact reading refuses sqrt, exp, log, ^ and non-finite constants (D20)", {
+  s <- translate_schemas()$float64
+  refused <- list(
+    sqrt = function(x) x[, .(r = sqrt(x))],
+    exp = function(x) x[, .(r = exp(i))],
+    log = function(x) x[, .(r = log(x) > 0)],
+    `^` = function(x) x[, .(r = x^2L)],
+    `Inf` = function(x) x[x < Inf],
+    `NaN` = function(x) x[, .(r = coalesce(x, NaN))]
+  )
+  for (fn in names(refused)) {
+    tr <- lean_translate(zutable::zt_plan(refused[[fn]], s), "q")
+    cnd <- tr$exact_refusal
+    expect_s3_class(cnd, "zuproof_unsupported_error")
+    expect_identical(cnd$kind, "exact", label = fn)
+    if (fn %in% c("Inf", "NaN")) {
+      expect_identical(
+        cnd$value,
+        list(`Inf` = Inf, `NaN` = NaN)[[fn]],
+        label = fn
+      )
+    } else {
+      expect_identical(cnd$fn, fn, label = fn)
+      expect_match(conditionMessage(cnd), sprintf("`%s`", fn), fixed = TRUE)
+    }
+    expect_null(tr$exact)
+    # The Float reading stands, and says why there is no other.
+    expect_true(any(grepl("^def run ", tr$decls)), label = fn)
+    expect_true(any(grepl("^-- No exact reading", tr$decls)), label = fn)
+  }
+})
+
+test_that("a float64 constant reads exactly as a rational", {
+  # The oracle: m * 2^e in R's own doubles, exact for any binary64 (a power
+  # of two scales without rounding), gives the value back bit for bit.
+  values <- c(
+    0,
+    -0,
+    1,
+    -1,
+    0.5,
+    -2.5,
+    0.1,
+    3,
+    123456789.25,
+    2^53,
+    2^53 + 2,
+    1e300,
+    -1e300,
+    .Machine$double.xmax,
+    .Machine$double.xmin,
+    5e-324,
+    -2.2e-310
+  )
+  for (v in values) {
+    text <- lean_rat(v)
+    m <- regmatches(
+      text,
+      regexec(
+        "^\\(\\(?(-?[0-9]+) : Rat\\)(?: ([*/]) 2 \\^ ([0-9]+)\\))?$",
+        text
+      )
+    )[[1L]]
+    expect_length(m, 4L)
+    mant <- as.numeric(m[[2L]])
+    back <- if (!nzchar(m[[3L]])) {
+      mant
+    } else if (m[[3L]] == "*") {
+      mant * 2^as.numeric(m[[4L]])
+    } else {
+      # 2^-k, not 1 / 2^k: 2^1074 overflows, 2^-1074 is the least subnormal.
+      mant * 2^-as.numeric(m[[4L]])
+    }
+    expect_identical(back, v + 0, label = sprintf("%a", v))
+    # Lowest terms: an odd numerator unless the value is a whole number
+    # written plainly.
+    if (nzchar(m[[3L]])) {
+      expect_identical(mant %% 2, 1, label = sprintf("%a", v))
+    }
+  }
+  expect_identical(lean_rat(0), "(0 : Rat)")
+  expect_identical(lean_rat(-0), "(0 : Rat)")
+  expect_identical(lean_rat(-2.5), "((-5 : Rat) / 2 ^ 1)")
+  for (v in c(NaN, Inf, -Inf, NA_real_)) {
+    expect_error(lean_rat(v), class = "zuproof_unsupported_error")
+  }
 })
 
 test_that("%in% of a set with NA is refused", {

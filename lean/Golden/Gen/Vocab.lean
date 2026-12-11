@@ -382,7 +382,7 @@ instance : ZuProof.Row Row2 where
 /-- Node 2: `select`, one row per input row. -/
 @[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
   ZuProof.project (fun (r : Row1) => ({
-      r := (ZuProof.Zt.div r.i r.j)
+      r := ((ZuProof.Zt.div r.i r.j) : Option Float)
     } : Row2)) t
 
 /-- The query's exact result: its steps in order. -/
@@ -395,6 +395,49 @@ steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
   let t2 := step2 t1
   pure t2
+
+-- The exact reading (design D13, D16): the query over Rat, float64 read
+-- as exact rationals, with no rounding, NaN or infinities.
+namespace Exact
+noncomputable section
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  r : Option Rat
+  deriving Repr, BEq
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      r := ((ZuProof.Zt.div r.i r.j) : Option Rat)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+end
+
+end Exact
+
+/-- A row of `Row1` read exactly: each float64 through float64_exact. -/
+noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
+  Exact.Row1.mk r.b r.c r.i r.j r.s r.t r.d r.e
 
 end div
 
@@ -571,7 +614,7 @@ instance : ZuProof.Row Row2 where
 /-- Node 2: `select`, one row per input row. -/
 @[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
   ZuProof.project (fun (r : Row1) => ({
-      r := (ZuProof.Zt.pow r.i r.j)
+      r := ((ZuProof.Zt.pow r.i r.j) : Option Float)
     } : Row2)) t
 
 /-- The query's exact result: its steps in order. -/
@@ -584,6 +627,8 @@ steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
   let t2 := step2 t1
   pure t2
+
+-- No exact reading: node 2 calls `^`, which has no exact reading: its value needs the real numbers, not the rationals (design D20)
 
 end pow
 
@@ -645,9 +690,9 @@ instance : ZuProof.Row Row2 where
 @[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
   ZuProof.project (fun (r : Row1) => ({
       a := (ZuProof.Zt.abs r.i),
-      sq := (ZuProof.Zt.sqrt r.i),
-      ex := (ZuProof.Zt.exp r.i),
-      lg := (ZuProof.Zt.log r.i),
+      sq := ((ZuProof.Zt.sqrt r.i) : Option Float),
+      ex := ((ZuProof.Zt.exp r.i) : Option Float),
+      lg := ((ZuProof.Zt.log r.i) : Option Float),
       fl := (ZuProof.Zt.floor r.i),
       ce := (ZuProof.Zt.ceiling r.i)
     } : Row2)) t
@@ -662,6 +707,8 @@ steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
   let t2 := step2 t1
   pure t2
+
+-- No exact reading: node 2 calls `sqrt`, which has no exact reading: its value needs the real numbers, not the rationals (design D20)
 
 end math
 
@@ -2314,6 +2361,55 @@ def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) 
   let t2 := step2 t1
   pure t2
 
+-- The exact reading (design D13, D16): the query over Rat, float64 read
+-- as exact rationals, with no rounding, NaN or infinities.
+namespace Exact
+noncomputable section
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  rb : Option Bool
+  ri : Option Int
+  rf : Option Rat
+  rs : Option String
+  deriving Repr, BEq
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      rb := (ZuProof.Zt.cast r.b : Option Bool),
+      ri := (ZuProof.Zt.cast r.b : Option Int),
+      rf := (ZuProof.Zt.cast r.b : Option Rat),
+      rs := (ZuProof.Zt.cast r.b : Option String)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+end
+
+end Exact
+
+/-- A row of `Row1` read exactly: each float64 through float64_exact. -/
+noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
+  Exact.Row1.mk r.b r.c r.i r.j r.s r.t r.d r.e
+
 end cast_bool
 
 namespace cast_int32
@@ -2385,6 +2481,55 @@ steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
   let t2 := step2 t1
   pure t2
+
+-- The exact reading (design D13, D16): the query over Rat, float64 read
+-- as exact rationals, with no rounding, NaN or infinities.
+namespace Exact
+noncomputable section
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  ri : Option Int
+  rb : Option Bool
+  rf : Option Rat
+  rs : Option String
+  deriving Repr, BEq
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      ri := (ZuProof.Zt.cast r.i : Option Int),
+      rb := (ZuProof.Zt.cast r.i : Option Bool),
+      rf := (ZuProof.Zt.cast r.i : Option Rat),
+      rs := (ZuProof.Zt.cast r.i : Option String)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+end
+
+end Exact
+
+/-- A row of `Row1` read exactly: each float64 through float64_exact. -/
+noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
+  Exact.Row1.mk r.b r.c r.i r.j r.s r.t r.d r.e
 
 end cast_int32
 
@@ -2646,6 +2791,49 @@ def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) 
   let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.castFail Float r.s]) t1
   let t2 := step2 t1
   pure t2
+
+-- The exact reading (design D13, D16): the query over Rat, float64 read
+-- as exact rationals, with no rounding, NaN or infinities.
+namespace Exact
+noncomputable section
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  r : Option Rat
+  deriving Repr, BEq
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      r := (ZuProof.Zt.cast r.s : Option Rat)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+end
+
+end Exact
+
+/-- A row of `Row1` read exactly: each float64 through float64_exact. -/
+noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
+  Exact.Row1.mk r.b r.c r.i r.j r.s r.t r.d r.e
 
 end cast_string_float64
 
@@ -2926,8 +3114,8 @@ instance : ZuProof.Row Row2 where
     (fun (r : Row1) => r.b)
     (fun (k : (Option Bool)) (grp : List Row1) => ({
       b := k,
-      sm := (ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => r.i)),
-      mn := (ZuProof.Zt.meanInt32 (grp.map fun (r : Row1) => r.i))
+      sm := ((ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => r.i)) : Option Float),
+      mn := ((ZuProof.Zt.meanInt32 (grp.map fun (r : Row1) => r.i)) : Option Float)
     } : Row2))
     t
 
@@ -2941,6 +3129,56 @@ steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
   let t2 := step2 t1
   pure t2
+
+-- The exact reading (design D13, D16): the query over Rat, float64 read
+-- as exact rationals, with no rounding, NaN or infinities.
+namespace Exact
+noncomputable section
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+/-- Node 2: a row of a `select` with aggregates, one per group. -/
+structure Row2 where
+  mk ::
+  b : Option Bool
+  sm : Option Rat
+  mn : Option Rat
+  deriving Repr, BEq
+
+/-- Node 2: `select` with aggregates, `by`: one row per group. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.aggregate
+    (fun (r : Row1) => r.b)
+    (fun (k : (Option Bool)) (grp : List Row1) => ({
+      b := k,
+      sm := ((ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => r.i)) : Option Rat),
+      mn := ((ZuProof.Zt.meanInt32 (grp.map fun (r : Row1) => r.i)) : Option Rat)
+    } : Row2))
+    t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+end
+
+end Exact
+
+/-- A row of `Row1` read exactly: each float64 through float64_exact. -/
+noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
+  Exact.Row1.mk r.b r.c r.i r.j r.s r.t r.d r.e
 
 end sum_mean
 
@@ -3395,8 +3633,8 @@ instance : ZuProof.Row Row2 where
   ZuProof.aggregateAll
     (fun (grp : List Row1) => ({
       n := (ZuProof.Zt.count grp),
-      sm := (ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => r.i)),
-      mn := (ZuProof.Zt.meanInt32 (grp.map fun (r : Row1) => r.i)),
+      sm := ((ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => r.i)) : Option Float),
+      mn := ((ZuProof.Zt.meanInt32 (grp.map fun (r : Row1) => r.i)) : Option Float),
       lo := (ZuProof.Zt.min (grp.map fun (r : Row1) => r.s)),
       hi := (ZuProof.Zt.max (grp.map fun (r : Row1) => r.d)),
       fi := (ZuProof.Zt.first (grp.map fun (r : Row1) => r.i)),
@@ -3417,6 +3655,69 @@ steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
   let t2 := step2 t1
   pure t2
+
+-- The exact reading (design D13, D16): the query over Rat, float64 read
+-- as exact rationals, with no rounding, NaN or infinities.
+namespace Exact
+noncomputable section
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+/-- Node 2: a row of a `select` with aggregates, one per group. -/
+structure Row2 where
+  mk ::
+  n : Option Int
+  sm : Option Rat
+  mn : Option Rat
+  lo : Option String
+  hi : Option ZuProof.Date
+  fi : Option Int
+  la : Option String
+  an : Option Bool
+  al : Option Bool
+  nd : Option Int
+  deriving Repr, BEq
+
+/-- Node 2: `select` with aggregates: one row per table, also an empty one,. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.aggregateAll
+    (fun (grp : List Row1) => ({
+      n := (ZuProof.Zt.count grp),
+      sm := ((ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => r.i)) : Option Rat),
+      mn := ((ZuProof.Zt.meanInt32 (grp.map fun (r : Row1) => r.i)) : Option Rat),
+      lo := (ZuProof.Zt.min (grp.map fun (r : Row1) => r.s)),
+      hi := (ZuProof.Zt.max (grp.map fun (r : Row1) => r.d)),
+      fi := (ZuProof.Zt.first (grp.map fun (r : Row1) => r.i)),
+      la := (ZuProof.Zt.last (grp.map fun (r : Row1) => r.s)),
+      an := (ZuProof.Zt.any (grp.map fun (r : Row1) => r.c)),
+      al := (ZuProof.Zt.all (grp.map fun (r : Row1) => r.c)),
+      nd := (ZuProof.Zt.countDistinct (grp.map fun (r : Row1) => r.s))
+    } : Row2))
+    t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+end
+
+end Exact
+
+/-- A row of `Row1` read exactly: each float64 through float64_exact. -/
+noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
+  Exact.Row1.mk r.b r.c r.i r.j r.s r.t r.d r.e
 
 end aggregate_all
 

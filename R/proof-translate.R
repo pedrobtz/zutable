@@ -21,15 +21,25 @@
 #'   raises a value error (an `int32` result out of range, a `cast()` that
 #'   cannot represent its value).
 #'
+#' A query whose steps compute or carry a `float64` has a second reading,
+#' in the namespace `Exact`: the same structures, steps and `query` with
+#' `float64` read as exact rationals (`Rat`), and beside it `exactRow1`,
+#' ..., which read an input row exactly through the axiom
+#' `ZuProof.float64_exact`. It is what [check()] proves claims about
+#' `float64` values on. It has no `sqrt()`, `exp()`, `log()` or `^`, and no
+#' constant that is not finite: a query with one has no exact reading, and
+#' a comment in the file says why.
+#'
 #' @section What is translated:
 #' The steps `where` (a filter), `select` (a projection) and `select` with
 #' aggregates, `by` and `having`, over columns of type `bool`, `int32`,
-#' `string`, `date` and `float64`, and every vocabulary function on `bool`,
-#' `int32`, `string` and `date`. The rest is refused with an error of class
-#' `zuproof_unsupported_error`, which names what was refused: a `distinct`,
-#' `sort`, `limit` or `join` step, a window (`over()`), an `r()`
-#' expression, a column of another type, a vocabulary call on `float64` or
-#' grouping by it, a `date_trunc()` unit other than `"year"`, `"quarter"`,
+#' `string`, `date` and `float64`, grouping by any of them, and every
+#' vocabulary function on those types. The rest is refused with an error
+#' of class `zuproof_unsupported_error`, which names what was refused: a
+#' `distinct`, `sort`, `limit` or `join` step, a window (`over()`), an
+#' `r()` expression, a column of another type, `cast()` of a `float64` to
+#' `string` (`zutable` writes a double's shortest digits, which the model
+#' does not), a `date_trunc()` unit other than `"year"`, `"quarter"`,
 #' `"month"`, `"week"` and `"day"`, and `upper()` or `lower()` of a
 #' constant that is not ASCII, which `zutable` maps as the platform does.
 #' A plan of a version zuproof does not know is refused with class
@@ -118,15 +128,29 @@ lean_file <- function(tr) {
 # declarations, in a namespace named `name`: the row structures, one step
 # per node, `query` and `run` (design §5.2). A fold over the nodes: each
 # node's kind has its function, and each vocabulary call its Lean name
-# (vocab_lean_match()). Returns a list of
+# (vocab_lean_match()).
+#
+# A plan whose steps compute or carry a float64 (or any plan, with `exact`
+# TRUE: check() asks for it when a claim computes one) is translated twice
+# (design D13, D16): on Float, as zutable runs it, and in the namespace
+# `Exact` over Rat, the exact reading, with `exactRow<n>`, which reads an
+# input row exactly through `ZuProof.float64_exact`. The exact reading has
+# no `run` (it is for proofs) and no sqrt, exp, log, ^ or constant that is
+# not finite: a plan with one has none, and says why in a comment (D20).
+# Returns a list of
 #
 # - query: `name`; namespace: its Lean identifier;
 # - decls: the lines of the namespace;
 # - entries: a data frame of the vocabulary entries the plan calls (entry,
 #   args and lean, as in vocab_lean_table);
 # - inputs, result: the row structures of the input nodes and of the
-#   result (lean_row()).
-lean_translate <- function(plan, name) {
+#   result (lean_row());
+# - exact: NULL, or the exact reading's inputs and result (their `struct`
+#   `Exact.Row<n>`) and `maps`, the names of the `exactRow<n>`;
+# - exact_refusal: NULL, or the condition (class
+#   `zuproof_unsupported_error`, kind "exact") saying why a plan with a
+#   float64 has no exact reading.
+lean_translate <- function(plan, name, exact = FALSE) {
   version <- if (is.list(plan)) plan$version
   if (!identical(version, 1L)) {
     zuproof_abort(
@@ -146,8 +170,93 @@ lean_translate <- function(plan, name) {
     zuproof_abort("plan", "the plan has no nodes")
   }
   ns <- lean_ident(name, "the query's name")
+  fl <- lean_reading(nodes, "float")
+  ex <- NULL
+  refusal <- NULL
+  if (isTRUE(exact) || lean_uses_float64(nodes)) {
+    ex <- tryCatch(
+      lean_reading(nodes, "exact"),
+      zuproof_unsupported_error = function(cnd) {
+        if (!identical(cnd$kind, "exact")) {
+          stop(cnd)
+        }
+        refusal <<- cnd
+        NULL
+      }
+    )
+  }
+  exact <- NULL
+  exact_decls <- character()
+  if (!is.null(ex)) {
+    maps <- paste0("exact", vapply(fl$inputs, `[[`, "", "struct"))
+    exact_decls <- c(
+      "-- The exact reading (design D13, D16): the query over Rat, float64 read",
+      "-- as exact rationals, with no rounding, NaN or infinities.",
+      "namespace Exact",
+      "noncomputable section",
+      "",
+      ex$structs,
+      ex$steps,
+      ex$query,
+      "end",
+      "",
+      "end Exact",
+      "",
+      unlist(Map(lean_exact_map, fl$inputs, maps))
+    )
+    exact <- list(
+      inputs = lapply(ex$inputs, lean_exact_struct),
+      result = lean_exact_struct(ex$result),
+      maps = maps
+    )
+  } else if (!is.null(refusal)) {
+    exact_decls <- c(
+      paste(
+        "-- No exact reading:",
+        gsub("[\r\n]+", " ", conditionMessage(refusal))
+      ),
+      ""
+    )
+  }
+  decls <- c(
+    sprintf("namespace %s", ns),
+    "",
+    fl$structs,
+    fl$steps,
+    fl$query,
+    "/-- The query as zutable runs it: no result where a check of one of its",
+    "steps fails, as zutable raises a value error there. -/",
+    sprintf(
+      "def run %s : Except ZuProof.Failure (ZuProof.Table %s) := do",
+      fl$params,
+      fl$result$struct
+    ),
+    fl$run,
+    sprintf("  pure t%d", length(nodes)),
+    "",
+    exact_decls,
+    sprintf("end %s", ns)
+  )
+  list(
+    query = name,
+    namespace = ns,
+    decls = decls,
+    entries = fl$entries,
+    inputs = fl$inputs,
+    result = fl$result,
+    exact = exact,
+    exact_refusal = refusal
+  )
+}
+
+# One reading of the plan's nodes: "float", float64 as Float, or "exact",
+# as Rat. Returns the lines of the structures, the steps and `query`, the
+# lines of `run`'s body (its checks and steps), the binders of `query`, the
+# entries called, and the row structures of the inputs and the result.
+lean_reading <- function(nodes, reading) {
   st <- new.env(parent = emptyenv())
   st$entries <- list()
+  st$reading <- reading
   rows <- list()
   inputs <- integer()
   structs <- character()
@@ -178,7 +287,8 @@ lean_translate <- function(plan, name) {
     if (identical(kind, "input")) {
       rows[[i]] <- lean_row(
         node,
-        sprintf("Node %d: a row of the input `%s`.", i, node$name)
+        sprintf("Node %d: a row of the input `%s`.", i, node$name),
+        reading
       )
       structs <- c(structs, rows[[i]]$decl)
       inputs <- c(inputs, i)
@@ -222,28 +332,6 @@ lean_translate <- function(plan, name) {
     collapse = " "
   )
   out <- rows[[last]]$struct
-  decls <- c(
-    sprintf("namespace %s", ns),
-    "",
-    structs,
-    steps,
-    "/-- The query's exact result: its steps in order. -/",
-    sprintf("def query %s : ZuProof.Table %s :=", params, out),
-    chain,
-    sprintf("  t%d", last),
-    "",
-    "/-- The query as zutable runs it: no result where a check of one of its",
-    "steps fails, as zutable raises a value error there. -/",
-    sprintf(
-      "def run %s : Except ZuProof.Failure (ZuProof.Table %s) := do",
-      params,
-      out
-    ),
-    run,
-    sprintf("  pure t%d", last),
-    "",
-    sprintf("end %s", ns)
-  )
   entries <- unique(do.call(
     rbind,
     c(
@@ -258,20 +346,84 @@ lean_translate <- function(plan, name) {
   ))
   rownames(entries) <- NULL
   list(
-    query = name,
-    namespace = ns,
-    decls = decls,
+    structs = structs,
+    steps = steps,
+    query = c(
+      "/-- The query's exact result: its steps in order. -/",
+      sprintf("def query %s : ZuProof.Table %s :=", params, out),
+      chain,
+      sprintf("  t%d", last),
+      ""
+    ),
+    run = run,
+    params = params,
     entries = entries,
     inputs = rows[inputs],
     result = rows[[last]]
   )
 }
 
-# The row structure of a node's schema, with its ZuProof.Row instance: a
-# list of the node's id, its name (an input's; NA for a step), the
-# structure's name, the Lean field of each column, its type and whether it
-# is nullable (named by column), and `decl`, its lines.
-lean_row <- function(node, doc) {
+# Whether a step of the plan computes or carries a float64: a column of
+# its schema or an expression typed float64. Inputs alone do not count: a
+# query that never reads its float64 columns is the same on both readings.
+lean_uses_float64 <- function(nodes) {
+  has <- function(x) {
+    if (!is.list(x)) {
+      return(FALSE)
+    }
+    type <- x[["type"]]
+    if (is.list(type) && identical(type[["id"]], "float64")) {
+      return(TRUE)
+    }
+    any(vapply(x, has, NA))
+  }
+  any(vapply(
+    nodes,
+    function(n) !identical(n[["kind"]], "input") && has(n),
+    NA
+  ))
+}
+
+# A row structure of the exact reading as the main namespace names it.
+lean_exact_struct <- function(row) {
+  row$struct <- paste0("Exact.", row$struct)
+  row
+}
+
+# `exactRow<n>`: an input row read exactly, each float64 through
+# `ZuProof.float64_exact`, the other columns as they are.
+lean_exact_map <- function(row, map) {
+  vals <- ifelse(
+    row$types == "float64",
+    sprintf("(r.%s.map ZuProof.float64_exact)", row$fields),
+    paste0("r.", row$fields)
+  )
+  c(
+    sprintf(
+      "/-- A row of `%s` read exactly: each float64 through float64_exact. -/",
+      row$struct
+    ),
+    sprintf(
+      "noncomputable def %s (r : %s) : Exact.%s :=",
+      map,
+      row$struct,
+      row$struct
+    ),
+    sprintf(
+      "  %s",
+      paste(c(paste0("Exact.", row$struct, ".mk"), vals), collapse = " ")
+    ),
+    ""
+  )
+}
+
+# The row structure of a node's schema, with its ZuProof.Row instance on
+# the Float reading (`reading`, "float" or "exact"; the exact reading's
+# rows are never printed or sampled): a list of the node's id, its name (an
+# input's; NA for a step), the structure's name, the Lean field of each
+# column, its type and whether it is nullable (named by column), and
+# `decl`, its lines.
+lean_row <- function(node, doc, reading = "float") {
   id <- node$id
   cols <- node$schema
   names <- vapply(cols, function(c) c$name, "", USE.NAMES = FALSE)
@@ -303,13 +455,7 @@ lean_row <- function(node, doc) {
     types,
     ifelse(nullable, "true", "false")
   )
-  decl <- c(
-    sprintf("/-- %s -/", lean_comment(doc)),
-    sprintf("structure %s where", struct),
-    "  mk ::",
-    sprintf("  %s : Option %s", fields, lean_types[types]),
-    "  deriving Repr, BEq",
-    "",
+  instance <- c(
     sprintf("instance : ZuProof.Row %s where", struct),
     if (n) {
       c("  columns := [", paste0(columns, c(rep(",", n - 1L), "]")))
@@ -328,6 +474,15 @@ lean_row <- function(node, doc) {
     ),
     "    | _ => none",
     ""
+  )
+  decl <- c(
+    sprintf("/-- %s -/", lean_comment(doc)),
+    sprintf("structure %s where", struct),
+    "  mk ::",
+    sprintf("  %s : Option %s", fields, lean_tys(types, reading)),
+    "  deriving Repr, BEq",
+    "",
+    if (identical(reading, "float")) instance
   )
   list(
     id = id,
@@ -446,7 +601,8 @@ lean_filter <- function(node, from, st) {
 lean_project <- function(node, from, st) {
   row <- lean_row(
     node,
-    sprintf("Node %d: a row of a `select`.", node$id)
+    sprintf("Node %d: a row of a `select`.", node$id),
+    st$reading
   )
   exprs <- node$exprs
   if (!identical(names(exprs), names(row$fields))) {
@@ -494,7 +650,8 @@ lean_aggregate_step <- function(node, from, st) {
   id <- node$id
   row <- lean_row(
     node,
-    sprintf("Node %d: a row of a `select` with aggregates, one per group.", id)
+    sprintf("Node %d: a row of a `select` with aggregates, one per group.", id),
+    st$reading
   )
   by <- node$by
   aggs <- node$aggregates
@@ -510,24 +667,23 @@ lean_aggregate_step <- function(node, from, st) {
       key_types[[j]],
       sprintf("key `%s` of node %d", names(by)[[j]], id)
     )
-    if (identical(key_types[[j]], "float64")) {
-      zuproof_abort(
-        "unsupported",
-        sprintf(
-          paste(
-            "node %d groups by `%s`, a float64: grouping by a float64",
-            "is not in zuproof's model"
-          ),
-          id,
-          names(by)[[j]]
-        ),
-        kind = "aggregate",
-        node = id
-      )
-    }
   }
   key_texts <- vapply(by, lean_expr, "", ctx = rctx, st = st, USE.NAMES = FALSE)
-  key_tys <- sprintf("(Option %s)", lean_types[key_types])
+  key_tys <- sprintf("(Option %s)", lean_tys(key_types, st$reading))
+  # The groups of the Float reading's float64 keys are zutable's: NaN one,
+  # -0 with 0 (zutable D47). Its key is Zt.key64 of the value, and the
+  # result's column the value of the group's first row.
+  key_cols <- vapply(seq_len(nk), lean_key_access, "", n = nk)
+  float_keys <- key_types == "float64" & identical(st$reading, "float")
+  for (j in which(float_keys)) {
+    key_cols[[j]] <- sprintf(
+      "(ZuProof.Zt.first (grp.map fun (r : %s) => %s) : Option Float)",
+      from$struct,
+      key_texts[[j]]
+    )
+    key_texts[[j]] <- sprintf("(ZuProof.Zt.key64 %s)", key_texts[[j]])
+    key_tys[[j]] <- "(Option UInt64)"
+  }
   kappa <- if (nk) {
     Reduce(function(a, b) sprintf("(Prod %s %s)", a, b), key_tys, right = TRUE)
   }
@@ -548,10 +704,10 @@ lean_aggregate_step <- function(node, from, st) {
     nk = nk,
     self = id,
     out = row,
+    keys = key_cols,
     having = FALSE,
     node = id
   )
-  key_cols <- vapply(seq_len(nk), lean_key_access, "", n = nk)
   agg_texts <- vapply(
     aggs,
     lean_expr,
@@ -638,7 +794,7 @@ lean_expr <- function(e, ctx, st) {
   switch(
     kind,
     column = lean_column(e, ctx),
-    literal = lean_literal(e),
+    literal = lean_literal(e, st),
     call = lean_call(e, ctx, st),
     window = zuproof_abort(
       "unsupported",
@@ -720,15 +876,15 @@ lean_column <- function(e, ctx) {
       )
     )
   }
-  lean_key_access(key[[1L]], ctx$nk)
+  ctx$keys[[key[[1L]]]]
 }
 
-lean_literal <- function(e) {
+lean_literal <- function(e, st) {
   type <- lean_check_type(e$type$id %||% NA_character_, "a constant")
   if (length(e$value) != 1L) {
     zuproof_abort("plan", "a constant is not one value")
   }
-  lean_option(e$value, type)
+  lean_option(e$value, type, st$reading)
 }
 
 lean_type_of <- function(e) {
@@ -736,13 +892,39 @@ lean_type_of <- function(e) {
   if (is.character(t) && length(t) == 1L) t else NA_character_
 }
 
-# The Lean name of a call, or a refusal naming the call.
-lean_match <- function(fn, types, ctx) {
+# The Lean name of a call, or a refusal naming the call; on the exact
+# reading, a refusal (kind "exact") of a definition only Float has.
+lean_match <- function(fn, types, ctx, st) {
   m <- vocab_lean_match(fn, types)
   if (is.null(m)) {
     lean_refuse_call(fn, types, ctx)
   }
+  if (identical(st$reading, "exact") && m$lean %in% vocab_float_only) {
+    zuproof_abort(
+      "unsupported",
+      sprintf(
+        paste(
+          "node %d calls `%s`, which has no exact reading: its value needs",
+          "the real numbers, not the rationals (design D20)"
+        ),
+        ctx$node,
+        fn
+      ),
+      kind = "exact",
+      fn = fn,
+      node = ctx$node
+    )
+  }
   m
+}
+
+# A call's term, ascribed when it is a float64, whose reading Lean then
+# never has to infer.
+lean_ascribe <- function(text, e, st) {
+  if (!identical(lean_type_of(e), "float64")) {
+    return(text)
+  }
+  sprintf("(%s : Option %s)", text, lean_tys("float64", st$reading))
 }
 
 lean_refuse_call <- function(fn, types, ctx) {
@@ -751,7 +933,7 @@ lean_refuse_call <- function(fn, types, ctx) {
     sprintf(
       paste(
         "node %d calls `%s` on (%s), which zuproof's model does not have:",
-        "it has the vocabulary on bool, int32, string and date"
+        "it has the vocabulary on bool, int32, float64, string and date"
       ),
       ctx$node,
       fn,
@@ -799,18 +981,22 @@ lean_call <- function(e, ctx, st) {
     if (!is.numeric(n) || length(args) != 2L * n + 1L) {
       zuproof_abort("plan", sprintf("node %d has a malformed case()", ctx$node))
     }
-    m <- lean_match(fn, types, ctx)
+    m <- lean_match(fn, types, ctx, st)
     if (!isTRUE(e$type$id %in% vocab_lean_types)) {
       lean_refuse_call(fn, types, ctx)
     }
     a <- vapply(args, sub, "", USE.NAMES = FALSE)
     arms <- sprintf("(%s, %s)", a[seq_len(n)], a[n + seq_len(n)])
     lean_entry(st, m)
-    return(sprintf(
-      "(%s [%s] %s)",
-      m$lean,
-      paste(arms, collapse = ", "),
-      a[[length(a)]]
+    return(lean_ascribe(
+      sprintf(
+        "(%s [%s] %s)",
+        m$lean,
+        paste(arms, collapse = ", "),
+        a[[length(a)]]
+      ),
+      e,
+      st
     ))
   }
   if (identical(fn, "%in%")) {
@@ -831,15 +1017,19 @@ lean_call <- function(e, ctx, st) {
         node = ctx$node
       )
     }
-    m <- lean_match(fn, types, ctx)
-    vals <- vapply(seq_along(set), function(i) lean_value(set[i], t), "")
+    m <- lean_match(fn, types, ctx, st)
+    vals <- vapply(
+      seq_along(set),
+      function(i) lean_value(set[i], t, st$reading),
+      ""
+    )
     lean_entry(st, m)
     return(sprintf(
       "(%s %s ([%s] : List %s))",
       m$lean,
       sub(args[[1L]]),
       paste(vals, collapse = ", "),
-      lean_types[[t]]
+      lean_tys(t, st$reading)
     ))
   }
   if (identical(fn, "cast")) {
@@ -859,19 +1049,21 @@ lean_call <- function(e, ctx, st) {
         node = ctx$node
       )
     }
-    m <- lean_match(fn, types, ctx)
+    m <- lean_match(fn, types, ctx, st)
     x <- sub(args[[1L]])
-    if (identical(from, "string") && !identical(to, "string")) {
+    fails <- (identical(from, "string") && !identical(to, "string")) ||
+      (identical(from, "float64") && identical(to, "int32"))
+    if (fails) {
       lean_check(
         st,
         ctx,
-        sprintf("ZuProof.Zt.castFail %s %s", lean_types[[to]], x)
+        sprintf("ZuProof.Zt.castFail %s %s", lean_tys(to, st$reading), x)
       )
     }
     lean_entry(st, m)
-    return(sprintf("(%s %s : Option %s)", m$lean, x, lean_types[[to]]))
+    return(sprintf("(%s %s : Option %s)", m$lean, x, lean_tys(to, st$reading)))
   }
-  m <- lean_match(fn, types, ctx)
+  m <- lean_match(fn, types, ctx, st)
   if (identical(fn, "date_trunc")) {
     unit <- args[[1L]]
     ok <- identical(unit$kind, "literal") &&
@@ -919,6 +1111,15 @@ lean_call <- function(e, ctx, st) {
     )
   }
   a <- vapply(args, sub, "", USE.NAMES = FALSE)
+  if (isTRUE(m$widen)) {
+    # An int32 operand of a float64 signature, widened as zutable does.
+    wide <- types == "int32"
+    a[wide] <- sprintf(
+      "(ZuProof.Zt.widen %s : Option %s)",
+      a[wide],
+      lean_tys("float64", st$reading)
+    )
+  }
   text <- if (endsWith(m$args, "...")) {
     sprintf("(%s [%s])", m$lean, paste(a, collapse = ", "))
   } else {
@@ -928,7 +1129,7 @@ lean_call <- function(e, ctx, st) {
   if (m$lean %in% vocab_int32_checked) {
     lean_check(st, ctx, paste("ZuProof.Zt.int32Fail", text))
   }
-  text
+  lean_ascribe(text, e, st)
 }
 
 # An aggregate of a group: its argument read on each of the group's rows.
@@ -939,7 +1140,7 @@ lean_aggregate_call <- function(e, ctx, st, types) {
       sprintf("node %d calls the aggregate `%s` on a row", ctx$node, e$fn)
     )
   }
-  m <- lean_match(e$fn, types, ctx)
+  m <- lean_match(e$fn, types, ctx, st)
   if (length(e$args) > 1L) {
     zuproof_abort(
       "plan",
@@ -957,5 +1158,5 @@ lean_aggregate_call <- function(e, ctx, st, types) {
     )
   }
   lean_entry(st, m)
-  text
+  lean_ascribe(text, e, st)
 }

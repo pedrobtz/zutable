@@ -12,6 +12,16 @@ lean_types <- c(
   date = "ZuProof.Date"
 )
 
+# The Lean types of zutable types on a reading of float64 (design D16):
+# "float", as Float, or "exact", as Rat.
+lean_tys <- function(types, reading = "float") {
+  out <- unname(lean_types[types])
+  if (identical(reading, "exact")) {
+    out[types == "float64"] <- "Rat"
+  }
+  out
+}
+
 # The identifier-like tokens of Lean v4.36.0 with ZuProof imported, and so
 # Plausible, which ZuProof.Sample imports (Stage 4), from its token table
 # (helper-lean-run.R reads it again in the Lean tests): a column of one of
@@ -355,10 +365,71 @@ lean_whole <- function(x) {
   if (x < 0) paste0("(-", s, ")") else s
 }
 
+# A finite double as an exact rational, from its bits (design D16): an
+# odd integer times a power of two, `((m : Rat) / 2 ^ k)` or
+# `((m : Rat) * 2 ^ k)`, or a whole number up to 2^53 as it is. NaN, the
+# infinities and NA have no exact reading (D20): refused, kind "exact".
+lean_rat <- function(x) {
+  if (!is.numeric(x) || length(x) != 1L || !is.finite(x)) {
+    spelled <- if (!is.numeric(x) || length(x) != 1L) {
+      "that is not one number"
+    } else if (is.nan(x)) {
+      "NaN"
+    } else if (is.na(x)) {
+      "NA"
+    } else if (x > 0) {
+      "Inf"
+    } else {
+      "-Inf"
+    }
+    zuproof_abort(
+      "unsupported",
+      sprintf(
+        paste(
+          "the float64 constant %s has no exact reading: the rationals have",
+          "no NaN or infinities (design D20)"
+        ),
+        spelled
+      ),
+      kind = "exact",
+      value = x
+    )
+  }
+  if (x == 0) {
+    return("(0 : Rat)")
+  }
+  b <- as.integer(writeBin(as.double(x), raw(), size = 8L, endian = "big"))
+  sign <- if (b[[1L]] >= 128L) "-" else ""
+  ex <- (b[[1L]] %% 128L) * 16L + b[[2L]] %/% 16L
+  frac <- (b[[2L]] %% 16L) * 2^48 + sum(b[3:8] * 2^c(40, 32, 24, 16, 8, 0))
+  if (ex == 0L) {
+    m <- frac
+    e <- -1074L
+  } else {
+    m <- 2^52 + frac
+    e <- ex - 1075L
+  }
+  while (m %% 2 == 0) {
+    m <- m / 2
+    e <- e + 1L
+  }
+  if (e >= 0L && abs(x) <= 2^53) {
+    return(sprintf("(%s%.0f : Rat)", sign, abs(x)))
+  }
+  sprintf(
+    "((%s%.0f : Rat) %s 2 ^ %d)",
+    sign,
+    m,
+    if (e >= 0L) "*" else "/",
+    abs(e)
+  )
+}
+
 # One value, not NA, of zutable type `type`, as a Lean term of the model's
 # type: `int32` as an integer, `float64` from its bits (exact, -0, NaN and
-# the infinities included), `date` as its days since 1970-01-01.
-lean_value <- function(x, type) {
+# the infinities included) or, on the exact reading, as a rational
+# (lean_rat()), `date` as its days since 1970-01-01.
+lean_value <- function(x, type, reading = "float") {
   switch(
     type,
     int32 = {
@@ -376,6 +447,9 @@ lean_value <- function(x, type) {
     float64 = {
       if (!is.numeric(x)) {
         zuproof_abort("plan", "a float64 constant is not a number", value = x)
+      }
+      if (identical(reading, "exact")) {
+        return(lean_rat(x))
       }
       sprintf("(Float.ofBits 0x%s)", lean_float_bits(x))
     },
@@ -417,12 +491,12 @@ lean_is_na <- function(x, type) {
 
 # One element as an `Option` of the model's type, ascribed, so that Lean
 # never has to guess its type: `(some 1 : Option Int)`, `(none : Option Int)`.
-lean_option <- function(x, type) {
-  t <- lean_types[[type]]
+lean_option <- function(x, type, reading = "float") {
+  t <- lean_tys(type, reading)
   if (lean_is_na(x, type)) {
     sprintf("(none : Option %s)", t)
   } else {
-    sprintf("(some %s : Option %s)", lean_value(x, type), t)
+    sprintf("(some %s : Option %s)", lean_value(x, type, reading), t)
   }
 }
 
