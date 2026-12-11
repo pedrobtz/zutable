@@ -260,6 +260,15 @@ vocab_float_only <- paste0(
   c("pow", "sqrt", "exp", "log", "powF", "sqrtF", "expF", "logF")
 )
 
+# The definitions that are opaque on Float (design D29): `sum()` and
+# `mean()`, which R computes in `long double` where the platform has one, so
+# Lean runs other code than zutable, and a query that calls one is tested
+# in R (D19's path).
+vocab_float_opaque <- paste0(
+  "ZuProof.Zt.",
+  c("sumInt32", "sumF", "meanInt32", "meanF")
+)
+
 # The units of `date_trunc()` on a date the model has, by their Lean
 # constructors (`ZuProof.Zt.DateUnit`).
 vocab_date_units <- c("year", "quarter", "month", "week", "day")

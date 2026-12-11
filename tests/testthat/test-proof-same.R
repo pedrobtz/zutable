@@ -246,6 +246,49 @@ test_that("a join's multiple error is no result, in every replay and in tier 2 i
   expect_true(check_holds_r(one_pair, s, cl, list(), ce))
 })
 
+test_that("same() of queries over sum() or mean() is tested in zutable: both run, a difference shrunk (D29)", {
+  withr::defer(claims_clear())
+  s <- zutable::schema(z = float64)
+  mean_q <- function(x) x[, .(m = mean(z))]
+  mean_q2 <- function(x) x[, .(m = sum(z) / count(z))]
+  same(mean_q, mean_q2)
+  x <- check_claims_lean(mean_q, "mean_q", s)
+  sd <- x$sides[[1L]]
+  expect_identical(check_unmodelled(x$tr, x$sides, 1L), "sum")
+  tab <- function(z) list(x = data.frame(z = z))
+  # Equal on whole numbers; R's two-pass mean is not the sum over the count
+  # on #35's table.
+  issue <- c(1 / 3, 0.5, 2 / 3, 0.5, 0.001, -1.5)
+  got <- check_tier2_pair_r(
+    sd,
+    s,
+    x$tr,
+    list(),
+    list(tab(c(1, 2)), tab(issue))
+  )
+  expect_identical(got$status, "false")
+  differ <- function(z) {
+    t <- zutable::as_zutable(data.frame(z = z), schema = s)
+    !same_rows(mean_q(t), mean_q2(t))
+  }
+  ce <- got$counterexample$z
+  expect_true(differ(ce))
+  # Shrunk: without any one of its rows, the two agree.
+  for (i in seq_along(ce)) {
+    expect_false(differ(ce[-i]), label = paste("without row", i))
+  }
+  expect_identical(
+    check_tier2_pair_r(sd, s, x$tr, list(), list(tab(c(1, 2)), tab(numeric()))),
+    list(status = "tested")
+  )
+  # A table the assumptions reject is no test.
+  big <- test_claim(all(z > 100))
+  expect_identical(
+    check_tier2_pair_r(sd, s, x$tr, list(big), list(tab(issue))),
+    list(status = "unknown")
+  )
+})
+
 # In Lean ---------------------------------------------------------------------
 
 test_that("same() and same_total() prove an equivalent rewrite (Lean)", {

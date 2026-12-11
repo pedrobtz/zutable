@@ -38,10 +38,20 @@ claims_registry <- new.env(parent = emptyenv())
 #' `assume()` on a query of several, such as a [zutable::join()] of two
 #' tables, is refused with an error of class `zuproof_unsupported_error`.
 #'
+#' @section Names:
+#' A bare name in a claim is a column of the result (for `assume()`, of the
+#' input). A variable of your session is written `..x`, as in `zutable`:
+#' `claim()` and `assume()` read `x` once, when they are called, in the
+#' environment they are called from, and [check()]'s report prints its
+#' value under the claim. So a claim means the same in every session, and a
+#' misspelled column is an error rather than a variable. `Inf` and `NaN` are
+#' the numbers.
+#'
 #' Refused, with an error of class `zuproof_claim_error`: any other form,
-#' an aggregate (`sum()`, `count()`, ...) inside an argument, and
+#' an aggregate (`sum()`, `count()`, ...) inside an argument,
 #' `anyDuplicated()` with a second argument, for which `all_unique()` is
-#' the form.
+#' the form, a bare name that is not a column (when [check()] types the
+#' claim), and `..x` where there is no variable `x`.
 #'
 #' @param q The query: a function of its input tables, passed by its name,
 #'   as [check()] will be given it.
@@ -64,6 +74,9 @@ claims_registry <- new.env(parent = emptyenv())
 #' claim(by_desk, "one row per desk", !anyDuplicated(desk))
 #' claim(by_desk, "every desk has a position", all(n >= 1L))
 #' assume(by_desk, all(!is.na(desk)))
+#' # A variable of the session, read now.
+#' lo <- 0L
+#' claim(by_desk, "totals above the floor", all(total > ..lo))
 claim <- function(q, description, expr) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
@@ -333,9 +346,41 @@ claim_text <- function(expr) {
 }
 
 # A claim or assumption: its form (`all`, `any` or `unique`) and arguments,
-# checked against the forms of design D15.
+# checked against the forms of design D15. A name `..x` reads the variable
+# `x` of `env`, the caller's, as zutable's `..x` does, once, now (#61): its
+# value is recorded in `values`, named `..x`, and bound, as `x` and `..x`,
+# in the environment zutable evaluates the claim in.
 claim_new <- function(query, description, expr, env, call) {
   form <- claim_form(expr, call)
+  dots <- unique(unlist(lapply(form$args, claim_dot_names)))
+  values <- list()
+  if (length(dots)) {
+    scope <- new.env(parent = env)
+    for (d in dots) {
+      name <- substring(d, 3L)
+      found <- tryCatch(
+        list(value = eval(as.name(name), env)),
+        error = function(cnd) NULL
+      )
+      if (is.null(found)) {
+        zuproof_abort(
+          "claim",
+          sprintf(
+            "the claim `%s` reads `%s`, but `%s` is not a variable here",
+            claim_text(expr),
+            d,
+            name
+          ),
+          claim = claim_text(expr),
+          .call = call
+        )
+      }
+      values[[d]] <- found$value
+      assign(name, found$value, envir = scope)
+      assign(d, found$value, envir = scope)
+    }
+    env <- scope
+  }
   structure(
     list(
       query = query,
@@ -344,9 +389,118 @@ claim_new <- function(query, description, expr, env, call) {
       expr = expr,
       form = form$form,
       args = form$args,
-      env = env
+      env = env,
+      values = values
     ),
     class = "zuproof_claim"
+  )
+}
+
+# The names zutable reads as the caller's variables, `..x`, in an
+# expression.
+claim_dot_names <- function(e) {
+  syms <- claim_symbols(e)
+  syms[startsWith(syms, "..") & nchar(syms) > 2L]
+}
+
+# The bare names of an expression, as zutable resolves them (a column, else
+# a variable of the caller): every symbol outside a call's function
+# position, the type of cast(), and the right of `$` and `@`.
+claim_symbols <- function(e) {
+  if (is.symbol(e)) {
+    name <- as.character(e)
+    return(if (nzchar(name)) name else character())
+  }
+  if (!is.call(e)) {
+    return(character())
+  }
+  head <- e[[1L]]
+  args <- as.list(e)[-1L]
+  if (is.symbol(head)) {
+    fn <- as.character(head)
+    if (fn %in% c("$", "@")) {
+      args <- args[1L]
+    } else if (identical(fn, "cast")) {
+      args <- args[1L]
+    }
+  } else {
+    args <- c(list(head), args)
+  }
+  unique(unlist(lapply(args, claim_symbols)))
+}
+
+# Refuses a bare name of the claim or assumption `cl` that is not one of
+# `columns`, the result's (an input's): zutable would read it as a variable
+# of the session at check() time, and a misspelled column would become a
+# constant (#61). `..x` names the variable, and `Inf` and `NaN`, which R
+# spells as names, are the numbers.
+claim_check_symbols <- function(cl, columns, what) {
+  for (a in cl$args) {
+    syms <- claim_symbols(a)
+    bad <- setdiff(syms, c(columns, "Inf", "NaN"))
+    bad <- bad[!(startsWith(bad, "..") & nchar(bad) > 2L)]
+    if (length(bad)) {
+      zuproof_abort(
+        "claim",
+        sprintf(
+          paste(
+            "the claim `%s` reads `%s`, which is not a column of %s; a",
+            "variable of the session is written `..%s`, and read when the",
+            "claim is recorded"
+          ),
+          cl$text,
+          bad[[1L]],
+          what,
+          bad[[1L]]
+        ),
+        claim = cl$text
+      )
+    }
+  }
+  invisible()
+}
+
+# The values a claim reads as `..x`, as the report prints them:
+# "..x = 5L, ..y = \"a\"".
+claim_values_text <- function(values) {
+  paste(
+    vapply(
+      names(values),
+      function(n) paste(n, "=", claim_value_text(values[[n]])),
+      ""
+    ),
+    collapse = ", "
+  )
+}
+
+# One value as R source that reads back the same: a double with the
+# fewest significant digits that do, whatever `options()` say.
+claim_value_text <- function(v) {
+  if (is.double(v) && !is.object(v) && length(v) == 1L && is.finite(v)) {
+    # sprintf() is C's, in the C numeric locale R keeps: "." whatever
+    # OutDec says.
+    for (d in 15:17) {
+      text <- sprintf("%.*g", d, v)
+      if (identical(as.numeric(text), v)) {
+        return(text)
+      }
+    }
+  }
+  if (inherits(v, "Date") && length(v) == 1L && !is.na(v)) {
+    return(sprintf("as.Date(\"%s\")", format(v, "%Y-%m-%d")))
+  }
+  paste(
+    deparse(
+      v,
+      control = c(
+        "keepNA",
+        "keepInteger",
+        "niceNames",
+        "showAttributes",
+        "digits17"
+      )
+    ),
+    collapse = " "
   )
 }
 
@@ -518,6 +672,17 @@ claim_typed <- function(cl, q, schema, plan, target) {
     inner <- as.name(args[[1L]])
     sch <- schema
   }
+  # A bare name is a column of the target (#61).
+  target_node <- if (identical(target, "result")) {
+    plan$nodes[[length(plan$nodes)]]
+  } else {
+    plan$nodes[[1L]]
+  }
+  claim_check_symbols(
+    cl,
+    vapply(target_node$schema, function(c) c$name, ""),
+    if (identical(target, "result")) "the result" else "the input"
+  )
   f <- function() NULL
   formals(f) <- formals(q)
   body(f) <- claim_bracket(cl, inner)
@@ -998,5 +1163,8 @@ print.zuproof_claim <- function(x, ...) {
     x$description,
     x$text
   ))
+  if (length(x$values)) {
+    cat("  with ", claim_values_text(x$values), "\n", sep = "")
+  }
   invisible(x)
 }

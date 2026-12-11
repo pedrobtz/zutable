@@ -130,7 +130,7 @@ claims_decided <- function(dir, specs) {
 
 claims_text_fixture <- function() {
   s <- zutable::schema(g = string, v = int32, f = not_null(bool))
-  q <- function(x) x[f, .(s = sum(v), n = count()), by = g]
+  q <- function(x) x[f, .(s = max(v / 2L), n = count()), by = g]
   plan <- zutable::zt_plan(q, s)
   tr <- lean_translate(plan, "by_g")
   claims <- list(

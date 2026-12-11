@@ -58,8 +58,19 @@ test_that("a query named after a namespace Lean already has is refused (#41)", {
   # Lean's prelude declares `<name>.run` for the first five, and `Task`'s
   # names change what the query's own resolve to; `Nat` and `Lean` compile,
   # but are namespaces Lean has too.
-  for (name in c("Id", "StateT", "ReaderT", "ExceptT", "EStateM", "Task",
-                 "Nat", "Lean", "Plausible", "ZuProof", "ForIn'")) {
+  for (name in c(
+    "Id",
+    "StateT",
+    "ReaderT",
+    "ExceptT",
+    "EStateM",
+    "Task",
+    "Nat",
+    "Lean",
+    "Plausible",
+    "ZuProof",
+    "ForIn'"
+  )) {
     assign(name, q)
     sym <- as.name(name)
     for (e in list(
@@ -239,7 +250,8 @@ test_that("an r() node Lean does not model is an axiom of its whole columns (D18
   utf8_session()
   s <- translate_schemas()$core
   # Whole columns of the step's input, per group inside an aggregate, the
-  # same R code once, and a check that reads the node.
+  # same R code twice (two calls, two axioms: D30), and a check that reads
+  # the node.
   counted <- function(x) {
     x[
       r(seq_along(v), int32) > 1L,
@@ -253,12 +265,100 @@ test_that("an r() node Lean does not model is an axiom of its whole columns (D18
   tr <- lean_translate(zutable::zt_plan(counted, s), "counted")
   expect_identical(
     vapply(tr$rnodes, `[[`, "", "name"),
-    c("r1", "r2", "r3")
+    c("r1", "r2", "r3", "r4")
   )
   expect_identical(
     vapply(tr$rnodes, `[[`, "", "text"),
-    c("r(seq_along(v), int32)", "r(nchar(g), int32)", "r(seq_along(w), int32)")
+    c(
+      "r(seq_along(v), int32)",
+      "r(nchar(g), int32)",
+      "r(nchar(g), int32)",
+      "r(seq_along(w), int32)"
+    )
   )
+})
+
+test_that("each r() call is its own axiom, one in an aggregate a function of the group's key (D30, #42)", {
+  s <- zutable::schema(g = string, z = float64, v = int32)
+  # The same code twice: R code may give each call its own value (a
+  # counter, a random draw), so the two are not the same column.
+  twice <- function(x) x[, .(a = r(flip(v), int32), b = r(flip(v), int32))]
+  tr <- lean_translate(zutable::zt_plan(twice, s), "twice")
+  expect_identical(vapply(tr$rnodes, `[[`, "", "name"), c("r1", "r2"))
+  expect_identical(tr$unmodelled, "r")
+  src <- lean_source(twice, s)
+  for (k in 1:2) {
+    expect_match(
+      src,
+      sprintf("axiom r%d : List (Option Int) -> List (Option Int)", k),
+      fixed = TRUE
+    )
+    expect_match(
+      src,
+      sprintf("let rc%d := r%d (t.map fun (r : Row1) => r.v)", k, k),
+      fixed = TRUE
+    )
+  }
+  # In an aggregate, a call is a function of the group's key and its rows,
+  # so that two groups with the same rows need not agree. In `having` the
+  # key is read off the result row `o`, a float64 key as the model groups
+  # it.
+  by_gz <- function(x) {
+    x[,
+      .(m = max(r(seq_along(v), int32))),
+      by = .(g, z),
+      having = max(r(seq_along(v), int32)) > 1L
+    ]
+  }
+  src <- strsplit(lean_source(by_gz, s), "\n")[[1L]]
+  exact <- which(src == "namespace Exact")
+  on <- function(lines, reading) {
+    lines[if (reading == "float") seq_len(exact) else -seq_len(exact)]
+  }
+  for (reading in c("float", "exact")) {
+    kappa <- if (reading == "float") {
+      "(Prod (Option String) (Option UInt64))"
+    } else {
+      "(Prod (Option String) (Option Rat))"
+    }
+    key <- if (reading == "float") {
+      "(o.g, (ZuProof.Zt.key64 o.z))"
+    } else {
+      "(o.g, o.z)"
+    }
+    lines <- on(src, reading)
+    for (k in 1:2) {
+      expect_true(
+        sprintf(
+          "axiom r%d : %s -> List (Option Int) -> List (Option Int)",
+          k,
+          kappa
+        ) %in%
+          lines,
+        label = paste(reading, k)
+      )
+    }
+    expect_true(
+      any(grepl(
+        "m := (ZuProof.Zt.max (let rc1 := r1 k (grp.map fun",
+        lines,
+        fixed = TRUE
+      )),
+      label = reading
+    )
+    expect_true(
+      any(grepl(
+        sprintf(
+          "=> let k : %s := %s; (ZuProof.Zt.gt (ZuProof.Zt.max (let rc1 := r2 k (grp.map",
+          kappa,
+          key
+        ),
+        lines,
+        fixed = TRUE
+      )),
+      label = reading
+    )
+  }
 })
 
 test_that("an r() node Lean does not model is refused where no column holds it", {

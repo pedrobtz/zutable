@@ -184,19 +184,22 @@ test_that("D16: design \u00a71's loss is proven never negative under float64_exa
   expect_identical(unname(r$status), "proven")
   cl <- r$claims[[1L]]
   # On Float the script cannot prove it; on the exact reading it does.
+  # Tier 2 runs after (D31), in R: sum() is R's (D29).
   expect_identical(cl$reading, "exact")
+  mod <- lean_module("loss_by_desk")
   expect_identical(
     vapply(r$log, function(l) paste(l$args, collapse = " "), ""),
     c(
       "build ZuProof",
-      sprintf(
-        "build Checks.%s.%s",
-        lean_module("loss_by_desk"),
-        c("Claims", "Proof1", "Exact1")
-      )
+      sprintf("build Checks.%s.%s", mod, c("Claims", "Proof1", "Exact1")),
+      sprintf("lean Checks/%s/Sample.lean", mod)
     )
   )
-  expect_identical(vapply(r$log, `[[`, 0L, "status"), c(0L, 0L, 1L, 0L))
+  expect_identical(
+    vapply(r$log, `[[`, 0L, "status"),
+    c(0L, 0L, 1L, 0L, 0L)
+  )
+  expect_identical(cl$tier2, "tested")
   # The report's list is Lean's, as a set, and beyond Lean's own it is
   # float64_exact alone.
   oracle <- project_axioms(r, "Exact1", "claim1_exact_holds")
@@ -208,6 +211,13 @@ test_that("D16: design \u00a71's loss is proven never negative under float64_exa
     paste(
       "    axioms: ZuProof.float64_exact (float64 read as exact rationals:",
       "no rounding, NaN or infinities)"
+    )
+  )
+  expect_identical(
+    out[[4L]],
+    paste(
+      "    tested in zutable; R's sum() and mean() not modelled: no",
+      "counterexample in 100 random tables"
     )
   )
 })
@@ -266,4 +276,71 @@ test_that("NOT NULL columns and assumptions are hypotheses of the exact reading 
     encoding = "UTF-8"
   )
   expect_true(any(grepl("h.1 h.2", exact, fixed = TRUE)))
+})
+
+test_that("tier 2 runs after a proof on the exact reading; a counterexample zutable confirms makes it false (D31, #58, Lean)", {
+  local_check_env()
+  s <- zutable::schema(x = float64)
+  # (x + 1) - x is 1 on the rationals, not on doubles: 1e17 + 1 is 1e17.
+  q_inc <- function(t) t[, .(x, y = x + 1)]
+  claim(q_inc, "y is one more than x", all(is.na(x) | y - x == 1))
+  r <- check(q_inc, s, seed = 1L)
+  cl <- r$claims[[1L]]
+  expect_identical(cl$status, "false")
+  expect_identical(cl$reading, "exact")
+  expect_identical(cl$tier2, "false")
+  expect_identical(cl$note, "proven on the exact reading only")
+  expect_identical(cl$replay$violated, TRUE)
+  # The round trip: zutable's result on the counterexample fails it.
+  res <- q_inc(zutable::as_zutable(cl$counterexample, schema = s))
+  expect_false(claim_eval(claims_of("q_inc")$claims[[1L]], res))
+  out <- utils::capture.output(print(r))
+  expect_identical(
+    out[[2L]],
+    "  y is one more than x   false, proven on the exact reading only"
+  )
+  # A claim tier 2 does not refute stays proven, with its count.
+  claims_clear()
+  claim(q_inc, "y is at least x", all(is.na(x) | y >= x))
+  r <- check(q_inc, s, seed = 1L, tests = 50L)
+  cl <- r$claims[[1L]]
+  expect_identical(cl$status, "proven")
+  expect_identical(cl$tier2, "tested")
+  out <- utils::capture.output(print(r))
+  expect_identical(
+    out[grep("^    tested", out)],
+    "    tested: no counterexample in 50 random tables"
+  )
+})
+
+test_that("a claim on sum() proven on the exact reading is tested after in zutable, and found false (D29, D31, Lean)", {
+  local_check_env()
+  s <- zutable::schema(z = float64)
+  # t - s is 1 on the rationals; at z = 1e300, s + 1 is s.
+  ms <- function(x) x[, .(s = sum(z), t = sum(z) + 1)]
+  claim(ms, "t is one more than s", all(is.na(s) | t - s == 1))
+  r <- check(ms, s, seed = 1L)
+  cl <- r$claims[[1L]]
+  expect_identical(cl$reading, "exact")
+  expect_identical(cl$status, "false")
+  expect_identical(
+    cl$note,
+    paste(
+      "proven on the exact reading only; tested in zutable; R's sum() and",
+      "mean() not modelled"
+    )
+  )
+  expect_identical(cl$replay$violated, TRUE)
+  res <- ms(zutable::as_zutable(cl$counterexample, schema = s))
+  expect_false(claim_eval(claims_of("ms")$claims[[1L]], res))
+  # Tier 2 ran in R, on the tables Lean drew: no Test1.
+  args <- vapply(r$log, function(l) paste(l$args, collapse = " "), "")
+  mod <- lean_module("ms")
+  expect_identical(
+    args[-1L],
+    c(
+      sprintf("build Checks.%s.%s", mod, c("Claims", "Proof1", "Exact1")),
+      sprintf("lean Checks/%s/Sample.lean", mod)
+    )
+  )
 })

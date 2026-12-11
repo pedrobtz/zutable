@@ -588,13 +588,17 @@ test_that("the risk example goes through all three tiers, one claim proven by ha
     sort(project_axioms(r, "Hand3", "Proof.«no desk is NA»"))
   )
   expect_identical(axioms_beyond_lean(cl$axioms), character())
-  # Tier 2: tested, never shown as proven.
+  # Tier 2: tested, never shown as proven; in zutable, which sums as R
+  # does (D29).
   expect_null(r$claims[[4L]]$axioms)
   out <- utils::capture.output(print(r))
   expect_match(out[[grep("^  no desk is NA", out)]], "proven by hand$")
   expect_match(
     out[[grep("same total", out, fixed = TRUE)]],
-    "tested: no counterexample in 100 random tables$"
+    paste0(
+      "tested in zutable; R's sum\\(\\) and mean\\(\\) not modelled: ",
+      "no counterexample in 100 random tables$"
+    )
   )
   # The module the hand proof imports names the query's claims.
   expect_identical(
@@ -791,7 +795,11 @@ test_that("a query name at Lake's limit has hand proofs, one beyond it none, and
   expect_identical(unname(r$status), "proven")
   expect_null(r$claims[[1L]]$hand)
   expect_null(r$proofs)
-  expect_false(file.exists(file.path(r$project, "Checks", paste0(beyond, ".lean"))))
+  expect_false(file.exists(file.path(
+    r$project,
+    "Checks",
+    paste0(beyond, ".lean")
+  )))
   # 251 characters, no lean directory: check() works, as for any name.
   r <- run(long)
   expect_identical(unname(r$status), "proven")
@@ -825,9 +833,73 @@ test_that("a broken hand proof of a claim that became false: the counterexample 
   expect_true(anyNA(as.data.frame(res)$desk))
   out <- utils::capture.output(print(r))
   at <- grep("^  no desk is NA", out)
-  expect_match(out[[at]], "false$")
+  # Tested in zutable, which sums as R does (D29).
+  expect_match(
+    out[[at]],
+    "false, tested in zutable; R's sum\\(\\) and mean\\(\\) not modelled$"
+  )
   expect_true(any(grepl(
     "^    hand proof: Proofs/loss_by_desk.lean does not build:$",
+    out
+  )))
+})
+
+test_that("a hand proof that mean() is the sum over the count no longer builds; the claim is tested in zutable (D29, #35, Lean)", {
+  local_check_env()
+  # The proof of #35, which proved it of the model's row-order mean.
+  dir <- local_proofs(list(
+    mean_q = proof_file(
+      "mean_q",
+      c(
+        "theorem meanF_eq (zs : List (Option Float)) :",
+        "    ZuProof.Zt.meanF zs =",
+        "      ZuProof.Zt.divF (ZuProof.Zt.sumF zs)",
+        "        (ZuProof.Zt.widen (ZuProof.Zt.countValues zs)) := by",
+        paste(
+          "  unfold ZuProof.Zt.meanF ZuProof.Zt.divF ZuProof.Zt.sumF",
+          "ZuProof.Zt.widen ZuProof.Zt.countValues"
+        ),
+        "  cases h : zs.filterMap id with",
+        "  | nil => simp",
+        "  | cons y ys => simp",
+        "",
+        "theorem Proof.«same rows as mean_q2» : Claim.«same rows as mean_q2» := by",
+        "  intro t1",
+        paste(
+          "  simp only [query, step2, Other1.query, Other1.step2,",
+          "ZuProof.aggregateAll, List.map, meanF_eq]"
+        )
+      )
+    )
+  ))
+  s <- zutable::schema(z = float64)
+  mean_q <- function(x) x[, .(m = mean(z))]
+  mean_q2 <- function(x) x[, .(m = sum(z) / count(z))]
+  same(mean_q, mean_q2)
+  # The oracle: zutable, on #35's table.
+  x <- zutable::as_zutable(
+    data.frame(z = c(1 / 3, 0.5, 2 / 3, 0.5, 0.001, -1.5)),
+    schema = s
+  )
+  expect_false(same_rows(mean_q(x), mean_q2(x)))
+  r <- check(mean_q, s, seed = 7L, lean = dir)
+  cl <- r$claims[[1L]]
+  expect_identical(cl$hand$status, "broken")
+  expect_identical(cl$hand$reason, "build")
+  expect_null(cl$axioms)
+  # Tier 2 ran in R, on what zutable computes. Its tables draw from a pool
+  # whose sums are exact, so it does not meet #35's table, and the claim
+  # stays broken.
+  expect_identical(
+    cl$note,
+    "tested in zutable; R's sum() and mean() not modelled"
+  )
+  expect_identical(cl$status, "broken")
+  expect_identical(cl$tier2, "tested")
+  out <- utils::capture.output(print(r))
+  expect_false(any(grepl("proven", out, fixed = TRUE)))
+  expect_true(any(grepl(
+    "^    tested in zutable; R's sum\\(\\) and mean\\(\\) not modelled: no counterexample",
     out
   )))
 })

@@ -104,10 +104,21 @@
 #' Then on the query's exact reading, the same formula over exact
 #' rationals, its `float64` inputs read through the axiom
 #' `ZuProof.float64_exact`, which the report lists. Such a proof covers the
-#' formula, not rounding, `NaN` or the infinities, which the random tables
-#' test. The exact reading has no `sqrt()`, `exp()`, `log()` or `^`, nor a
+#' formula, not rounding, `NaN` or the infinities, so the claim is tested
+#' on random tables too: where they find a counterexample that `zutable`
+#' confirms, the claim is **false**, noted "proven on the exact reading
+#' only", and otherwise it stays proven, with what the tables found. The
+#' exact reading has no `sqrt()`, `exp()`, `log()` or `^`, nor a
 #' constant that is not finite: a claim that needs one is not proven, the
 #' report says why, and it is tested.
+#'
+#' `sum()` and `mean()` of numbers are what R computes, which adds in
+#' `long double` where the platform has one: on `Float` the model leaves
+#' their values unknown, so a proof holds however they are added, and a
+#' claim about the values themselves is proven on the exact reading, if at
+#' all. A query that calls them is tested in `zutable` itself, on random
+#' tables drawn as Plausible draws them, noted "tested in zutable; R's
+#' sum() and mean() not modelled".
 #'
 #' @section Random tables:
 #' Each column's values come from a small set, so that a table of a few
@@ -125,11 +136,13 @@
 #' tested on 10000 inputs before any proof, and a difference stops
 #' `check()` with an error of class `zuproof_translation_error`; the report
 #' lists the node's axiom beside each proof that uses it. A node that is
-#' not translated is an axiom of its whole columns: a claim that does not
-#' depend on its values can still be proven, and the others are tested in
-#' `zutable` itself, on random tables drawn as Plausible draws them, since
-#' Lean cannot run an axiom. Such a claim is never proven by a test, and
-#' the report notes "tested in zutable; r() not modelled".
+#' not translated is an axiom of its whole columns, one per call, and
+#' inside an aggregate a function of the group's key too: two calls of the
+#' same R code need not agree. A claim that does not depend on its values
+#' can still be proven, and the others are tested in `zutable` itself, on
+#' random tables drawn as Plausible draws them, since Lean cannot run an
+#' axiom. Such a claim is never proven by a test, and the report notes
+#' "tested in zutable; r() not modelled".
 #'
 #' Where an `r()` node's R code raises an error, or returns a column of
 #' the wrong length, `zutable` gives no result, and the input counts as one
@@ -161,7 +174,11 @@
 #'   claim's status named by its description; `claims`, per claim its
 #'   `description`, `claim`, `status`, the Lean `statement`; for a proven
 #'   claim its `reading` (`"float"` or `"exact"`) and `axioms`, the axioms
-#'   the proof rests on as Lean's `#print axioms` lists them; for a claim
+#'   the proof rests on as Lean's `#print axioms` lists them, and for one
+#'   proven on the exact reading `tier2`, what the random tables found
+#'   (with `counterexample` and `replay` where they found one, then `false`
+#'   when `zutable` confirms it); for a claim that reads variables of the
+#'   session as `..x`, `values`, theirs when [claim()] was called; for a claim
 #'   with no exact reading, `refused`, the condition saying why; for a
 #'   claim with a proof by hand, `hand`: its `status` (`"proven"` or
 #'   `"broken"`), `theorem`, `file`, and for a broken one its `reason`
@@ -175,10 +192,12 @@
 #'   query of several inputs) and `replay`: `violated`, whether `zutable`'s
 #'   result on it violates the claim, and `error`, the message of the error
 #'   `zutable` raised instead of a result, if any (for [same()], also
-#'   `raised`, the query it raised in); for a claim tested in `zutable`,
-#'   `note`, and `r_error`, the first error R code raised on a random
-#'   table, of class `zuproof_r_error`, with the condition as its `parent`
-#'   and the table as its `input`; `assumptions`; `seed`; `tests`; `timeout`; `translations`, per
+#'   `raised`, the query it raised in); `note`, how the claim was tested
+#'   (in `zutable`) or proven ("proven on the exact reading only"); for a
+#'   claim tested in `zutable`, `r_error`, the first error R code raised on
+#'   a random table, of class `zuproof_r_error`, with the condition as its
+#'   `parent` and the table as its `input`; `assumptions`; `seed`; `tests`;
+#'   `timeout`; `translations`, per
 #'   `r()` node its `text`, `level` (1, not modelled; 2, [lean_as()]; 3,
 #'   its body), `definition` and `inputs`, the number its differential test
 #'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name;
@@ -399,7 +418,13 @@ check <- function(
       status = NA_character_,
       statement = cl$statement
     )
+    if (length(cl$claim$values)) {
+      out$values <- cl$claim$values
+    }
     stopped <- character()
+    # Proven on the exact reading: tier 2 still runs, on what zutable
+    # computes (D31).
+    exact <- FALSE
     hd <- hands[[i]]
     if (!is.null(hd)) {
       # Tier 3 first, the user's own proof (D27): Lean's kernel checks it
@@ -427,20 +452,26 @@ check <- function(
             )
           )
           out$hand <- c(hd, list(status = "proven"))
-          return(out)
+          if (how == "float") {
+            return(out)
+          }
+          exact <- TRUE
+        } else {
+          hd$reason <- if (res$timed_out) "stopped" else "check"
+          hd$output <- res$output
         }
-        hd$reason <- if (res$timed_out) "stopped" else "check"
-        hd$output <- res$output
       } else {
         hd$reason <- switch(how, other = "type", how)
         if (how != "other") {
           hd$output <- proofs$output
         }
       }
-      if (identical(hd$reason, "stopped")) {
-        stopped <- "hand"
+      if (!exact) {
+        if (identical(hd$reason, "stopped")) {
+          stopped <- "hand"
+        }
+        out$hand <- c(list(status = "broken"), hd)
       }
-      out$hand <- c(list(status = "broken"), hd)
     } else {
       # Tier 1 on Float, then on the exact reading (design §5.5, D16), each
       # stopped at the time limit (D26).
@@ -463,21 +494,21 @@ check <- function(
             proof$output,
             sprintf("claim%d_exact_holds", i)
           )
-          return(out)
-        }
-        if (proof$timed_out) {
+          exact <- TRUE
+        } else if (proof$timed_out) {
           stopped <- "proof"
         }
       }
     }
     # No exact reading: the reason, on this claim alone (D20), when tier 1
     # ran.
-    if (is.null(out$hand)) {
+    if (is.null(out$hand) && !exact) {
       out$refused <- cl$exact_refusal
     }
-    if (tr$opaque) {
-      # Tier 2 in R, on the tables Lean draws (D19): Lean cannot evaluate
-      # the query's axioms.
+    unmodelled <- check_unmodelled(tr, sides, i)
+    if (length(unmodelled)) {
+      # Tier 2 in R, on the tables Lean draws: Lean cannot evaluate the
+      # query's axioms (D19), nor sum() and mean() as R computes them (D29).
       if (is.null(samples)) {
         drawn <- lake(c(
           "lean",
@@ -503,15 +534,12 @@ check <- function(
         }
         samples <<- check_read_samples(drawn$output, tr)
       }
-      found <- check_tier2_r(
-        q,
-        schema,
-        tr,
-        cl$claim,
-        entry$assumptions,
-        samples
-      )
-      out$note <- check_r_note
+      found <- if (claim_is_pair(cl$claim)) {
+        check_tier2_pair_r(sides[[i]], schema, tr, entry$assumptions, samples)
+      } else {
+        check_tier2_r(q, schema, tr, cl$claim, entry$assumptions, samples)
+      }
+      out$note <- check_r_note(unmodelled)
       out$r_error <- found$r_error
     } else {
       test <- lake(c(
@@ -528,6 +556,28 @@ check <- function(
     if (length(stopped)) {
       out$stopped <- stopped
     }
+    replay <- if (identical(found$status, "false")) {
+      if (claim_is_pair(cl$claim)) {
+        check_replay_pair(sides[[i]], schema, tr, found$counterexample)
+      } else {
+        check_replay(q, schema, tr, found$counterexample, cl$claim)
+      }
+    }
+    if (exact) {
+      # Proven on the exact reading, which leaves out rounding, NaN and the
+      # infinities: false where tier 2 finds a counterexample that zutable
+      # replays as one, else proven, with what tier 2 found (D31).
+      out$tier2 <- found$status
+      if (identical(found$status, "false")) {
+        out$counterexample <- found$counterexample
+        out$replay <- replay
+        if (isTRUE(replay$violated)) {
+          out$status <- "false"
+          out$note <- paste(c(check_exact_note, out$note), collapse = "; ")
+        }
+      }
+      return(out)
+    }
     out$status <- found$status
     if (identical(out$hand$status, "broken")) {
       # Broken, unless the tables show the claim false (D27).
@@ -538,11 +588,7 @@ check <- function(
     }
     if (identical(found$status, "false")) {
       out$counterexample <- found$counterexample
-      out$replay <- if (claim_is_pair(cl$claim)) {
-        check_replay_pair(sides[[i]], schema, tr, found$counterexample)
-      } else {
-        check_replay(q, schema, tr, found$counterexample, cl$claim)
-      }
+      out$replay <- replay
     }
     out
   })
@@ -688,8 +734,31 @@ check_tested_text <- function(status, cl, x) {
   )
 }
 
-# The note on a claim tier 2 tested in R (D19).
-check_r_note <- "tested in zutable; r() not modelled"
+# The note on a claim tier 2 tested in R, by what Lean does not run as
+# zutable does (check_unmodelled()): "r", a level-1 r() node (D19), and
+# "sum", sum() or mean() (D29).
+check_r_note <- function(unmodelled) {
+  what <- c(r = "r()", sum = "R's sum() and mean()")[unmodelled]
+  sprintf(
+    "tested in zutable; %s not modelled",
+    paste(what, collapse = " and ")
+  )
+}
+
+# The note on a claim proven on the exact reading that tier 2 finds false
+# (D31).
+check_exact_note <- "proven on the exact reading only"
+
+# What Lean does not run as zutable does for claim `i` (D19, D29): the
+# query's `unmodelled` (lean_translate()), and for a same() or same_total()
+# claim its two queries' (`sides`, check_sides()). Its tier 2 runs in R
+# when there is any.
+check_unmodelled <- function(tr, sides, i) {
+  sd <- if (i <= length(sides)) sides[[i]]
+  trs <- c(list(tr), lapply(sd, `[[`, "tr"))
+  out <- unique(unlist(lapply(trs, `[[`, "unmodelled")))
+  intersect(c("r", "sum"), out)
+}
 
 # How the report says each r() node was read: per node, its `text`,
 # `level`, and for a translation the `definition` (level 2) and `inputs`,
@@ -1062,8 +1131,9 @@ lean_module <- function(name) {
 # Claims.lean (the claims and their tests), and per claim ProofN.lean (the
 # theorem, closed by the automatic script), ExactN.lean (the same on the
 # exact reading, where the claim has one) and TestN.lean (Plausible), or,
-# for a query with an r() node Lean does not model, one Sample.lean, the
-# random tables tier 2 runs in R (D19). Query.lean imports the modules of
+# for a claim whose query Lean does not run as zutable does (an r() node
+# Lean does not model, D19, or a sum() or mean(), D29), one Sample.lean, the
+# random tables tier 2 runs in R. Query.lean imports the modules of
 # the user's directory `lib` (user_lean()). A proof file prints its
 # theorem's axioms (`#print axioms`), outside the namespace, so Lean prints
 # its full name.
@@ -1270,7 +1340,14 @@ check_files <- function(
       }
     }
   }
-  if (tr$opaque) {
+  # Tier 2 in R where Lean does not run the query as zutable does (D19,
+  # D29): one Sample.lean, the random tables, and no TestN.lean.
+  in_r <- vapply(
+    seq_along(lean$claims),
+    function(i) length(check_unmodelled(tr, sides, i)) > 0L,
+    NA
+  )
+  if (any(in_r)) {
     files[["Sample.lean"]] <- check_sample_file(
       head("the random tables", "Claims"),
       tr,
@@ -1324,8 +1401,8 @@ check_files <- function(
         if (!is.null(cl$ok)) script(cl$run_queries)
       )
     }
-    if (tr$opaque) {
-      # Tier 2 runs in R, on Sample.lean's tables (D19).
+    if (in_r[[i]]) {
+      # Tier 2 runs in R, on Sample.lean's tables (D19, D29).
       next
     }
     binders <- paste0(
@@ -1916,7 +1993,9 @@ check_tier2_r <- function(q, schema, tr, cl, assumptions, samples) {
       r_error <- attr(holds, "r_error")
     }
     if (!holds) {
-      s <- check_shrink_r(q, schema, cl, assumptions, s)
+      s <- check_shrink_r(s, function(t) {
+        check_holds_r(q, schema, cl, assumptions, t)
+      })
       return(c(
         list(
           status = "false",
@@ -1932,7 +2011,10 @@ check_tier2_r <- function(q, schema, tr, cl, assumptions, samples) {
   )
 }
 
-check_shrink_r <- function(q, schema, cl, assumptions, tables) {
+# A counterexample `tables` shrunk: rows dropped one at a time while
+# `holds()` of the tables is still FALSE (not NA, which an assumption that
+# fails gives).
+check_shrink_r <- function(tables, holds) {
   repeat {
     smaller <- FALSE
     for (k in seq_along(tables)) {
@@ -1941,7 +2023,7 @@ check_shrink_r <- function(q, schema, cl, assumptions, tables) {
         try <- tables
         try[[k]] <- tables[[k]][-i, , drop = FALSE]
         rownames(try[[k]]) <- NULL
-        if (identical(check_holds_r(q, schema, cl, assumptions, try), FALSE)) {
+        if (identical(as.vector(holds(try)), FALSE)) {
           tables <- try
           smaller <- TRUE
         } else {
@@ -1953,6 +2035,45 @@ check_shrink_r <- function(q, schema, cl, assumptions, tables) {
       return(tables)
     }
   }
+}
+
+# A same() or same_total() claim on the inputs `tables` as zutable runs its
+# two queries `sd` (check_sides()): NA when an assumption does not hold on
+# them, else whether check_replay_pair() finds no violation: the first
+# query raising is no test, the second raising where the first does not,
+# or other rows, a violation (D25).
+check_pair_holds_r <- function(sd, schema, tr, assumptions, tables) {
+  zt <- check_zutables(sd[[1L]]$q, schema, tables)
+  for (a in assumptions) {
+    if (!claim_eval(a, zt[[1L]])) {
+      return(NA)
+    }
+  }
+  !check_replay_pair(sd, schema, tr, tables)$violated
+}
+
+# Tier 2 in R of a same() or same_total() claim whose queries `sd` Lean does
+# not run as zutable does (D29): as check_tier2_r(), both queries run by
+# zutable on each random table.
+check_tier2_pair_r <- function(sd, schema, tr, assumptions, samples) {
+  usable <- 0L
+  for (s in samples) {
+    holds <- check_pair_holds_r(sd, schema, tr, assumptions, s)
+    if (is.na(holds)) {
+      next
+    }
+    usable <- usable + 1L
+    if (!holds) {
+      s <- check_shrink_r(s, function(t) {
+        check_pair_holds_r(sd, schema, tr, assumptions, t)
+      })
+      return(list(
+        status = "false",
+        counterexample = if (length(s) == 1L) s[[1L]] else s
+      ))
+    }
+  }
+  list(status = if (usable) "tested" else "unknown")
 }
 
 # Runs a counterexample through zutable (the round trip of design §5.5):
@@ -1995,6 +2116,11 @@ print.zuproof_report <- function(x, ...) {
       check_tested_text(cl$status, cl, x)
     )
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
+    if (length(cl$values)) {
+      # The session's values the claim reads as `..name`, as claim()
+      # recorded them (#61).
+      cat("    with ", claim_values_text(cl$values), "\n", sep = "")
+    }
     if (identical(cl$hand$status, "broken")) {
       # The hand proof no longer proves the claim's statement (D27), and
       # what testing found.
@@ -2020,6 +2146,11 @@ print.zuproof_report <- function(x, ...) {
         # reads: what float64_exact's gloss would say.
         cat("    exact reading: ", axioms_gloss[[1L]], "\n", sep = "")
       }
+      if (!is.null(cl$tier2) && !identical(cl$tier2, "false")) {
+        # What tier 2 found after a proof on the exact reading (D31); a
+        # counterexample zutable does not confirm is printed below.
+        cat("    ", check_tested_text(cl$tier2, cl, x), "\n", sep = "")
+      }
     }
     if (!is.null(cl$refused)) {
       cat("    no proof: ", conditionMessage(cl$refused), "\n", sep = "")
@@ -2035,7 +2166,7 @@ print.zuproof_report <- function(x, ...) {
     if ("proof" %in% cl$stopped && !identical(cl$status, "proven")) {
       cat("    no proof: ", check_stopped(x$timeout), "\n", sep = "")
     }
-    if (identical(cl$status, "false")) {
+    if (!is.null(cl$counterexample)) {
       ce <- cl$counterexample
       several <- !is.data.frame(ce)
       if (!several) {

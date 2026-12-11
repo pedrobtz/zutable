@@ -50,10 +50,11 @@ in one of three ways (design §5.6):
 \enumerate{
 \item \strong{Opaque.} By default, the node is an axiom: a function of the
 whole columns it names, of the step's input or, inside an aggregate,
-of the group's rows, as \code{zutable} evaluates it. A claim that does not
-depend on its values (one row per key) can still be proven. Claims
-are tested in \code{zutable} itself, on random tables, since Lean cannot
-evaluate an axiom.
+of the group's rows and key, as \code{zutable} evaluates it. Each call is
+its own axiom, so two calls of the same R code need not agree. A
+claim that does not depend on its values (one row per key) can still
+be proven. Claims are tested in \code{zutable} itself, on random tables,
+since Lean cannot evaluate an axiom.
 \item \strong{Translated.} \code{g} is the function \code{lean_as()} was given, by name,
 and each argument is a column of the type the signature says: the
 node is the Lean definition, row by row.

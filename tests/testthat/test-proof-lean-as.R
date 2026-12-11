@@ -130,7 +130,10 @@ test_that("an r() node is level 2 under lean_as(), 3 for a vocabulary body, else
   q <- function(t) t[, .(a = r(y %% x, float64), b = r(x %% y, float64))]
   tr <- lean_translate(zutable::zt_plan(q, s), "q", env = environment())
   expect_identical(lapply(tr$rnodes, `[[`, "level"), list(2L, 2L))
-  expect_identical(lapply(tr$rnodes, `[[`, "cols"), list(c("y", "x"), c("x", "y")))
+  expect_identical(
+    lapply(tr$rnodes, `[[`, "cols"),
+    list(c("y", "x"), c("x", "y"))
+  )
   q <- function(t) t[, .(a = r(`%%`(e1 = y, e2 = x), float64))]
   expect_error(
     lean_translate(zutable::zt_plan(q, s), "q", env = environment()),
@@ -217,11 +220,18 @@ test_that("an R error is reported on its input among the first 100, past them on
       definition = "Fixture.f",
       text = "f(x)"
     )
-    cnd <- expect_error(diff_check(rec, tab), class = "zuproof_translation_error")
+    cnd <- expect_error(
+      diff_check(rec, tab),
+      class = "zuproof_translation_error"
+    )
     expect_identical(cnd$reason, "R error", label = k)
     if (k <= 100L) {
       expect_identical(cnd$input, list(a1 = as.numeric(k)), label = k)
-      expect_match(conditionMessage(cnd), sprintf("first on (a1 = %d)", k), fixed = TRUE)
+      expect_match(
+        conditionMessage(cnd),
+        sprintf("first on (a1 = %d)", k),
+        fixed = TRUE
+      )
     } else {
       expect_null(cnd$input, label = k)
       expect_no_match(conditionMessage(cnd), "first on", fixed = TRUE)
@@ -246,7 +256,10 @@ test_that("Lean giving no value where R gives one differs; an R error on the inp
   tab <- data.frame(a1 = c(1L, 2L, 2147483647L, NA), out = c(2L, 3L, NA, NA))
   tab$fail <- c(FALSE, FALSE, TRUE, FALSE)
   plus <- function(x) suppressWarnings(x + 1L)
-  cnd <- expect_error(diff_check(rec(plus), tab), class = "zuproof_translation_error")
+  cnd <- expect_error(
+    diff_check(rec(plus), tab),
+    class = "zuproof_translation_error"
+  )
   expect_identical(cnd$reason, "differs")
   expect_identical(cnd$input, list(a1 = 2147483647L))
   expect_null(cnd$lean_output)
@@ -254,9 +267,14 @@ test_that("Lean giving no value where R gives one differs; an R error on the inp
   tab$fail[[3L]] <- FALSE
   expect_identical(diff_check(rec(plus), tab), 4L)
   # A function that fails when its first input is not its first in order.
-  first <- function(x) if (!identical(x[[1L]], 1L)) stop("first is not 1") else x
+  first <- function(x) {
+    if (!identical(x[[1L]], 1L)) stop("first is not 1") else x
+  }
   tab <- data.frame(a1 = c(1L, 2L, 3L), out = c(1L, 2L, 3L), fail = FALSE)
-  cnd <- expect_error(diff_check(rec(first), tab), class = "zuproof_translation_error")
+  cnd <- expect_error(
+    diff_check(rec(first), tab),
+    class = "zuproof_translation_error"
+  )
   expect_identical(cnd$reason, "not row-wise")
   expect_null(cnd$input)
   expect_match(conditionMessage(cnd$r_error), "first is not 1", fixed = TRUE)
@@ -708,21 +726,31 @@ test_that("level-1 nodes read whole columns, and per group in an aggregate, as z
     # An aggregate's argument with a check: the group's, per row.
     r_group_checked = function(x) {
       x[, .(m = max(r(seq_along(v), int32) + v), n = count()), by = g]
+    },
+    # In `having`, the group's key read off the result row (D30).
+    r_having = function(x) {
+      x[, .(n = count()), by = g, having = max(r(seq_along(v), int32)) > 1L]
     }
   )
-  # The axioms, given the Lean meaning of the R code they stand for.
+  # The axioms, given the Lean meaning of the R code they stand for; one
+  # in an aggregate also takes the group's key (D30), which it ignores.
   impl <- c(
     "seq_along(v)" = "fun (xs : List (Option Int)) => (List.range xs.length).map fun i => some (Int.ofNat i + 1)",
+    "seq_along(i)" = "fun (xs : List (Option Int)) => (List.range xs.length).map fun i => some (Int.ofNat i + 1)",
     "length(v)" = "fun (xs : List (Option Int)) => [some (Int.ofNat xs.length)]"
   )
   post <- function(decls, tr) {
     for (node in tr$rnodes) {
       code <- impl[[deparse1(node$expr)]]
-      decls <- sub(
-        sprintf("^axiom %s : (.*)$", node$name),
-        sprintf("def %s : \\1 :=\n  %s", node$name, code),
-        decls
-      )
+      head <- sprintf("axiom %s : ", node$name)
+      # One on each reading, Float's and the exact one.
+      at <- which(startsWith(decls, head))
+      expect_gte(length(at), 1L)
+      for (a in at) {
+        ty <- substring(decls[[a]], nchar(head) + 1L)
+        body <- if (startsWith(ty, "List ")) code else paste("fun _ =>", code)
+        decls[[a]] <- sprintf("def %s : %s :=\n  %s", node$name, ty, body)
+      }
     }
     decls
   }
@@ -735,6 +763,56 @@ test_that("level-1 nodes read whole columns, and per group in an aggregate, as z
     post = post
   )
   expect_gt(got$compared, 10L)
+  # A float64 key, as the model groups it: NaN with NaN, -0 with 0.
+  floats <- list(
+    r_having_x = function(x) {
+      x[, .(n = count()), by = x, having = max(r(seq_along(i), int32)) > 1L]
+    },
+    r_group_x = function(x) {
+      x[, .(m = max(r(seq_along(i), int32)), n = count()), by = x]
+    }
+  )
+  cases <- read_golden(golden_path("float64", "by_x.txt"))$cases
+  got <- expect_lean_runs_as_zutable(
+    dir,
+    floats,
+    golden_schemas()$float64,
+    function(name) cases,
+    post = post
+  )
+  expect_gt(got$compared, 2L)
+})
+
+test_that("two calls of the same r() code are two axioms: tier 2 in R finds them apart (D30, #42, Lean)", {
+  local_check_env()
+  s <- zutable::schema(v = int32)
+  # R code whose calls differ: each gives the column its count of calls.
+  calls <- 0L
+  flip <- function(v) {
+    calls <<- calls + 1L
+    rep(calls, length(v))
+  }
+  twice <- function(x) x[, .(a = r(flip(v), int32), b = r(flip(v), int32))]
+  # Read as one axiom, a and b would be the same column, and the claim
+  # proven.
+  claim(twice, "a and b agree", all(is.na(a) | a == b))
+  r <- check(twice, s, seed = 1L, tests = 20L)
+  expect_identical(unname(r$status), "false")
+  cl <- r$claims[[1L]]
+  expect_identical(cl$note, "tested in zutable; r() not modelled")
+  expect_identical(cl$replay$violated, TRUE)
+  expect_gt(nrow(cl$counterexample), 0L)
+  query <- readLines(
+    file.path(r$project, "Checks", lean_module("twice"), "Query.lean"),
+    encoding = "UTF-8"
+  )
+  expect_identical(
+    grep("^axiom ", query, value = TRUE),
+    c(
+      "axiom r1 : List (Option Int) -> List (Option Int)",
+      "axiom r2 : List (Option Int) -> List (Option Int)"
+    )
+  )
 })
 
 test_that("the differential test's inputs: D21's edges, crossed, then random bits, 10000 (Lean)", {
