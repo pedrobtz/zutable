@@ -4,7 +4,7 @@
 \alias{check}
 \title{Check the claims about a query in Lean}
 \usage{
-check(q, schema, tests = 100L, seed = NULL)
+check(q, schema, tests = 100L, seed = NULL, lean = NULL)
 }
 \arguments{
 \item{q}{The query: a function of its input tables, made of \code{zutable}
@@ -16,9 +16,20 @@ or a list of schemas named by the query's arguments.}
 \item{tests}{The number of random tables Plausible tries on a claim the
 script does not prove: a whole number from 1.}
 
-\item{seed}{The seed of Plausible's random tables: a whole number from 0,
+\item{seed}{The seed of Plausible's random tables, and of the random
+inputs of the translations' differential tests: a whole number from 0,
 or \code{NULL} for one drawn from R's random number generator. The report
 records it.}
+
+\item{lean}{The directory of your Lean modules, which define what
+\code{\link[=lean_as]{lean_as()}} names, or \code{NULL}: a path. \code{check()} adds it to its Lake
+project as a library and imports every module in it but those under
+\verb{Proofs/}, writing nothing there; the build output stays in the
+project. Each module's path must be ASCII Lean identifiers
+(\code{Risk/Loss.lean} is \code{Risk.Loss}), and its first part none of the
+roots Lean, Plausible and zuproof's project take: \code{Lean}, \code{Init},
+\code{Std}, \code{Lake}, \code{Plausible}, \code{ZuProof}, \code{Checks}, \code{Golden}, \code{Test} and
+\code{GenGolden}.}
 }
 \value{
 A report, of class \code{zuproof_report}, which prints the claims and
@@ -30,8 +41,12 @@ the proof rests on as Lean's \verb{#print axioms} lists them; for a claim
 with no exact reading, \code{refused}, the condition saying why; and for a
 false claim its \code{counterexample} (a data frame, or a list of them
 named by input for a query of several inputs) and \code{replay} (whether
-\code{zutable}'s result on it violates the claim); \code{assumptions}; \code{seed};
-\code{tests}; and \code{project}, the Lake project's directory.
+\code{zutable}'s result on it violates the claim); for a claim tested in
+\code{zutable}, \code{note}; \code{assumptions}; \code{seed}; \code{tests}; \code{translations}, per
+\code{r()} node its \code{text}, \code{level} (1, not modelled; 2, \code{\link[=lean_as]{lean_as()}}; 3,
+its body), \code{definition} and \code{inputs}, the number its differential test
+ran; \code{glosses}, what the axioms of the \code{r()} nodes mean, by name; and
+\code{project}, the Lake project's directory.
 }
 \description{
 \code{check()} translates the query \code{q} into Lean, as \code{\link[=lean_source]{lean_source()}} does,
@@ -98,6 +113,20 @@ fewer rows before it is reported. A claim is tested on the query as
 \code{int32} overflow) has no result, and no claim fails on it. A proof is
 about the query's exact result, which is \code{zutable}'s wherever \code{zutable}
 gives one.
+}
+
+\section{r() nodes}{
+
+A query's \code{r()} nodes are read as \code{\link[=lean_as]{lean_as()}} describes. A translated
+node (a \code{\link[=lean_as]{lean_as()}} definition, or a body of \code{zutable}'s vocabulary) is
+tested on 10000 inputs before any proof, and a difference stops
+\code{check()} with an error of class \code{zuproof_translation_error}; the report
+lists the node's axiom beside each proof that uses it. A node that is
+not translated is an axiom of its whole columns: a claim that does not
+depend on its values can still be proven, and the others are tested in
+\code{zutable} itself, on random tables drawn as Plausible draws them, since
+Lean cannot run an axiom. Such a claim is never proven by a test, and
+the report notes "tested in zutable; r() not modelled".
 }
 
 \examples{

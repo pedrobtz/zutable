@@ -57,12 +57,34 @@
 #' about the query's exact result, which is `zutable`'s wherever `zutable`
 #' gives one.
 #'
+#' @section r() nodes:
+#' A query's `r()` nodes are read as [lean_as()] describes. A translated
+#' node (a [lean_as()] definition, or a body of `zutable`'s vocabulary) is
+#' tested on 10000 inputs before any proof, and a difference stops
+#' `check()` with an error of class `zuproof_translation_error`; the report
+#' lists the node's axiom beside each proof that uses it. A node that is
+#' not translated is an axiom of its whole columns: a claim that does not
+#' depend on its values can still be proven, and the others are tested in
+#' `zutable` itself, on random tables drawn as Plausible draws them, since
+#' Lean cannot run an axiom. Such a claim is never proven by a test, and
+#' the report notes "tested in zutable; r() not modelled".
+#'
 #' @inheritParams lean_source
 #' @param tests The number of random tables Plausible tries on a claim the
 #'   script does not prove: a whole number from 1.
-#' @param seed The seed of Plausible's random tables: a whole number from 0,
+#' @param seed The seed of Plausible's random tables, and of the random
+#'   inputs of the translations' differential tests: a whole number from 0,
 #'   or `NULL` for one drawn from R's random number generator. The report
 #'   records it.
+#' @param lean The directory of your Lean modules, which define what
+#'   [lean_as()] names, or `NULL`: a path. `check()` adds it to its Lake
+#'   project as a library and imports every module in it but those under
+#'   `Proofs/`, writing nothing there; the build output stays in the
+#'   project. Each module's path must be ASCII Lean identifiers
+#'   (`Risk/Loss.lean` is `Risk.Loss`), and its first part none of the
+#'   roots Lean, Plausible and zuproof's project take: `Lean`, `Init`,
+#'   `Std`, `Lake`, `Plausible`, `ZuProof`, `Checks`, `Golden`, `Test` and
+#'   `GenGolden`.
 #' @return A report, of class `zuproof_report`, which prints the claims and
 #'   their status: a list of `query`, the query's name; `status`, each
 #'   claim's status named by its description; `claims`, per claim its
@@ -72,8 +94,12 @@
 #'   with no exact reading, `refused`, the condition saying why; and for a
 #'   false claim its `counterexample` (a data frame, or a list of them
 #'   named by input for a query of several inputs) and `replay` (whether
-#'   `zutable`'s result on it violates the claim); `assumptions`; `seed`;
-#'   `tests`; and `project`, the Lake project's directory.
+#'   `zutable`'s result on it violates the claim); for a claim tested in
+#'   `zutable`, `note`; `assumptions`; `seed`; `tests`; `translations`, per
+#'   `r()` node its `text`, `level` (1, not modelled; 2, [lean_as()]; 3,
+#'   its body), `definition` and `inputs`, the number its differential test
+#'   ran; `glosses`, what the axioms of the `r()` nodes mean, by name; and
+#'   `project`, the Lake project's directory.
 #' @seealso [claim()] and [assume()] to state what to check.
 #' @export
 #' @examples
@@ -86,30 +112,37 @@
 #' claim(by_desk, "every desk has a position", all(n >= 1L))
 #' check(by_desk, schema(desk = string, pnl = int32))
 #' }
-check <- function(q, schema, tests = 100L, seed = NULL) {
+check <- function(q, schema, tests = 100L, seed = NULL, lean = NULL) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   tests <- check_whole(tests, "tests", 1, call)
   if (!is.null(seed)) {
     seed <- check_whole(seed, "seed", 0, call)
   }
+  lib <- if (!is.null(lean)) user_lean(lean, call)
   plan <- lean_plan(q, schema, call)
-  tr <- lean_translate(plan, name)
+  env <- environment(q)
+  tr <- lean_translate(plan, name, env = env)
   entry <- claims_of(name)
-  lean <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
-  if (lean$float64 && is.null(tr$exact) && is.null(tr$exact_refusal)) {
+  claims <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
+  if (claims$float64 && is.null(tr$exact) && is.null(tr$exact_refusal)) {
     # A claim computes a float64 the query does not: the query's exact
     # reading, for the claim's.
-    tr <- lean_translate(plan, name, exact = TRUE)
-    lean <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
+    tr <- lean_translate(plan, name, exact = TRUE, env = env)
+    claims <- claims_lean(q, schema, plan, tr, entry$claims, entry$assumptions)
   }
+  check_definitions(tr, lib, call)
   tc <- lean_toolchain_or_stop(call)
   if (is.null(seed)) {
     seed <- sample.int(.Machine$integer.max, 1L)
   }
-  project <- check_project()
+  project <- check_project(lib)
   mod <- lean_module(name)
-  files <- check_files(tr, lean, mod, tests, seed)
+  translations <- diff_translations(tr$rnodes)
+  files <- check_files(tr, claims, mod, tests, seed, lib)
+  if (length(translations)) {
+    files[["Diff.lean"]] <- diff_lean_text(translations, lib, seed)
+  }
   dir <- file.path(project, "Checks", mod)
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   stale <- setdiff(list.files(dir, pattern = "[.]lean$"), names(files))
@@ -124,14 +157,41 @@ check <- function(q, schema, tests = 100L, seed = NULL) {
     log[[length(log) + 1L]] <<- list(args = args, status = res$status)
     res
   }
+  # The translations first: no proof rests on one that differs (D21).
+  tested <- integer()
+  if (length(translations)) {
+    diff <- lake(c("lean", paste("Checks", mod, "Diff.lean", sep = "/")))
+    if (!identical(diff$status, 0L)) {
+      check_diff_lean_error(diff, translations, call)
+    }
+    tables <- diff_read(diff$output, translations)
+    for (k in seq_along(translations)) {
+      rec <- translations[[k]]
+      tested[[paste(rec$level, rec$fn, sep = "\r")]] <- diff_check(
+        rec,
+        tables[[k]],
+        call
+      )
+    }
+  }
   built <- lake(c("build", module("Claims.lean")))
   if (!identical(built$status, 0L)) {
     zuproof_abort(
       "lean",
       paste(
         c(
-          "Lean could not build the query and its claims; this is a bug in",
-          "zuproof's translation, please report it:",
+          if (is.null(lib)) {
+            c(
+              "Lean could not build the query and its claims; this is a bug",
+              "in zuproof's translation, please report it:"
+            )
+          } else {
+            c(
+              "Lean could not build the query and its claims with the modules",
+              "of `lean`; check that they build, and if they do, this is a bug",
+              "in zuproof's translation, please report it:"
+            )
+          },
           utils::tail(built$output, 40L)
         ),
         collapse = "\n"
@@ -141,8 +201,9 @@ check <- function(q, schema, tests = 100L, seed = NULL) {
       .call = call
     )
   }
-  results <- lapply(seq_along(lean$claims), function(i) {
-    cl <- lean$claims[[i]]
+  samples <- NULL
+  results <- lapply(seq_along(claims$claims), function(i) {
+    cl <- claims$claims[[i]]
     out <- list(
       description = cl$claim$description,
       claim = cl$claim$text,
@@ -171,11 +232,47 @@ check <- function(q, schema, tests = 100L, seed = NULL) {
     }
     # No exact reading: the reason, on this claim alone (D20).
     out$refused <- cl$exact_refusal
-    test <- lake(c(
-      "lean",
-      paste("Checks", mod, sprintf("Test%d.lean", i), sep = "/")
-    ))
-    found <- check_read_test(test$output, i, tr)
+    if (tr$opaque) {
+      # Tier 2 in R, on the tables Lean draws (D19): Lean cannot evaluate
+      # the query's axioms.
+      if (is.null(samples)) {
+        drawn <- lake(c(
+          "lean",
+          paste("Checks", mod, "Sample.lean", sep = "/")
+        ))
+        if (!identical(drawn$status, 0L)) {
+          zuproof_abort(
+            "lean",
+            paste(
+              c(
+                "Lean could not draw the random tables:",
+                utils::tail(drawn$output, 40L)
+              ),
+              collapse = "\n"
+            ),
+            output = drawn$output,
+            status = drawn$status,
+            .call = call
+          )
+        }
+        samples <<- check_read_samples(drawn$output, tr)
+      }
+      found <- check_tier2_r(
+        q,
+        schema,
+        tr,
+        cl$claim,
+        entry$assumptions,
+        samples
+      )
+      out$note <- check_r_note
+    } else {
+      test <- lake(c(
+        "lean",
+        paste("Checks", mod, sprintf("Test%d.lean", i), sep = "/")
+      ))
+      found <- check_read_test(test$output, i, tr)
+    }
     out$status <- found$status
     if (identical(found$status, "false")) {
       out$counterexample <- found$counterexample
@@ -193,11 +290,104 @@ check <- function(q, schema, tests = 100L, seed = NULL) {
       assumptions = vapply(entry$assumptions, `[[`, "", "text"),
       seed = seed,
       tests = tests,
+      translations = check_translations(tr, tested),
+      glosses = check_glosses(tr, tested),
       project = project,
       toolchain = tc,
       log = log
     ),
     class = "zuproof_report"
+  )
+}
+
+# The note on a claim tier 2 tested in R (D19).
+check_r_note <- "tested in zutable; r() not modelled"
+
+# How the report says each r() node was read: per node, its `text`,
+# `level`, and for a translation the `definition` (level 2) and `inputs`,
+# the number of inputs its differential test ran.
+check_translations <- function(tr, tested) {
+  lapply(tr$rnodes, function(rec) {
+    out <- list(text = rec$text, level = rec$level)
+    if (rec$level == 2L) {
+      out$definition <- rec$definition
+    }
+    if (rec$level != 1L) {
+      out$inputs <- unname(tested[paste(rec$level, rec$fn, sep = "\r")])
+    }
+    out
+  })
+}
+
+# What the axioms the query's r() nodes add mean, by full name: a level-1
+# node's axiom (on each reading) and a translation's.
+check_glosses <- function(tr, tested) {
+  out <- character()
+  ns <- tr$namespace
+  for (rec in tr$rnodes) {
+    if (rec$level == 1L) {
+      gloss <- sprintf("%s, not modelled", rec$text)
+      out[[paste(ns, rec$name, sep = ".")]] <- gloss
+      out[[paste(ns, "Exact", rec$name, sep = ".")]] <- gloss
+    } else if (rec$level == 2L) {
+      out[[sprintf("%s.%s_eq", ns, rec$name)]] <- sprintf(
+        "R's %s is %s, tested on %d inputs",
+        rec$fn,
+        rec$definition,
+        tested[[paste(rec$level, rec$fn, sep = "\r")]]
+      )
+    }
+  }
+  out
+}
+
+# A query with a node lean_as() translates needs the Lean modules that
+# define it: check(lean = ).
+check_definitions <- function(tr, lib, call) {
+  defs <- unique(unlist(lapply(tr$rnodes, function(rec) {
+    if (rec$level == 2L) rec$definition
+  })))
+  if (length(defs) && is.null(lib)) {
+    zuproof_abort(
+      "type",
+      sprintf(
+        paste(
+          "the query calls R functions lean_as() translates, as %s;",
+          "check() needs the directory of Lean modules that defines them,",
+          "as `lean`"
+        ),
+        paste(defs, collapse = ", ")
+      ),
+      .call = call
+    )
+  }
+  invisible()
+}
+
+# Lean could not evaluate the definitions of the differential test.
+check_diff_lean_error <- function(res, translations, call) {
+  defs <- unlist(lapply(translations, `[[`, "definition"))
+  zuproof_abort(
+    "translation",
+    paste(
+      c(
+        paste(
+          "Lean could not evaluate the r() translations on their",
+          "differential inputs. Check that each definition lean_as() names",
+          if (length(defs)) sprintf("(%s)", paste(defs, collapse = ", ")),
+          "is in `lean`, takes and gives the Option types of its signature,",
+          "and for a float64 signature is generic over the number type, as",
+          "{\u03c6 : Type} [ZuProof.F64 \u03c6]. Lean said:"
+        ),
+        utils::tail(res$output, 40L)
+      ),
+      collapse = "\n"
+    ),
+    reason = "lean",
+    fn = vapply(translations, `[[`, "", "fn"),
+    definition = defs,
+    output = res$output,
+    .call = call
   )
 }
 
@@ -234,16 +424,26 @@ write_utf8 <- function(text, path) {
 }
 
 # The Lake project check() writes its files into (design §5.8): a package
-# that requires ZuProof, with one library, Checks. Returns its directory.
-check_project <- function() {
+# that requires ZuProof, with the library Checks, and the library User
+# when check() is given the user's directory `lib` (user_lean(), D17).
+# Returns its directory.
+check_project <- function(lib = NULL) {
   dir <- file.path(zuproof_cache(), "project")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
-  lakefile <- lean_lakefile()
+  lakefile <- lean_lakefile(lib)
   path <- file.path(dir, "lakefile.toml")
   old <- if (file.exists(path)) readBin(path, "raw", file.size(path))
-  if (!identical(old, charToRaw(enc2utf8(lakefile)))) {
-    # A new source for ZuProof: Lake resolves the dependencies again.
-    unlink(file.path(dir, "lake-manifest.json"))
+  new <- charToRaw(enc2utf8(lakefile))
+  if (!identical(old, new)) {
+    # A new source for ZuProof: Lake resolves the dependencies again. A new
+    # user directory alone needs no new resolution.
+    requires <- function(x) {
+      at <- grepRaw("\n[[lean_lib]]", x, fixed = TRUE)
+      if (length(at)) x[seq_len(at[[1L]] - 1L)] else x
+    }
+    if (is.null(old) || !identical(requires(old), requires(new))) {
+      unlink(file.path(dir, "lake-manifest.json"))
+    }
     write_utf8(lakefile, path)
   }
   write_utf8(paste0(lean_toolchain_pin, "\n"), file.path(dir, "lean-toolchain"))
@@ -256,7 +456,7 @@ check_project <- function() {
 zuproof_lean_git <- "https://github.com/pedrobtz/zuproof"
 zuproof_lean_rev <- "main"
 
-lean_lakefile <- function() {
+lean_lakefile <- function(lib = NULL) {
   path <- getOption("zuproof.lean_path")
   if (
     !is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)
@@ -287,11 +487,120 @@ lean_lakefile <- function() {
         "",
         "[[lean_lib]]",
         "name = \"Checks\"",
-        "globs = [\"Checks.+\"]"
+        "globs = [\"Checks.+\"]",
+        if (!is.null(lib)) {
+          c(
+            "",
+            "[[lean_lib]]",
+            "name = \"User\"",
+            sprintf("srcDir = %s", toml_string(lib$dir)),
+            sprintf(
+              "roots = [%s]",
+              paste(vapply(lib$roots, toml_string, ""), collapse = ", ")
+            )
+          )
+        }
       ),
       collapse = "\n"
     ),
     "\n"
+  )
+}
+
+# Lean's own module roots, and those of zuproof's project, which a module
+# of the user's directory may not take (they would clash on import).
+user_lean_reserved <- c(
+  "Checks",
+  "ZuProof",
+  "Plausible",
+  "Init",
+  "Lean",
+  "Std",
+  "Lake",
+  "Golden",
+  "Test",
+  "GenGolden"
+)
+
+# The user's directory of Lean modules, `check(lean = )` (D17): list(dir,
+# its absolute path with `/`; modules, the names of its `.lean` files, as
+# Lean imports them, sorted; roots, their first components). Left out:
+# `Proofs/` (Stage 7's hand proofs, which import the generated claims),
+# hidden files and directories, and a top-level lakefile. Refused, with a
+# `zuproof_type_error`: what is not one existing directory, a directory
+# with no module, and a module whose name Lean cannot write as it is or
+# that takes a reserved root.
+user_lean <- function(lean, call = NULL) {
+  refuse <- function(msg) zuproof_abort("type", msg, .call = call)
+  if (
+    !is.character(lean) ||
+      length(lean) != 1L ||
+      is.na(lean) ||
+      !nzchar(lean) ||
+      !dir.exists(lean)
+  ) {
+    refuse(paste(
+      "`lean` is the path of a directory of Lean modules, the definitions",
+      "lean_as() names: one string, of a directory that exists"
+    ))
+  }
+  dir <- normalizePath(lean, winslash = "/", mustWork = TRUE)
+  files <- list.files(
+    dir,
+    pattern = "[.]lean$",
+    recursive = TRUE,
+    all.files = TRUE
+  )
+  files <- enc2utf8(files)
+  parts <- strsplit(sub("[.]lean$", "", files), "/", fixed = TRUE)
+  keep <- vapply(
+    seq_along(files),
+    function(k) {
+      p <- parts[[k]]
+      !any(startsWith(p, ".")) &&
+        !(length(p) > 1L && identical(p[[1L]], "Proofs")) &&
+        !identical(files[[k]], "lakefile.lean")
+    },
+    NA
+  )
+  files <- files[keep]
+  parts <- parts[keep]
+  if (!length(files)) {
+    refuse(sprintf(
+      "`lean`, %s, has no Lean module (a .lean file) outside Proofs/",
+      dir
+    ))
+  }
+  for (k in seq_along(files)) {
+    p <- parts[[k]]
+    ok <- all(grepl("^[A-Za-z_][A-Za-z0-9_']*$", p)) && !any(p %in% lean_tokens)
+    if (!ok) {
+      refuse(sprintf(
+        paste(
+          "`lean` holds %s, which is not a module name Lean imports as it",
+          "is: each part of its path ASCII letters, digits, `_` and `'`,",
+          "not starting with a digit"
+        ),
+        files[[k]]
+      ))
+    }
+    if (p[[1L]] %in% user_lean_reserved) {
+      refuse(sprintf(
+        "`lean` holds %s, whose root `%s` is %s",
+        files[[k]],
+        p[[1L]],
+        "Lean's or zuproof's own; rename it"
+      ))
+    }
+  }
+  modules <- sort(
+    vapply(parts, paste, "", collapse = "."),
+    method = "radix"
+  )
+  list(
+    dir = dir,
+    modules = modules,
+    roots = unique(vapply(strsplit(modules, ".", fixed = TRUE), `[[`, "", 1L))
   )
 }
 
@@ -328,11 +637,23 @@ lean_module <- function(name) {
 # The files of a query's check: Query.lean (lean_source()'s file),
 # Claims.lean (the claims and their tests), and per claim ProofN.lean (the
 # theorem, closed by the automatic script), ExactN.lean (the same on the
-# exact reading, where the claim has one) and TestN.lean (Plausible). A
-# proof file prints its theorem's axioms (`#print axioms`), outside the
-# namespace, so Lean prints its full name.
-check_files <- function(tr, lean, mod, tests, seed) {
+# exact reading, where the claim has one) and TestN.lean (Plausible), or,
+# for a query with an r() node Lean does not model, one Sample.lean, the
+# random tables tier 2 runs in R (D19). Query.lean imports the modules of
+# the user's directory `lib` (user_lean()). A proof file prints its
+# theorem's axioms (`#print axioms`), outside the namespace, so Lean prints
+# its full name.
+check_files <- function(tr, lean, mod, tests, seed, lib = NULL) {
   ns <- tr$namespace
+  # The script unfolds what the query's translated r() nodes are (§5.6).
+  defs <- unique(unlist(lapply(tr$rnodes, function(rec) {
+    if (rec$level == 2L) {
+      c(paste0(rec$name, "_eq"), paste0("_root_.", rec$definition))
+    }
+  })))
+  script <- function(query) {
+    sprintf("  zuproof_auto [%s]", paste(c(query, defs), collapse = ", "))
+  }
   imp <- function(f) sprintf("import Checks.%s.%s", mod, f)
   head <- function(what, f) {
     c(
@@ -349,7 +670,11 @@ check_files <- function(tr, lean, mod, tests, seed) {
       ""
     )
   }
-  files <- list(`Query.lean` = lean_file(tr))
+  files <- list(`Query.lean` = lean_file(tr, lib$modules))
+  # An r() node Lean does not model is an axiom: nothing that runs the
+  # query can be compiled (D18).
+  section <- if (tr$opaque) c("noncomputable section", "")
+  section_end <- if (tr$opaque) c("end", "")
   args <- paste(lean$args, collapse = " ")
   hyps <- if (length(lean$hyps)) {
     paste(sprintf("(%s)", lean$hyps), collapse = " \u2227\n  ")
@@ -423,6 +748,7 @@ check_files <- function(tr, lean, mod, tests, seed) {
   }
   files[["Claims.lean"]] <- c(
     head("the claims", "Query"),
+    section,
     "/-- The inputs the claims are about: NOT NULL columns hold no NA, and",
     "the assumptions hold. -/",
     sprintf("abbrev inputs %s : Prop :=", paste(lean$params, collapse = " ")),
@@ -431,9 +757,18 @@ check_files <- function(tr, lean, mod, tests, seed) {
     claims,
     exact,
     unlist(lapply(tr$inputs, check_arbitrary)),
+    section_end,
     sprintf("end %s", ns),
     ""
   )
+  if (tr$opaque) {
+    files[["Sample.lean"]] <- check_sample_file(
+      head("the random tables", "Claims"),
+      tr,
+      tests,
+      seed
+    )
+  }
   for (i in seq_along(lean$claims)) {
     cl <- lean$claims[[i]]
     files[[sprintf("Proof%d.lean", i)]] <- c(
@@ -446,7 +781,7 @@ check_files <- function(tr, lean, mod, tests, seed) {
       ),
       sprintf("theorem claim%d_holds :", i),
       paste0("    ", cl$statement, " := by"),
-      "  zuproof_auto [query]",
+      script("query"),
       "",
       "/-- The theorem states the claim. -/",
       sprintf(
@@ -470,8 +805,13 @@ check_files <- function(tr, lean, mod, tests, seed) {
         tr,
         lean,
         cl,
-        i
+        i,
+        script("Exact.query")
       )
+    }
+    if (tr$opaque) {
+      # Tier 2 runs in R, on Sample.lean's tables (D19).
+      next
     }
     binders <- paste0(
       vapply(
@@ -523,7 +863,7 @@ check_files <- function(tr, lean, mod, tests, seed) {
 # it, then on every input of the query read exactly, through the
 # `exactRow<n>` maps and so `ZuProof.float64_exact` (design D16), whose
 # axioms Lean prints.
-check_exact_file <- function(head, tr, lean, cl, i) {
+check_exact_file <- function(head, tr, lean, cl, i, script) {
   ns <- tr$namespace
   mapped <- sprintf("(%s.map %s)", lean$args, tr$exact$maps)
   # The hypotheses, `h`, a conjunction: h.1, h.2.1, ..., as keys are.
@@ -543,7 +883,7 @@ check_exact_file <- function(head, tr, lean, cl, i) {
     ),
     sprintf("theorem claim%d_exact_all :", i),
     paste0("    ", cl$exact$statement, " := by"),
-    "  zuproof_auto [Exact.query]",
+    script,
     "",
     sprintf(
       "/-- Claim %d for every input, its float64 read exactly. -/",
@@ -637,6 +977,17 @@ check_read_test <- function(output, i, tr) {
     zuproof_abort("lean", "Lean's counterexample has no end", output = output)
   }
   body <- output[seq.int(at + 1L, end[[1L]] - 1L)]
+  tables <- check_read_tables(body, tr, output, "Lean's counterexample")
+  list(
+    status = status,
+    counterexample = if (length(tables) == 1L) tables[[1L]] else tables
+  )
+}
+
+# The input tables in `body`, the lines between a `#zuproof` marker and
+# `#zuproof end`: per input, `#zuproof var` and `t<id> := <R source>`. A
+# list of data frames named by input.
+check_read_tables <- function(body, tr, output, what) {
   starts <- which(body == "#zuproof var")
   vars <- lapply(seq_along(starts), function(k) {
     to <- if (k < length(starts)) starts[[k + 1L]] - 1L else length(body)
@@ -650,7 +1001,7 @@ check_read_test <- function(output, i, tr) {
     if (length(hit) != 1L) {
       zuproof_abort(
         "lean",
-        sprintf("Lean's counterexample has no table t%d", row$id),
+        sprintf("%s has no table t%d", what, row$id),
         output = output
       )
     }
@@ -664,10 +1015,138 @@ check_read_test <- function(output, i, tr) {
     )
   }
   names(tables) <- vapply(tr$inputs, `[[`, "", "name")
-  list(
-    status = status,
-    counterexample = if (length(tables) == 1L) tables[[1L]] else tables
+  tables
+}
+
+# Sample.lean: the `tests` random tables tier 2 runs in R (D19), drawn by
+# Plausible's generators from the check's seed, at the sizes Plausible
+# tries a claim on (`ZuProof.Sample.tables`).
+check_sample_file <- function(head, tr, tests, seed) {
+  ns <- tr$namespace
+  draws <- vapply(
+    tr$inputs,
+    function(row) {
+      sprintf(
+        "  let t%d <- (Plausible.Arbitrary.arbitrary : Plausible.Gen (ZuProof.Sample %s))",
+        row$id,
+        row$struct
+      )
+    },
+    ""
   )
+  c(
+    head,
+    sprintf("#eval ZuProof.Sample.tables %d %d (do", tests, seed),
+    draws,
+    sprintf(
+      "  pure [%s])",
+      paste(
+        vapply(
+          tr$inputs,
+          function(row) sprintf("(\"t%d\", t%d.rsource)", row$id, row$id),
+          ""
+        ),
+        collapse = ", "
+      )
+    ),
+    "",
+    sprintf("end %s", ns),
+    ""
+  )
+}
+
+# The random tables Sample.lean printed: a list, one per sample, of the
+# query's inputs (data frames named by input).
+check_read_samples <- function(output, tr) {
+  at <- grep("^#zuproof sample [0-9]+$", output)
+  end <- which(output == "#zuproof end")
+  lapply(at, function(a) {
+    e <- end[end > a]
+    if (!length(e)) {
+      zuproof_abort("lean", "Lean's random table has no end", output = output)
+    }
+    check_read_tables(
+      output[seq.int(a + 1L, e[[1L]] - 1L)],
+      tr,
+      output,
+      "Lean's random table"
+    )
+  })
+}
+
+# The query's inputs `tables` (data frames named by input) as zutables of
+# their schemas, in the order of the query's arguments.
+check_zutables <- function(q, schema, tables) {
+  schemas <- if (inherits(schema, "zutable_schema")) {
+    stats::setNames(list(schema), names(tables))
+  } else {
+    schema
+  }
+  args <- names(formals(q))
+  lapply(args, function(a) {
+    zutable::as_zutable(tables[[a]], schema = schemas[[a]])
+  })
+}
+
+# Claim `cl` on the inputs `tables` as zutable runs the query: NA when an
+# assumption does not hold on them (the sample is discarded), else TRUE or
+# FALSE, TRUE when zutable raises a value error (no result, as Lean's tests
+# count it).
+check_holds_r <- function(q, schema, cl, assumptions, tables) {
+  zt <- check_zutables(q, schema, tables)
+  for (a in assumptions) {
+    if (!claim_eval(a, zt[[1L]])) {
+      return(NA)
+    }
+  }
+  res <- tryCatch(do.call(q, zt), zutable_value_error = function(e) NULL)
+  is.null(res) || claim_eval(cl, res)
+}
+
+# Tier 2 in R (D19): claim `cl` on the random tables `samples`, the query
+# run by zutable, r() nodes included. list(status) and, for a false claim,
+# the counterexample, shrunk: rows dropped one at a time while it still
+# meets the assumptions and fails the claim.
+check_tier2_r <- function(q, schema, tr, cl, assumptions, samples) {
+  usable <- 0L
+  for (s in samples) {
+    holds <- check_holds_r(q, schema, cl, assumptions, s)
+    if (is.na(holds)) {
+      next
+    }
+    usable <- usable + 1L
+    if (!holds) {
+      s <- check_shrink_r(q, schema, cl, assumptions, s)
+      return(list(
+        status = "false",
+        counterexample = if (length(s) == 1L) s[[1L]] else s
+      ))
+    }
+  }
+  list(status = if (usable) "tested" else "unknown")
+}
+
+check_shrink_r <- function(q, schema, cl, assumptions, tables) {
+  repeat {
+    smaller <- FALSE
+    for (k in seq_along(tables)) {
+      i <- 1L
+      while (i <= nrow(tables[[k]])) {
+        try <- tables
+        try[[k]] <- tables[[k]][-i, , drop = FALSE]
+        rownames(try[[k]]) <- NULL
+        if (identical(check_holds_r(q, schema, cl, assumptions, try), FALSE)) {
+          tables <- try
+          smaller <- TRUE
+        } else {
+          i <- i + 1L
+        }
+      }
+    }
+    if (!smaller) {
+      return(tables)
+    }
+  }
 }
 
 # Runs a counterexample through zutable (the round trip of design §5.5):
@@ -679,15 +1158,7 @@ check_replay <- function(q, schema, tr, counterexample, cl) {
   } else {
     counterexample
   }
-  schemas <- if (inherits(schema, "zutable_schema")) {
-    stats::setNames(list(schema), names(inputs))
-  } else {
-    schema
-  }
-  args <- names(formals(q))
-  tables <- lapply(args, function(a) {
-    zutable::as_zutable(inputs[[a]], schema = schemas[[a]])
-  })
+  tables <- check_zutables(q, schema, inputs)
   res <- tryCatch(do.call(q, tables), zutable_value_error = function(e) e)
   if (inherits(res, "error")) {
     return(list(violated = FALSE, error = conditionMessage(res)))
@@ -705,16 +1176,19 @@ print.zuproof_report <- function(x, ...) {
   width <- max(nchar(vapply(x$claims, `[[`, "", "description"), type = "width"))
   for (cl in x$claims) {
     pad <- strrep(" ", width - nchar(cl$description, type = "width"))
+    how <- if (!is.null(cl$note)) paste0(" ", cl$note)
     detail <- switch(
       cl$status,
       proven = "proven",
       tested = sprintf(
-        "tested: no counterexample in %d random tables",
+        "%s: no counterexample in %d random tables",
+        cl$note %||% "tested",
         x$tests
       ),
-      false = "false",
+      false = paste0("false", if (!is.null(how)) paste0(",", how)),
       unknown = sprintf(
-        "unknown: too few of %d random tables met the assumptions",
+        "unknown%s: too few of %d random tables met the assumptions",
+        if (is.null(how)) "" else paste0(",", how),
         x$tests
       ),
       cl$status
@@ -722,7 +1196,7 @@ print.zuproof_report <- function(x, ...) {
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
     if (identical(cl$status, "proven") && !is.null(cl$axioms)) {
       beyond <- axioms_beyond_lean(cl$axioms)
-      cat("    axioms: ", axioms_describe(beyond), "\n", sep = "")
+      cat("    axioms: ", axioms_describe(beyond, x$glosses), "\n", sep = "")
       if (
         identical(cl$reading, "exact") &&
           !"ZuProof.float64_exact" %in% beyond
@@ -768,6 +1242,22 @@ print.zuproof_report <- function(x, ...) {
   }
   if (length(x$assumptions)) {
     cat("  assuming: ", paste(x$assumptions, collapse = "; "), "\n", sep = "")
+  }
+  if (length(x$translations)) {
+    cat("  r() nodes:\n")
+    for (tl in x$translations) {
+      how <- switch(
+        tl$level,
+        "not modelled, an axiom of its columns",
+        sprintf(
+          "lean_as(), %s, the same on %d inputs",
+          tl$definition,
+          tl$inputs
+        ),
+        sprintf("translated from its body, the same on %d inputs", tl$inputs)
+      )
+      cat("    ", tl$text, ": ", how, "\n", sep = "")
+    }
   }
   invisible(x)
 }

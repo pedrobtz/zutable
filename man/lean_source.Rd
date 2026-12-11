@@ -52,6 +52,17 @@ constant that is not finite: a query with one has no exact reading, and
 a comment in the file says why.
 }
 
+\section{r() nodes}{
+
+An \code{r()} node calls R code, read as \code{\link[=lean_as]{lean_as()}} describes: a function
+\code{\link[=lean_as]{lean_as()}} translates is its Lean definition (the file then needs the
+modules that define it, which \code{\link[=check]{check()}} imports); a function whose body
+is one expression of \code{zutable}'s vocabulary is that expression; any
+other is an \code{axiom}, a function of the whole columns the node reads,
+and the namespace is \code{noncomputable}. Names are looked up in the
+query's environment.
+}
+
 \section{What is translated}{
 
 The steps \code{where} (a filter), \code{select} (a projection) and \code{select} with
@@ -60,7 +71,8 @@ aggregates, \code{by} and \code{having}, over columns of type \code{bool}, \code
 vocabulary function on those types. The rest is refused with an error
 of class \code{zuproof_unsupported_error}, which names what was refused: a
 \code{distinct}, \code{sort}, \code{limit} or \code{join} step, a window (\code{over()}), an
-\code{r()} expression, a column of another type, \code{cast()} of a \code{float64} to
+\code{r()} node not translated where no column holds it (a \code{by} key, a
+\code{having}), a column of another type, \code{cast()} of a \code{float64} to
 \code{string} (\code{zutable} writes a double's shortest digits, which the model
 does not), a \code{date_trunc()} unit other than \code{"year"}, \code{"quarter"},
 \code{"month"}, \code{"week"} and \code{"day"}, and \code{upper()} or \code{lower()} of a

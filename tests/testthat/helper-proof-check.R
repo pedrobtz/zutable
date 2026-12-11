@@ -157,3 +157,27 @@ plausible_output <- function(table) {
     "#zuproof end"
   )
 }
+
+# The axioms of `theorem` in check()'s project, as Lean.collectAxioms
+# finds them: the oracle of the report's list (test-axioms.R,
+# test-lean-as.R).
+project_axioms <- function(report, file, theorem) {
+  mod <- lean_module(report$query)
+  text <- c(
+    sprintf("import Checks.%s.%s", mod, file),
+    "open Lean Elab Command in",
+    "#eval show CommandElabM Unit from do",
+    sprintf(
+      "  for a in (\u2190 liftCoreM (Lean.collectAxioms `%s.%s)) do",
+      report$query,
+      theorem
+    ),
+    "    IO.println s!\"#axiom {a}\""
+  )
+  path <- file.path(report$project, "Oracle.lean")
+  write_utf8(text, path)
+  withr::defer(unlink(path))
+  out <- lake_run(report$toolchain, report$project, c("lean", "Oracle.lean"))
+  expect_identical(out$status, 0L)
+  sub("^#axiom ", "", grep("^#axiom ", out$output, value = TRUE))
+}

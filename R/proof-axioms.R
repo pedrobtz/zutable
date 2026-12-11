@@ -97,12 +97,13 @@ axioms_beyond_lean <- function(axioms) {
 }
 
 # The report's text for the axioms beyond Lean's own: each name, with its
-# meaning when zuproof declares it.
-axioms_describe <- function(axioms) {
+# meaning when zuproof declares it, `glosses` (named by axiom) adding the
+# meanings of a query's own axioms, its r() nodes'.
+axioms_describe <- function(axioms, glosses = character()) {
   if (!length(axioms)) {
     return("none beyond Lean's own")
   }
-  gloss <- unname(axioms_gloss[axioms])
+  gloss <- unname(c(axioms_gloss, glosses)[axioms])
   paste(
     ifelse(is.na(gloss), axioms, sprintf("%s (%s)", axioms, gloss)),
     collapse = ", "

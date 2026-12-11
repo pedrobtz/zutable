@@ -215,29 +215,6 @@ test_that("axioms_read() gives the set Lean.collectAxioms gives, on fixture proo
   expect_true("ZuProof.float64_exact" %in% sets[[7L]])
 })
 
-# The axioms of `theorem` in check()'s project, as Lean.collectAxioms
-# finds them: the oracle of the report's list.
-project_axioms <- function(report, file, theorem) {
-  mod <- lean_module(report$query)
-  text <- c(
-    sprintf("import Checks.%s.%s", mod, file),
-    "open Lean Elab Command in",
-    "#eval show CommandElabM Unit from do",
-    sprintf(
-      "  for a in (\u2190 liftCoreM (Lean.collectAxioms `%s.%s)) do",
-      report$query,
-      theorem
-    ),
-    "    IO.println s!\"#axiom {a}\""
-  )
-  path <- file.path(report$project, "Oracle.lean")
-  write_utf8(text, path)
-  withr::defer(unlink(path))
-  out <- lake_run(report$toolchain, report$project, c("lean", "Oracle.lean"))
-  expect_identical(out$status, 0L)
-  sub("^#axiom ", "", grep("^#axiom ", out$output, value = TRUE))
-}
-
 test_that("D16: design \u00a71's loss is proven never negative under float64_exact alone (Lean)", {
   local_check_env()
   s <- zutable::schema(desk = string, pnl_stress = float64, pnl_base = float64)

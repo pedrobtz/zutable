@@ -204,6 +204,12 @@ claim_form <- function(expr, call = NULL) {
     ))
   }
   for (a in form$args) {
+    if ("r" %in% claim_calls(a)) {
+      refuse(paste(
+        "a claim's condition or key is zutable's vocabulary alone; it",
+        "cannot call R with r() (design D15)"
+      ))
+    }
     agg <- claim_aggregates(a)
     if (length(agg)) {
       refuse(sprintf(
@@ -216,6 +222,15 @@ claim_form <- function(expr, call = NULL) {
     }
   }
   form
+}
+
+# The names of the functions an expression calls.
+claim_calls <- function(e) {
+  if (!is.call(e)) {
+    return(character())
+  }
+  head <- if (is.symbol(e[[1L]])) as.character(e[[1L]]) else character()
+  c(head, unlist(lapply(as.list(e)[-1L], claim_calls)))
 }
 
 # The aggregates of zutable's vocabulary an expression calls.

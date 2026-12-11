@@ -107,19 +107,94 @@ test_that("a step the model does not have yet is refused, naming its kind", {
   expect_identical(cnd$kind, "join")
 })
 
-test_that("a window or an r() expression is refused, naming its kind", {
+test_that("a window is refused, naming its kind", {
   s <- translate_schemas()$core
   cnd <- expect_error(
     lean_source(function(x) x[, .(w = over(sum(v), by = g))], s),
     class = "zuproof_unsupported_error"
   )
   expect_identical(cnd$kind, "window")
-  cnd <- expect_error(
-    lean_source(function(x) x[, .(w = r(nchar(g), int32))], s),
-    class = "zuproof_unsupported_error"
+})
+
+test_that("an r() node Lean does not model is an axiom of its whole columns (D18)", {
+  utf8_session()
+  s <- translate_schemas()$core
+  # Whole columns of the step's input, per group inside an aggregate, the
+  # same R code once, and a check that reads the node.
+  counted <- function(x) {
+    x[
+      r(seq_along(v), int32) > 1L,
+      .(g, w = r(nchar(g), int32) + v, k = r(nchar(g), int32))
+    ][,
+      .(s = sum(r(seq_along(w), int32)), n = count()),
+      by = g
+    ]
+  }
+  expect_snapshot(cat(lean_source(counted, s)))
+  tr <- lean_translate(zutable::zt_plan(counted, s), "counted")
+  expect_identical(
+    vapply(tr$rnodes, `[[`, "", "name"),
+    c("r1", "r2", "r3")
   )
-  expect_identical(cnd$kind, "r")
-  expect_match(conditionMessage(cnd), "r(nchar(g))", fixed = TRUE)
+  expect_identical(
+    vapply(tr$rnodes, `[[`, "", "text"),
+    c("r(seq_along(v), int32)", "r(nchar(g), int32)", "r(seq_along(w), int32)")
+  )
+})
+
+test_that("an r() node Lean does not model is refused where no column holds it", {
+  s <- translate_schemas()$core
+  refused <- list(
+    by = function(x) x[, .(n = count()), by = .(k = r(nchar(g), int32))],
+    outside = function(x) x[, .(m = r(length(g), int32), n = count()), by = g],
+    having = function(x) {
+      x[, .(n = count()), by = g, having = r(length(n), int32) > 1L]
+    }
+  )
+  for (name in names(refused)) {
+    cnd <- expect_error(
+      lean_source(refused[[name]], s),
+      class = "zuproof_unsupported_error",
+      label = name
+    )
+    expect_identical(cnd$kind, "r", label = name)
+    expect_match(conditionMessage(cnd), "r(", fixed = TRUE, label = name)
+  }
+})
+
+test_that("a level 3 body translates like a plan expression", {
+  utf8_session()
+  s <- translate_schemas()$float64
+  gain <- function(x, y) ifelse(y - x > 0, y - x, 0)
+  tally <- function(i, j) i * 2L + j
+  derived <- function(x) {
+    x[, .(
+      d = r(gain(x, y), float64),
+      t = r(tally(i, j), int32),
+      m = r(gain(y = x, x = y), float64)
+    )]
+  }
+  inline <- function(x) {
+    x[, .(
+      d = ifelse(y - x > 0, y - x, 0),
+      t = i * 2L + j,
+      m = ifelse(x - y > 0, x - y, 0)
+    )]
+  }
+  src <- lean_source(derived, s)
+  expect_snapshot(cat(src))
+  # The oracle: the same expressions written in the query itself. Only
+  # the query's name differs.
+  expect_identical(
+    gsub("derived", "inline", src, fixed = TRUE),
+    lean_source(inline, s)
+  )
+  tr <- lean_translate(
+    zutable::zt_plan(derived, s),
+    "derived",
+    env = environment()
+  )
+  expect_identical(vapply(tr$rnodes, `[[`, 0L, "level"), c(3L, 3L, 3L))
 })
 
 test_that("a call, cast, unit or type outside the model is refused, naming it", {

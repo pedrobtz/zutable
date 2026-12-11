@@ -362,8 +362,8 @@ file is UTF-8; a date as `ZuProof.Date.mk` of its days. The source is the
 same in every locale and under any `options()`.
 
 Refused with `zuproof_unsupported_error`, naming what: the steps
-`distinct`, `sort`, `limit` and `join` (Stage 6), windows and `r()`
-expressions (Stage 5b), a column of a type outside the model,
+`distinct`, `sort`, `limit` and `join` (Stage 6), windows, an `r()`
+node where no column holds it (§5.6), a column of a type outside the model,
 `cast(x, string)` of a `float64` (§5.1), a
 `date_trunc()` unit the model lacks, `upper()` and `lower()` of a constant
 beyond ASCII, and `%in%` with `NA` in its set. A plan of another version
@@ -563,6 +563,73 @@ The user can say how much Lean should know about it, at three levels:
 
 The RFC's roxygen tag, `@lean Risk.loss`, is not in 0.1.0 (D22).
 
+Built 2026-12-11 (Stage 5b):
+
+- A node `r(g(a1, ...), type)` is read at level 2 when `g` is a name
+  that, in the query's environment, is the very function `lean_as()`
+  recorded under it; at level 3 when it is another closure whose
+  arguments are all bare columns and whose body `zutable` plans as one
+  vocabulary expression of the node's type on them; otherwise at level
+  1. A `lean_as()` function called on other than its signature's
+  columns, or declared another type, is a `zuproof_type_error`.
+- Level 1 is `axiom <query>.r<k> : List (Option A1) -> ... -> List
+  (Option T)`, one per R code and types, and `<query>.Exact.r<k>` on the
+  exact reading. A row reads it at its position (`ZuProof.rCell`, with
+  `filterIdx`, `projectIdx` and `guardIdx`, and `grp.mapIdx` inside an
+  aggregate), one value recycled as `zutable` recycles it. The query's
+  declarations are then `noncomputable`. Where no column holds the node
+  it is refused, `zuproof_unsupported_error` of kind `"r"`: a `by` key,
+  a group-level expression outside an aggregate's argument (`having`).
+  A claim or assumption calling `r()` is a `zuproof_claim_error` (D15).
+- Level 2 is `opaque <query>.R.<f> : type_of% @Def := @Def` with
+  `axiom <query>.R.<f>_eq : @R.<f> = @Def`, so `#print axioms` names
+  the translation and Plausible still runs the query; the automatic
+  script unfolds `R.<f>_eq` and `Def`. A query with a level-2 node needs
+  `check(lean = )`, and `check()` refuses one without
+  (`zuproof_type_error`).
+- Level 3 is tested by the same differential test as level 2, against
+  its body read as vocabulary, beyond what level 3 above says. Reason:
+  the node runs R's own functions, which are not `zutable`'s
+  vocabulary: this section's `ifelse(y - x > 0, y - x, 0)` is `NA` in R
+  where `zutable`'s `ifelse()` gives `NaN` (its `NaN > 0` is `TRUE`), and
+  `v + 1L` past the `int32` limit is `NA` in R and a value error in
+  `zutable`. A proof about the body read as vocabulary would be about
+  another function, so a difference stops `check()` as it does at level
+  2, and the example above, on a `float64` column, is stopped at `NaN`:
+  its translation is `lean_as()`'s, whose definition says what R gives
+  there.
+- The differential test (D21) is one Lean file per query,
+  `Checks/Q<md5>/Diff.lean`, run before any proof: one test per function
+  and signature, its inputs drawn by `ZuProof.Differential` (the edge
+  grid crossed, last argument fastest, cut at 10000, then random bits
+  from `check()`'s seed, `NA` one time in sixteen, strings of up to four
+  code points), its outputs and a `fail` flag where the definition gives
+  no value `zutable` could hold. R runs the function through `zutable`'s
+  own `r()` on the whole column, in order and reversed, and compares
+  (`diff_same()`). The file also checks that a `float64` definition
+  takes `Rat`. A function R fails on is a `zuproof_translation_error`
+  too, and so is a definition Lean cannot evaluate.
+- The user's directory is the Lake library `User`: `srcDir` its absolute
+  path, `roots` its top-level module names. The query's file imports
+  every module of it except `Proofs/` (Stage 7's hand proofs, which
+  import the generated claims), hidden files and directories, and a
+  top-level `lakefile.lean`. Refused (`zuproof_type_error`): a path that
+  is not an existing directory, a directory with no module, a module
+  path part that is not an ASCII Lean identifier, and a root of Lean's,
+  Plausible's or zuproof's own (`Checks`, `ZuProof`, `Plausible`,
+  `Init`, `Lean`, `Std`, `Lake`, `Golden`, `Test`, `GenGolden`). The
+  generated modules Stage 7's proofs import are
+  `Checks.Q<md5 of the query's name>.Query` and `.Claims`. A new user
+  directory alone does not make Lake resolve the dependencies again.
+- Tier 2 in R (D19): `Checks/Q<md5>/Sample.lean` draws `tests` tables
+  with Plausible's generators, from the seed and at the sizes Plausible
+  tries a claim on (`ZuProof.Sample.tables`). R discards a table an
+  assumption fails on, runs the query in `zutable` (a value error is no
+  result, and fails no claim, as in Lean's tests), and judges the claim
+  with `claim_eval()`. A counterexample is shrunk by dropping rows while
+  the claim still fails; the status is `unknown` when no table met the
+  assumptions.
+
 ### 5.7 The report and its axioms
 
 For every proven claim `zuproof` runs Lean's `#print axioms` and lists
@@ -652,6 +719,13 @@ UTF-8.
 - **Inputs outside the schema.** `zutable` enforces schemas, including
   NOT NULL, before planning. Claims hold for every input that passes,
   which is every input `zutable` accepts.
+- **`r()` nodes.** A level-1 node is an axiom of its whole columns, so
+  a proof holds for every function R could compute there, including one
+  that depends on row order or on the rows of other groups (D18). A
+  level-2 or level-3 translation is tested on 10000 inputs, not proven:
+  a function that differs from its translation on inputs the test does
+  not draw makes a proof about it wrong, and the report names its axiom
+  (Stage 5b).
 - **Hypotheses.** A claim proven under `assume()` holds only where the
   assumption does. `zuproof` can emit a runtime check for each hypothesis
   (Q4).

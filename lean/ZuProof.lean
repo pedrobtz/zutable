@@ -2,8 +2,10 @@ import ZuProof.Types
 import ZuProof.Float64
 import ZuProof.Row
 import ZuProof.Table
+import ZuProof.RNode
 import ZuProof.Zt
 import ZuProof.Lemmas
 import ZuProof.Tactic
 import ZuProof.RSource
 import ZuProof.Sample
+import ZuProof.Differential
