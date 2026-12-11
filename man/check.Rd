@@ -129,6 +129,14 @@ Lean cannot run an axiom. Such a claim is never proven by a test, and
 the report notes "tested in zutable; r() not modelled".
 }
 
+\section{Two queries}{
+
+A \code{\link[=same]{same()}} or \code{\link[=same_total]{same_total()}} claim about \code{q} compares it with a second
+query, translated beside it on the same input tables. Its proof, tests
+and counterexample are those of a claim, the counterexample run through
+\code{zutable} with both queries.
+}
+
 \examples{
 \dontrun{
 library(zutable)
@@ -141,5 +149,6 @@ check(by_desk, schema(desk = string, pnl = int32))
 }
 }
 \seealso{
-\code{\link[=claim]{claim()}} and \code{\link[=assume]{assume()}} to state what to check.
+\code{\link[=claim]{claim()}} and \code{\link[=assume]{assume()}} to state what to check, \code{\link[=same]{same()}} and
+\code{\link[=same_total]{same_total()}} to compare two queries.
 }

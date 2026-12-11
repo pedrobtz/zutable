@@ -123,10 +123,11 @@ lean_plan <- function(q, schema, call = NULL) {
 }
 
 # The Lean file of a translation (lean_translate()), importing the user's
-# modules `imports` (check(lean = )). A query whose r() nodes lean_as()
-# translates names their definitions, which the file says where it does
-# not import them.
-lean_file <- function(tr, imports = character()) {
+# modules `imports` (check(lean = )), with the lines `extra` after it (the
+# second queries of same() claims, check_others()). A query whose r()
+# nodes lean_as() translates names their definitions, which the file says
+# where it does not import them.
+lean_file <- function(tr, imports = character(), extra = character()) {
   defs <- unique(unlist(lapply(tr$rnodes, function(rec) {
     if (rec$level == 2L) rec$definition
   })))
@@ -146,7 +147,8 @@ lean_file <- function(tr, imports = character()) {
     "",
     "set_option linter.unusedVariables false",
     "",
-    tr$decls
+    tr$decls,
+    extra
   )
   paste0(paste(lines, collapse = "\n"), "\n")
 }
@@ -182,7 +184,21 @@ lean_file <- function(tr, imports = character()) {
 #   `env`, the query's environment, and with none every node is level 1;
 # - opaque: whether a node is level 1, an axiom, so that the query has no
 #   code to run and its declarations are in a `noncomputable section`.
-lean_translate <- function(plan, name, exact = FALSE, env = NULL) {
+#
+# `shared`, for the second query of same() and same_total() (design §5.4),
+# translates the plan in the namespace `<parent>.<name>`, nested in the
+# first query's, its inputs the first query's row structures: a list of
+# `parent`, the first query's namespace, and `inputs`, the structure of
+# each input (`Row<n>`) named by input. Those rows are marked `shared`,
+# their `struct` qualified; no structure or `exactRow<n>` is written for
+# them.
+lean_translate <- function(
+  plan,
+  name,
+  exact = FALSE,
+  env = NULL,
+  shared = NULL
+) {
   version <- if (is.list(plan)) plan$version
   if (!identical(version, 1L)) {
     zuproof_abort(
@@ -202,13 +218,16 @@ lean_translate <- function(plan, name, exact = FALSE, env = NULL) {
     zuproof_abort("plan", "the plan has no nodes")
   }
   ns <- lean_ident(name, "the query's name")
+  if (!is.null(shared)) {
+    ns <- paste0(shared$parent, ".", ns)
+  }
   rs <- r_nodes_new(env)
-  fl <- lean_reading(nodes, "float", rs)
+  fl <- lean_reading(nodes, "float", rs, shared)
   ex <- NULL
   refusal <- NULL
   if (isTRUE(exact) || lean_uses_float64(nodes)) {
     ex <- tryCatch(
-      lean_reading(nodes, "exact", rs),
+      lean_reading(nodes, "exact", rs, shared),
       zuproof_unsupported_error = function(cnd) {
         if (!identical(cnd$kind, "exact")) {
           stop(cnd)
@@ -221,6 +240,7 @@ lean_translate <- function(plan, name, exact = FALSE, env = NULL) {
   exact <- NULL
   exact_decls <- character()
   if (!is.null(ex)) {
+    own <- !vapply(fl$inputs, function(r) isTRUE(r$shared), NA)
     maps <- paste0("exact", vapply(fl$inputs, `[[`, "", "struct"))
     exact_decls <- c(
       "-- The exact reading (design D13, D16): the query over Rat, float64 read",
@@ -236,11 +256,17 @@ lean_translate <- function(plan, name, exact = FALSE, env = NULL) {
       "",
       "end Exact",
       "",
-      unlist(Map(lean_exact_map, fl$inputs, maps))
+      unlist(Map(lean_exact_map, fl$inputs[own], maps[own]))
     )
     exact <- list(
-      inputs = lapply(ex$inputs, lean_exact_struct),
-      result = lean_exact_struct(ex$result),
+      inputs = lapply(ex$inputs, function(r) {
+        if (isTRUE(r$shared)) r else lean_exact_struct(r)
+      }),
+      result = if (isTRUE(ex$result$shared)) {
+        ex$result
+      } else {
+        lean_exact_struct(ex$result)
+      },
       maps = maps
     )
   } else if (!is.null(refusal)) {
@@ -301,7 +327,12 @@ lean_translate <- function(plan, name, exact = FALSE, env = NULL) {
 # of the r() nodes' declarations, the structures, the steps and `query`,
 # the lines of `run`'s body (its checks and steps), the binders of `query`,
 # the entries called, and the row structures of the inputs and the result.
-lean_reading <- function(nodes, reading, rs = r_nodes_new(NULL)) {
+lean_reading <- function(
+  nodes,
+  reading,
+  rs = r_nodes_new(NULL),
+  shared = NULL
+) {
   st <- new.env(parent = emptyenv())
   st$entries <- list()
   st$reading <- reading
@@ -326,7 +357,17 @@ lean_reading <- function(nodes, reading, rs = r_nodes_new(NULL)) {
         sprintf("Node %d: a row of the input `%s`.", i, node$name),
         reading
       )
-      structs <- c(structs, rows[[i]]$decl)
+      own <- if (is.character(node$name)) shared$inputs[[node$name]]
+      if (is.null(own)) {
+        structs <- c(structs, rows[[i]]$decl)
+      } else {
+        rows[[i]]$struct <- paste0(
+          shared$parent,
+          if (identical(reading, "exact")) ".Exact." else ".",
+          own
+        )
+        rows[[i]]$shared <- TRUE
+      }
       inputs <- c(inputs, i)
       next
     }

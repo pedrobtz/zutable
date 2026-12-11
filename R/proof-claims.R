@@ -90,6 +90,178 @@ assume <- function(q, expr) {
   invisible(cl)
 }
 
+#' State that two queries give the same result
+#'
+#' `same(q1, q2)` claims that the queries `q1` and `q2` give the same rows,
+#' in the same order, for every input: the same columns, of the same types,
+#' with the same values, compared as [identical()] compares them (`NA` equal
+#' to `NA` and `NaN` to `NaN`, `-0` equal to `0`, `NA` not equal to `NaN`).
+#' `same_total(q1, q2, col)` claims that they give the same total of the
+#' column `col`: `zutable`'s `sum(col)` of each result, compared the same
+#' way.
+#'
+#' Both are claims about `q1`, recorded under the name it is passed by, as
+#' [claim()] records one: `check(q1, schema)` checks them, on input tables
+#' of that schema, which `q2` takes too. The claim's description is made
+#' from the call, as "same rows as q2" or "same total of col as q2", so a
+#' repeated call replaces the earlier one. `q2` is recorded as it is when
+#' `same()` is called.
+#'
+#' A proof is about the two queries' exact results. A random table on which
+#' `zutable` raises a value error in either query (an `int32` out of range)
+#' has no result to compare, and tests nothing, as for [claim()]. A
+#' counterexample is run through `zutable`, which gives the two queries
+#' different rows (or totals) on it.
+#'
+#' Refused, with an error of class `zuproof_claim_error`: queries that do
+#' not take the same arguments, and, by [check()], for `same()`, queries
+#' whose results have different columns. [check()] refuses an `r()` node in
+#' either query, with an error of class `zuproof_unsupported_error`.
+#'
+#' @param q1,q2 The queries: functions of the same input tables, each
+#'   passed by its name.
+#' @param col The column whose total is compared: a name, unquoted, or one
+#'   string. A column of both results, of a type `sum()` takes.
+#' @return The recorded claim, invisibly.
+#' @seealso [check()], which checks it; [claim()] for a claim about one
+#'   query.
+#' @export
+#' @examples
+#' library(zutable)
+#' by_desk <- function(positions) {
+#'   positions[pnl > 0L, .(total = sum(pnl)), by = desk]
+#' }
+#' by_desk_v2 <- function(positions) {
+#'   positions[, .(desk, pnl)][pnl > 0L, .(total = sum(pnl)), by = desk]
+#' }
+#' same(by_desk, by_desk_v2)
+#' same_total(by_desk, by_desk_v2, total)
+same <- function(q1, q2) {
+  claim_pair(
+    substitute(q1),
+    substitute(q2),
+    q1,
+    q2,
+    NULL,
+    sys.call(),
+    parent.frame()
+  )
+}
+
+#' @rdname same
+#' @export
+same_total <- function(q1, q2, col) {
+  call <- sys.call()
+  col <- substitute(col)
+  if (is.symbol(col)) {
+    col <- as.character(col)
+  }
+  if (!is.character(col) || length(col) != 1L || is.na(col) || !nzchar(col)) {
+    zuproof_abort(
+      "type",
+      "`col` is a column of both results: a name, or one string",
+      .call = call
+    )
+  }
+  claim_pair(
+    substitute(q1),
+    substitute(q2),
+    q1,
+    q2,
+    enc2utf8(col),
+    call,
+    parent.frame()
+  )
+}
+
+# Records same(q1, q2) (`col` NULL) or same_total(q1, q2, col) as a claim
+# about `q1`, of form "same" or "same_total", with the query `other` it
+# compares `q1` with.
+claim_pair <- function(e1, e2, q1, q2, col, call, env) {
+  name <- query_name(e1, call)
+  other <- query_name(e2, call)
+  claim_check_query(q1, call)
+  claim_check_query(q2, call)
+  text <- claim_text(call)
+  args1 <- names(formals(q1))
+  args2 <- names(formals(q2))
+  if (!identical(args1, args2)) {
+    zuproof_abort(
+      "claim",
+      sprintf(
+        "`%s` compares queries of the same inputs: %s takes (%s), %s takes (%s)",
+        text,
+        name,
+        paste(args1, collapse = ", "),
+        other,
+        paste(args2, collapse = ", ")
+      ),
+      claim = text,
+      .call = call
+    )
+  }
+  cl <- structure(
+    list(
+      query = name,
+      description = if (is.null(col)) {
+        sprintf("same rows as %s", other)
+      } else {
+        sprintf("same total of %s as %s", col, other)
+      },
+      text = text,
+      expr = call,
+      form = if (is.null(col)) "same" else "same_total",
+      args = list(),
+      env = env,
+      other = q2,
+      other_name = other,
+      col = col
+    ),
+    class = "zuproof_claim"
+  )
+  claims_store(name, "claims", cl)
+  invisible(cl)
+}
+
+# Whether a claim compares two queries: same() or same_total().
+claim_is_pair <- function(cl) cl$form %in% c("same", "same_total")
+
+# The query whose result is `q`'s total of `col`, as same_total() compares
+# it: `function(<q's arguments>) q(...)[, .(zuproof_total = sum(col))]`.
+claim_total <- function(q, col) {
+  env <- new.env(parent = environment(q) %||% globalenv())
+  assign(".zuproof_query", q, envir = env)
+  inner <- as.call(c(
+    list(as.name(".zuproof_query")),
+    lapply(names(formals(q)), as.name)
+  ))
+  f <- function() NULL
+  formals(f) <- formals(q)
+  body(f) <- substitute(
+    X[, .(zuproof_total = sum(COL))],
+    list(X = inner, COL = as.name(col))
+  )
+  environment(f) <- env
+  f
+}
+
+# Whether two zutable results are the same rows, as same() means it: the
+# same column names and each column identical(), so NA equals NA and NaN
+# equals NaN, -0 equals 0, and NA is not NaN.
+same_rows <- function(a, b) {
+  a <- as.data.frame(a)
+  b <- as.data.frame(b)
+  if (!identical(names(a), names(b)) || nrow(a) != nrow(b)) {
+    return(FALSE)
+  }
+  for (k in seq_along(a)) {
+    if (!identical(a[[k]], b[[k]])) {
+      return(FALSE)
+    }
+  }
+  TRUE
+}
+
 # The name a query is recorded under: the symbol it is passed by, or the
 # name after `pkg::`.
 query_name <- function(expr, call = NULL) {
@@ -460,15 +632,32 @@ claim_uses_float64 <- function(typed) {
 # - args: the input variables, `t1`;
 # - hyps: the hypotheses, each a Prop on the inputs: a NOT NULL column has
 #   no NA, and each assumption;
-# - claims: per claim, `form`, a Prop on `res`, and `statement`, the
-#   theorem: for every input meeting the hypotheses, the form holds on the
-#   query's exact result; `exact`, the same on the exact reading (design
-#   D13, D16), with its own params and hyps, or NULL; and `exact_refusal`,
-#   why a claim on a query with a float64 has no exact reading, or NULL;
+# - claims: per claim, `form`, a Prop on `res` (and `res2`, for a claim
+#   comparing two queries), and `statement`, the theorem: for every input
+#   meeting the hypotheses, the form holds on the query's exact result;
+#   `structs`, the row structures of the results the form takes;
+#   `results`, those results on the inputs (`(query t1)`); `runs`, the
+#   same as zutable runs them (`run t1`); `queries`, the definitions the
+#   script unfolds; `exact`, the same on the exact reading (design D13,
+#   D16), with its own params and hyps, its `structs`, `queries` and
+#   `applied`, the results on the inputs read exactly, or NULL; and
+#   `exact_refusal`, why a claim on a query with a float64 has no exact
+#   reading, or NULL;
 # - exact: the exact reading's params and hyps, or NULL;
 # - float64: whether a claim or assumption computes a float64, which
 #   check() gives an exact reading when the query has none.
-claims_lean <- function(q, schema, plan, tr, claims, assumptions) {
+#
+# `sides` gives, per claim, the two queries of a same() or same_total()
+# claim (check_sides()), and NULL for the others.
+claims_lean <- function(
+  q,
+  schema,
+  plan,
+  tr,
+  claims,
+  assumptions,
+  sides = list()
+) {
   ids <- vapply(tr$inputs, `[[`, 0L, "id")
   params <- sprintf(
     "(t%d : ZuProof.Table %s)",
@@ -531,7 +720,26 @@ claims_lean <- function(q, schema, plan, tr, claims, assumptions) {
     )
   }
   result <- sprintf("(query %s)", paste(args, collapse = " "))
-  out <- lapply(claims, function(cl) {
+  vars <- stats::setNames(args, vapply(tr$inputs, `[[`, "", "name"))
+  mapped <- if (!is.null(exact)) {
+    stats::setNames(sprintf("(%s.map %s)", args, tr$exact$maps), names(vars))
+  }
+  out <- lapply(seq_along(claims), function(i) {
+    cl <- claims[[i]]
+    if (claim_is_pair(cl)) {
+      sd <- if (i <= length(sides)) sides[[i]]
+      if (is.null(sd)) {
+        stop("claims_lean() needs the two queries of ", cl$text, call. = FALSE)
+      }
+      float64 <<- float64 ||
+        any(vapply(sd, function(x) lean_uses_float64(x$plan$nodes), NA))
+      p <- pair_lean(cl, sd, vars, mapped, exact, refusal)
+      if (!is.null(p$exact)) {
+        p$exact$statement <- statement(ex_params, ex_hyps, p$exact$concl)
+      }
+      p$statement <- statement(params, hyps, p$concl)
+      return(p)
+    }
     typed <- claim_typed(cl, q, schema, plan, "result")
     float64 <<- float64 || claim_uses_float64(typed)
     form <- claim_lean_form(cl, typed, tr$result, "res")$prop
@@ -550,7 +758,13 @@ claims_lean <- function(q, schema, plan, tr, claims, assumptions) {
         )$prop
         ex <- list(
           form = ex_form$prop,
-          statement = statement(ex_params, ex_hyps, ex_concl)
+          statement = statement(ex_params, ex_hyps, ex_concl),
+          structs = exact$result$struct,
+          queries = "Exact.query",
+          applied = sprintf(
+            "(Exact.query %s)",
+            paste(mapped, collapse = " ")
+          )
         )
       }
     }
@@ -558,6 +772,10 @@ claims_lean <- function(q, schema, plan, tr, claims, assumptions) {
       claim = cl,
       form = form,
       statement = statement(params, hyps, concl),
+      structs = tr$result$struct,
+      results = result,
+      runs = sprintf("run %s", paste(args, collapse = " ")),
+      queries = "query",
       exact = ex,
       exact_refusal = ex_refusal
     )
@@ -570,6 +788,128 @@ claims_lean <- function(q, schema, plan, tr, claims, assumptions) {
     exact = if (!is.null(exact)) list(params = ex_params, hyps = ex_hyps),
     float64 = float64
   )
+}
+
+# The Lean pieces of a same() or same_total() claim `cl` (design §5.4) on
+# its two queries `sd` (check_sides()), as claims_lean() lists them, with
+# `concl` the conclusion of its statement. The form says the two results
+# are the same rows: each row as a list of `ZuProof.Key`, a float64 by
+# `Zt.key64` (identical()'s equality: NaN with NaN, -0 with 0) on Float,
+# as the rational on the exact reading. `vars` and `mapped` are the
+# inputs, and the inputs read exactly, named by input; `exact` and
+# `refusal`, the first query's exact reading or why it has none.
+pair_lean <- function(cl, sd, vars, mapped, exact, refusal) {
+  res <- c("res", "res2")
+  rows <- lapply(sd, function(x) x$tr$result)
+  pair_columns(cl, sd, rows)
+  call <- function(x, query, args) {
+    sprintf(
+      "(%s%s %s)",
+      x$prefix,
+      query,
+      paste(args[vapply(x$tr$inputs, `[[`, "", "name")], collapse = " ")
+    )
+  }
+  structs <- unname(mapply(pair_struct, sd, rows))
+  results <- vapply(sd, call, "", query = "query", args = vars)
+  ex <- NULL
+  ex_refusal <- refusal
+  if (is.null(ex_refusal)) {
+    ex_refusal <- Find(
+      Negate(is.null),
+      lapply(sd, function(x) x$tr$exact_refusal)
+    )
+  }
+  if (!is.null(exact) && is.null(ex_refusal)) {
+    ex_rows <- lapply(sd, function(x) x$tr$exact$result)
+    ex_structs <- unname(mapply(pair_struct, sd, ex_rows))
+    ex <- list(
+      form = pair_form(ex_rows, ex_structs, res, "exact"),
+      concl = pair_form(
+        ex_rows,
+        ex_structs,
+        vapply(sd, call, "", query = "Exact.query", args = vars),
+        "exact"
+      ),
+      structs = ex_structs,
+      queries = paste0(vapply(sd, `[[`, "", "prefix"), "Exact.query"),
+      applied = vapply(sd, call, "", query = "Exact.query", args = mapped)
+    )
+  }
+  list(
+    claim = cl,
+    form = pair_form(rows, structs, res, "float"),
+    concl = pair_form(rows, structs, results, "float"),
+    structs = structs,
+    results = results,
+    runs = vapply(
+      sd,
+      function(x) {
+        sprintf(
+          "%srun %s",
+          x$prefix,
+          paste(vars[vapply(x$tr$inputs, `[[`, "", "name")], collapse = " ")
+        )
+      },
+      ""
+    ),
+    queries = paste0(vapply(sd, `[[`, "", "prefix"), "query"),
+    exact = ex,
+    exact_refusal = ex_refusal
+  )
+}
+
+# A side's result structure, named from the first query's namespace: a row
+# of an input it shares is already qualified.
+pair_struct <- function(x, row) {
+  if (isTRUE(row$shared)) row$struct else paste0(x$prefix, row$struct)
+}
+
+# same() compares results of the same columns, of the same types.
+pair_columns <- function(cl, sd, rows) {
+  cols <- lapply(rows, function(r) paste(names(r$types), r$types))
+  if (!identical(cols[[1L]], cols[[2L]])) {
+    zuproof_abort(
+      "claim",
+      sprintf(
+        paste(
+          "`%s` compares results of the same columns, but %s gives (%s)",
+          "and %s gives (%s)"
+        ),
+        cl$text,
+        cl$query,
+        paste(cols[[1L]], collapse = ", "),
+        cl$other_name,
+        paste(cols[[2L]], collapse = ", ")
+      ),
+      claim = cl$text
+    )
+  }
+}
+
+# `(res.map fun (r : S1) => [keys]) = (res2.map fun (r : S2) => [keys])`.
+pair_form <- function(rows, structs, res, reading) {
+  sides <- vapply(
+    seq_along(rows),
+    function(k) {
+      row <- rows[[k]]
+      keys <- sprintf("ZuProof.Key.%s r.%s", row$types, row$fields)
+      fl <- row$types == "float64"
+      keys[fl] <- if (identical(reading, "exact")) {
+        sprintf("ZuProof.Key.exact r.%s", row$fields[fl])
+      } else {
+        sprintf("ZuProof.Key.float64 (ZuProof.Zt.key64 r.%s)", row$fields[fl])
+      }
+      sprintf(
+        "(%s.map fun (r : %s) => (%s : List ZuProof.Key))",
+        res[[k]],
+        structs[[k]],
+        paste0("[", paste(keys, collapse = ", "), "]")
+      )
+    },
+    ""
+  )
+  paste(sides, collapse = " = ")
 }
 
 # A claim evaluated by zutable on a table `x` (a zutable): isTRUE() of its
