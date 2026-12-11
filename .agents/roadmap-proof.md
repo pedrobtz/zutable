@@ -1,8 +1,9 @@
 # zuproof: roadmap
 
 Status: draft 2026-12-10. Implements [design.md](design.md).
-Target: v0.1.0, the first release: on r-universe first, then CRAN once
-`zutable` is there (see [Stage 10](#stage-10--v010-readiness)).
+Target: v0.1.0, the first release: on r-universe only, since `zutable` is
+not on CRAN and `Remotes:` stays; CRAN once `zutable` is there (see
+[Stage 10](#stage-10--v010-readiness)).
 Tracking: [v0.1.0 (#1)](https://github.com/pedrobtz/zuproof/issues/1), with
 one sub-issue per stage.
 
@@ -823,6 +824,25 @@ vignette runs what it can without a toolchain.
 
 - A full-profile r-actions run green on the merge commit.
 
+**Deviations.**
+
+- `zutable` is not on CRAN (2026-12-11), so `Remotes: pedrobtz/zutable`
+  stays and 0.1.0 goes to r-universe only; CRAN waits for `zutable`.
+- `ZuProof` is pinned by commit, not by tag
+  ([D28](design.md#11-decisions)): the portfolio's rules forbid a stage to
+  tag. `zuproof_lean_rev` in `R/check.R` is `9c008a9` (Stage 9's merge,
+  whose `lean/` this stage does not change). Two tests were added, in
+  `test-toolchain.R`: the pinned commit's `lean/` is the checkout's
+  (`git diff`, run in `lean.yaml`, which now clones the whole history;
+  seen failing with a commit whose `lean/Golden/Vocab.lean` differs, and
+  with a commit that does not exist), and `check()`'s lakefile resolves
+  to the pinned commit from GitHub (`lake update`, a Lean test needing the
+  network; seen failing with a commit that does not exist).
+- [#27](https://github.com/pedrobtz/zuproof/issues/27) (`same()` of a
+  filter moved across a join is never proven) is deferred to
+  [After 0.1.0](#after-010): such a claim is tested, never wrongly
+  proven or refuted.
+
 **Design.** [§5.8](design.md#58-running-lean-from-r) and
 [D6](design.md#11-decisions).
 
@@ -871,6 +891,11 @@ vignette runs what it can without a toolchain.
 - [§12](design.md#12-open-questions) Q2 (`zusmt` as a second checker), Q3
   (Lean names in `zt_vocab`), Q4 (runtime checks for `assume()`) and Q7
   (lineage proofs).
+- [#27](https://github.com/pedrobtz/zuproof/issues/27): `same()` of a
+  filter moved across a join is tested, never proven; the model lacks the
+  lemmas that a filter on one input's columns commutes with the join. A
+  gap in what the automatic script proves, not a wrong result, so it does
+  not hold up 0.1.0.
 
 ## Blocking open questions
 
