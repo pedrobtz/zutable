@@ -52,7 +52,9 @@ the properties you claim about its result there.
   `Proof.«description»` from `Proofs/<q>.lean` in your directory, writing
   nothing there. A proof Lean no longer accepts, because the query or an
   assumption changed, is reported `broken`, and the claim is tested
-  instead.
+  instead. Proofs by hand are for a query whose name is a plain Lean
+  identifier of at most 236 characters; `check()` checks a query of a
+  longer name too, without them.
 * `check(timeout = )` limits each proof and each test, in seconds. A proof
   stopped there is not proven and the claim is tested; a test stopped there
   gives `unknown`.

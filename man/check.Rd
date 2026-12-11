@@ -118,8 +118,9 @@ proof by hand may prove instead. The guillemets may be left out of a
 description that is a plain identifier, such as \code{nonneg}.
 
 Only a query whose name is a plain Lean identifier (ASCII letters,
-digits and \verb{_}, from a letter, and not a Lean keyword) can have proofs
-by hand: \code{loss_by_desk}, not \code{loss.by.desk}. \code{check()} writes nothing in
+digits and \verb{_}, from a letter, and not a Lean keyword) of at most 236
+characters, so that Lean's build files of \verb{Proofs/<q>.lean} can be named
+after it, can have proofs by hand: \code{loss_by_desk}, not \code{loss.by.desk}. \code{check()} writes nothing in
 \code{lean}: it writes the statements in its own project, and regenerates
 them on every check, never the proofs.
 

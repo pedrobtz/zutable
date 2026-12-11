@@ -49,8 +49,9 @@
 #' description that is a plain identifier, such as `nonneg`.
 #'
 #' Only a query whose name is a plain Lean identifier (ASCII letters,
-#' digits and `_`, from a letter, and not a Lean keyword) can have proofs
-#' by hand: `loss_by_desk`, not `loss.by.desk`. `check()` writes nothing in
+#' digits and `_`, from a letter, and not a Lean keyword) of at most 236
+#' characters, so that Lean's build files of `Proofs/<q>.lean` can be named
+#' after it, can have proofs by hand: `loss_by_desk`, not `loss.by.desk`. `check()` writes nothing in
 #' `lean`: it writes the statements in its own project, and regenerates
 #' them on every check, never the proofs.
 #'

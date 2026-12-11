@@ -91,6 +91,40 @@ test_that("a hand proof's module is the query's name when it is a plain Lean ide
   }
 })
 
+test_that("a name too long for Lake's build files of its module is not plain (#39)", {
+  # Lake writes `<name>.olean.private.hash` for the alias and the proof
+  # file, 19 bytes beyond the name, and a file name has at most 255.
+  expect_identical(hand_name_max, 255L - nchar(".olean.private.hash"))
+  for (n in c(1L, hand_name_max - 1L, hand_name_max)) {
+    expect_true(hand_plain(strrep("z", n)), label = n)
+  }
+  for (n in c(hand_name_max + 1L, 250L, 251L, 10000L)) {
+    expect_false(hand_plain(strrep("z", n)), label = n)
+  }
+  # So check() writes no alias for one: the file name would be too long
+  # at 251 (`<name>.lean`), and Lake's would be from 237 on.
+  project <- withr::local_tempdir()
+  for (n in c(hand_name_max + 1L, 250L, 251L)) {
+    expect_null(hand_alias_write(project, strrep("z", n), "Qabc"), label = n)
+  }
+  expect_false(dir.exists(file.path(project, "Checks")))
+  at <- hand_alias_write(project, strrep("z", hand_name_max), "Qabc")
+  expect_identical(basename(at), paste0(strrep("z", hand_name_max), ".lean"))
+  expect_true(file.exists(at))
+  # A description has no such limit: a long plain one is still found bare
+  # in a proof file.
+  long <- strrep("d", 300L)
+  expect_true(hand_mentions(
+    sprintf("theorem Proof.%s : Claim.%s := by", long, long),
+    long
+  ))
+  # Nor is a proof file read for a long query name.
+  expect_null(hand_file(
+    list(dir = project, proofs = paste0("Proofs.", strrep("z", 251L))),
+    strrep("z", 251L)
+  ))
+})
+
 test_that("Claims.lean declares each claim's statement as Claim.<description>, and its exact reading's", {
   withr::defer(claims_clear())
   loss_by_desk <- risk_query()
@@ -718,6 +752,43 @@ test_that("a hand proof on the exact reading lists float64_exact, and a sorry li
     out[[grep(odd, out, fixed = TRUE) + 1L]],
     "    axioms: sorryAx"
   )
+})
+
+test_that("a query name at Lake's limit has hand proofs, one beyond it none, and 251 characters check (#39, Lean)", {
+  local_check_env()
+  query <- function(x) x[v > 0L, .(v)]
+  at <- strrep("z", hand_name_max)
+  beyond <- strrep("z", hand_name_max + 1L)
+  long <- strrep("y", 251L)
+  proof <- c("theorem Proof.pos : Claim.pos := by", "  sorry")
+  dir <- local_proofs(stats::setNames(
+    list(proof_file(at, proof), proof_file(beyond, proof)),
+    c(at, beyond)
+  ))
+  run <- function(name, lean = NULL) {
+    assign(name, query)
+    eval(substitute(
+      claim(N, "pos", all(v > 0L)),
+      list(N = as.name(name))
+    ))
+    eval(substitute(
+      check(N, zutable::schema(v = int32), seed = 1L, tests = 5L, lean = L),
+      list(N = as.name(name), L = lean)
+    ))
+  }
+  # At the limit: proven by hand, with sorry.
+  r <- run(at, dir)
+  expect_identical(r$claims[[1L]]$hand$status, "proven")
+  expect_identical(axioms_beyond_lean(r$claims[[1L]]$axioms), "sorryAx")
+  # One beyond: no hand proof is read, and the script proves the claim.
+  r <- run(beyond, dir)
+  expect_identical(unname(r$status), "proven")
+  expect_null(r$claims[[1L]]$hand)
+  expect_null(r$proofs)
+  expect_false(file.exists(file.path(r$project, "Checks", paste0(beyond, ".lean"))))
+  # 251 characters, no lean directory: check() works, as for any name.
+  r <- run(long)
+  expect_identical(unname(r$status), "proven")
 })
 
 test_that("a broken hand proof of a claim that became false: the counterexample replays (Lean)", {
