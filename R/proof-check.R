@@ -51,7 +51,9 @@
 #' Only a query whose name is a plain Lean identifier (ASCII letters,
 #' digits and `_`, from a letter, and not a Lean keyword) of at most 236
 #' characters, so that Lean's build files of `Proofs/<q>.lean` can be named
-#' after it, can have proofs by hand: `loss_by_desk`, not `loss.by.desk`. `check()` writes nothing in
+#' after it, can have proofs by hand: `loss_by_desk`, not `loss.by.desk`.
+#' On Windows, where a whole path has at most 260 characters, a long name
+#' passes that limit sooner, and its proof is reported broken. `check()` writes nothing in
 #' `lean`: it writes the statements in its own project, and regenerates
 #' them on every check, never the proofs.
 #'

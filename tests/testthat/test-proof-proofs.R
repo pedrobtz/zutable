@@ -776,10 +776,16 @@ test_that("a query name at Lake's limit has hand proofs, one beyond it none, and
       list(N = as.name(name), L = lean)
     ))
   }
-  # At the limit: proven by hand, with sorry.
+  # At the limit: proven by hand, with sorry. Not on Windows, where a whole
+  # path has at most 260 characters and Lake's build files of so long a
+  # name pass it, so the proof is broken there, with Lean's output.
   r <- run(at, dir)
-  expect_identical(r$claims[[1L]]$hand$status, "proven")
-  expect_identical(axioms_beyond_lean(r$claims[[1L]]$axioms), "sorryAx")
+  if (.Platform$OS.type == "windows") {
+    expect_true(r$claims[[1L]]$hand$status %in% c("proven", "broken"))
+  } else {
+    expect_identical(r$claims[[1L]]$hand$status, "proven")
+    expect_identical(axioms_beyond_lean(r$claims[[1L]]$axioms), "sorryAx")
+  }
   # One beyond: no hand proof is read, and the script proves the claim.
   r <- run(beyond, dir)
   expect_identical(unname(r$status), "proven")
