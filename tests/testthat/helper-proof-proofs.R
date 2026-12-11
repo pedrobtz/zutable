@@ -11,9 +11,14 @@ risk_schema <- function() {
 # path with a space and, in a UTF-8 session, a letter beyond ASCII: a copy
 # of tests/testthat/fixtures/proofs (Proofs/loss_by_desk.lean, the hand
 # proof of "no desk is NA"), or, given `proofs`, a directory whose
-# Proofs/<name>.lean holds each element's lines. Removed when the calling
-# test ends.
-local_proofs <- function(proofs = NULL, env = parent.frame()) {
+# Proofs/<name>.lean holds each element's lines; `modules`, other modules
+# beside Proofs/, each element's lines at its name's path (`Risk/Util`).
+# Removed when the calling test ends.
+local_proofs <- function(
+  proofs = NULL,
+  modules = list(),
+  env = parent.frame()
+) {
   pattern <- if (isTRUE(l10n_info()[["UTF-8"]])) {
     "hand proofs é "
   } else {
@@ -34,7 +39,24 @@ local_proofs <- function(proofs = NULL, env = parent.frame()) {
       )
     }
   }
+  for (name in names(modules)) {
+    path <- file.path(dir, paste0(name, ".lean"))
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+    write_utf8(paste0(paste(modules[[name]], collapse = "\n"), "\n"), path)
+  }
   dir
+}
+
+# A module of the user's that overrides `<` on Int (#37): every pair
+# compares as less, decidably so.
+int_lt_override <- function() {
+  c(
+    "instance (priority := high) userIntLT : LT Int := ⟨fun _ _ => True⟩",
+    paste(
+      "instance (priority := high) userIntLTDec (a b : Int) :",
+      "Decidable (a < b) := isTrue trivial"
+    )
+  )
 }
 
 # The lines of a hand proof file for the query `query`: its import, then

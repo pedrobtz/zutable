@@ -708,25 +708,32 @@ Built 2026-12-11 (Stage 7, D27), in `R/proofs.R` and `ZuProof.Hand`:
   ["Proofs.+"]`, beside `User`; a directory with only `Proofs/` is a
   valid `lean`, and a file under `Proofs/` whose name is not a module's
   is left out.
-- A claim with a hand proof goes to it before tier 1. `Hands.lean`
-  imports the claims and `Proofs.<query>`, and prints per claim what
-  `ZuProof.Hand.probe` finds: no `Proof.«<description>»`, or one whose
-  type is the statement (by `isDefEq`), the exact reading's, or neither.
-  The probe only chooses what is built next: `HandN.lean`, `theorem
-  claimN_hand : <the statement as generated now> := Proof.«…»`, or
-  `HandExactN.lean`, `claimN_exact_all := Proof.«…»` then
-  `claimN_exact_holds` through `exactRow<n>`, as `ExactN` does. Lean's
-  kernel checks it, and its `#print axioms` is the report's list.
-- When `Hands.lean` does not build, its import of the file failed, and
-  Lean cannot say which claims the file proves: a claim whose name the
-  file holds, outside comments (`«<description>»`, or a plain description
-  as an identifier), is broken; the others go to tier 1.
+- A claim with a hand proof goes to it before tier 1. `check()` builds
+  `Proofs.<query>`, then asks Lean's kernel, through `zuproof_kernel`
+  (D35), per claim: no `Proof.«<description>»`, or the kernel adds
+  `<the statement as generated now> := Proof.«…»`, or else the exact
+  reading's `Claim.«…».exact := Proof.«…»`, or neither (its type is
+  another, or the kernel refuses it otherwise). A proof on the exact
+  reading is carried to every input of the query by `LiftN.lean`, which
+  imports the claims alone: `claimN_exact_lift (claimN_exact_all :
+  Claim.«…».exact) : <claimN_exact_holds's statement>`, which the kernel
+  applies to the user's theorem. (Until D35, a probe, `ZuProof.Hand`,
+  chose a `HandN.lean` or `HandExactN.lean` to build, and its `#print
+  axioms` was the report's list.)
+- When the file does not build, Lean cannot say which claims it proves:
+  a claim whose name the file holds, outside comments
+  (`«<description>»`, or a plain description as an identifier), is
+  broken; the others go to tier 1. So when the kernel's check of the file
+  runs past the time limit.
 - The report prints "proven by hand", or "broken" with why (`build`, the
   file does not build; `type`, the theorem's type is not the statement;
-  `check`, Lean does not accept it as a proof of the statement;
-  `stopped`, at the time limit), the first lines of Lean's error, and
-  what tier 2 found. A hand proof stopped at the limit is `"hand"` in the
-  claim's `stopped`; so is a file whose build reached it.
+  `check`, Lean's kernel does not accept it as a proof of the statement;
+  `axioms`, it rests on an axiom `check()` does not accept, D37;
+  `kernel`, Lean's kernel does not accept a module of the user's it rests
+  on when it replays it, D36; `stopped`, at the time limit), the first
+  lines of Lean's error, and what tier 2 found. A hand proof stopped at
+  the limit is `"hand"` in the claim's `stopped`; so is a file whose build
+  reached it.
 
 ### 5.6 User translations for r() nodes
 
@@ -734,7 +741,7 @@ An `r(f(x), type)` node calls a function the vocabulary does not cover.
 The user can say how much Lean should know about it, at three levels:
 
 1. **Opaque (default).** `f` becomes a Lean `axiom` of the declared
-   type, so `#print axioms` names it. It is a function of the whole
+   type, so the report's axioms name it. It is a function of the whole
    column, and of the group's column inside an aggregate, not of a row,
    because `zutable` evaluates `r()` that way (D18). Claims that do not
    depend on its values, such as one row per key, can still be proven;
@@ -780,7 +787,7 @@ Built 2026-12-11 (Stage 5b):
   a group-level expression outside an aggregate's argument (`having`).
   A claim or assumption calling `r()` is a `zuproof_claim_error` (D15).
 - Level 2 is `opaque <query>.R.<f> : type_of% @Def := @Def` with
-  `axiom <query>.R.<f>_eq : @R.<f> = @Def`, so `#print axioms` names
+  `axiom <query>.R.<f>_eq : @R.<f> = @Def`, so the report's axioms name
   the translation and Plausible still runs the query; the automatic
   script unfolds `R.<f>_eq` and `Def`. A query with a level-2 node needs
   `check(lean = )`, and `check()` refuses one without
@@ -831,13 +838,15 @@ Built 2026-12-11 (Stage 5b):
 
 ### 5.7 The report and its axioms
 
-For every proven claim `zuproof` runs Lean's `#print axioms` and lists
-every axiom it prints except Lean's own three, `propext`,
-`Classical.choice` and `Quot.sound`, so `sorryAx` and the axioms
-`native_decide` generates (`*._native.native_decide.ax_*`) show. Lean
-prints the list unordered, so it is read as a set. Each level-1 `r()`
-node, each level-2 translation and the `float64` reading are axioms, so
-the report shows exactly what a proof rests on:
+For every proven claim `zuproof` asks Lean's kernel for the axioms the
+proof rests on, `Lean.collectAxioms` in `zuproof_kernel` (D35), and
+lists every one except Lean's own three, `propext`, `Classical.choice`
+and `Quot.sound`. A proof counts only on those three,
+`ZuProof.float64_exact` and the query's own (D37): one on `sorryAx`, on
+the axioms `native_decide` generates (`*._native.native_decide.ax_*`)
+or on an axiom of the user's is not proven. Each level-1 `r()` node,
+each level-2 translation and the `float64` reading are axioms, so the
+report shows exactly what a proof rests on:
 
 ```text
 loss is never negative   proven
@@ -848,7 +857,8 @@ loss is never negative   proven
 rationals: no rounding, NaN or infinities" (D16).
 
 The list comes from Lean, not from `zuproof`'s bookkeeping, so a reviewer
-can rerun `#print axioms` without trusting `zuproof`.
+can rerun `#print axioms` without trusting `zuproof`: on modules that do
+not rewrite what Lean stores (D35), it lists the same.
 
 Until Stage 5a (2026-12-11), the report lists no axioms: it shows each
 claim's status, the assumptions, the seed and the number of tables, and a
@@ -872,6 +882,20 @@ hold no `float64` (the query computes one from `int32`) has no
 `float64_exact` in its set, so the report adds the gloss on its own
 line: "exact reading: float64 read as exact rationals: no rounding, NaN
 or infinities".
+
+Changed 2026-12-11 (D34 to D37, issues #37, #38, #59): no file prints
+what the report reads. `check()` builds the proof modules (`ProofN`,
+`ExactN`, `LiftN`, the user's `Proofs/<query>.lean`), then runs
+`zuproof_kernel` under the time limit, twice at most: once on the hand
+proofs (which statement each proves, its axioms, and which of the user's
+modules the file imports), once on the axioms of the script's theorems
+and of the lifted hand proofs. The report keeps the whole set (`axioms`),
+in `#print axioms`'s order, by name. A proof whose set holds an axiom
+outside D37's list is not proven: a hand proof is broken (`reason`
+`"axioms"`, the others in `hand$axioms`), a proof by the script leaves
+the claim to tier 2 (`unaccepted`, printed "no proof: the script's proof
+rests on …"). Before a proof that rests on the user's modules counts,
+Lean's kernel replays them (`leanchecker`, D36).
 
 ### 5.8 Running Lean from R
 
@@ -958,6 +982,19 @@ until R exited; the Windows legs found it.
 - **Locale.** `upper()` and `lower()` of characters beyond ASCII depend
   on the platform's locale in `zutable`; the model leaves them unknown,
   so a proof holds under every locale (D33).
+- **The user's Lean.** The modules of `check(lean = )` and the hand
+  proofs are input `zuproof` does not trust (D34 to D37): the generated
+  modules import none of them unless the query has a `lean_as()` node,
+  every verdict on a proof is the kernel's, through `zuproof_kernel`,
+  which runs none of their code, and the kernel replays each of them a
+  proof rests on. Two exposures remain. A `lean_as()` query imports the
+  user's modules into its generated ones, so an instance or notation
+  there can change what a claim's statement means as Lean elaborates it
+  (#37's override of `<` on `Int`, through a `lean_as()` module). And
+  Lean runs a module's own code while it builds it (`#eval`, `run_cmd`,
+  the initializers of what it imports), with the user's rights: such code
+  can rewrite the files Lean wrote, which `zuproof` then reads. `zuproof`
+  checks what Lean built, not what the user's code did around it.
 - **Hypotheses.** A claim proven under `assume()` holds only where the
   assumption does. `zuproof` can emit a runtime check for each hypothesis
   (Q4).
@@ -1084,7 +1121,10 @@ still leave the local executor.
 - Every tier of §5.5 on claims known to be true, known to be false (the
   counterexample must come back as R data), and unprovable by the
   automatic script.
-- `#print axioms` parsing, on proofs with and without user axioms.
+- `zuproof_kernel`'s answers, read strictly, on proofs with and without
+  user axioms, and on files that redefine `#print axioms`, rewrite the
+  axioms Lean stores, add a declaration the kernel never checked, or rest
+  on `sorry` or `native_decide` (D34 to D37).
 - Tests that need a Lean toolchain skip without one; CI installs it.
 
 ## 10. Roadmap
@@ -1405,6 +1445,66 @@ has the measurements.
   is (issue #60). `zutable`'s side, ASCII mapped the same in every
   locale, is [zutable#130](https://github.com/pedrobtz/zutable/issues/130).
   Stage 11.
+- **D34.** 2026-12-11. The user's Lean, the modules of `check(lean = )`
+  and the hand proofs under `Proofs/`, is untrusted input, as §5.7
+  promises. The modules `check()` generates (`Query`, `Claims`, `Diff`,
+  the proof, lift, test and sample modules) import none of the user's
+  unless the query has a `lean_as()` node, whose definition is there;
+  only the hand proofs' file imports what it chooses. Reason: a module of
+  the user's imported into `Query` changed what the claims meant (an
+  instance of `<` on `Int` that holds for every pair made a false claim
+  `proven by hand` and fooled Plausible into `tested`, issue #37). The
+  `lean_as()` case remains, §6. Stage 11.
+- **D35.** 2026-12-11. Every verdict on a proof comes from Lean's kernel
+  through `zuproof_kernel`, an executable of zuproof's Lean package
+  (`lean/ZuProof/Kernel.lean`, built with `ZuProof` before any limit
+  applies), never from a message a Lean file prints. It imports the
+  modules `check()` built with `importModules` and no environment
+  extension, so no code of theirs runs, and answers requests read from a
+  file: `hand` (the kernel adds `Claim.«…» := Proof.«…»`, or the exact
+  reading's, and says which, or why not), `lift` (a hand proof on the
+  exact reading applied to `LiftN`'s theorem), `axioms`
+  (`Lean.collectAxioms` of a theorem) and `module` (whether the
+  environment imports a module). Names travel as the hex of their UTF-8
+  bytes, per component, both ways, and `check()` reads only its
+  `#zuproof` lines, strictly: a status per request in order, `done`
+  last, else `zuproof_lean_error`. A run past the time limit leaves the
+  proofs it was asked about unproven, `stopped` (D26). It replaces the
+  probe `ZuProof.Hand`, the `HandN` and `HandExactN` modules and the
+  reading of `#print axioms` (`axioms_read()`, D16, D27, Stage 5a); the
+  report's order is still `#print axioms`'s, by name. Reason: a file can
+  redefine `#print axioms` with a macro to print "does not depend on any
+  axioms", and can rewrite the per-module summaries of axioms Lean
+  v4.36.0 stores in each `.olean`, which `#print axioms` and
+  `collectAxioms` read for imported constants, with no option a proof
+  could be refused for (issue #38). With no extension loaded,
+  `collectAxioms` walks every declaration a theorem reaches. Stage 11.
+- **D36.** 2026-12-11. Before a proof that rests on the user's modules
+  counts, `lake env leanchecker`, which Lean ships, replays them through
+  the kernel: for a hand proof, the modules its file's environment
+  imports, itself included; for a proof by the script, the `lean_as()`
+  modules the query imports. One run of all of them, under the time
+  limit, then one per module when it fails, to say which; its exit status
+  alone is read. A module the kernel refuses breaks the hand proof
+  (`reason` `"kernel"`, `modules`), and a `lean_as()` module refused
+  under a proof by the script stops `check()` with `zuproof_lean_error`.
+  Reason: `zuproof_kernel` trusts the declarations it imports, as Lean
+  does, and a module can add one the kernel never checked
+  (`debug.skipKernelTC`, or `addDecl` from `run_cmd`), issue #38. About
+  2 s a run. Stage 11.
+- **D37.** 2026-12-11. A proof, by hand or by the script, counts only on
+  the axioms Lean's own (`propext`, `Classical.choice`, `Quot.sound`),
+  `ZuProof.float64_exact` and the query's own: each level-1 node's,
+  `<query>.r<k>` and `<query>.Exact.r<k>`, and each `lean_as()` node's
+  `<query>.R.<f>_eq`, compared by name component. Any other axiom
+  (`sorryAx`, the `*._native.native_decide.ax_*` axioms of
+  `native_decide`, an `axiom` of the user's) breaks a hand proof
+  (`reason` `"axioms"`, the axioms in `hand$axioms`) and leaves a proof by
+  the script unproven (`unaccepted`); tier 2 runs either way, and the
+  exact reading is not tried after a `Float` proof that built. Reason:
+  `proven` must mean that Lean proved the claim from axioms `zuproof`
+  stands behind; with `sorryAx` or an axiom of the user's, any statement
+  has a proof (issue #59). Stage 11.
 
 ## 12. Open questions
 

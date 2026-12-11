@@ -57,14 +57,16 @@ the properties you claim about its result there.
   each claim there: proven by an automatic tactic script, tested on random
   tables with Plausible, or false, with the counterexample as a data frame
   replayed through `zutable`. A tested claim is never reported as proven.
-* The report lists the axioms each proof rests on, as Lean's
-  `#print axioms` prints them, so `sorryAx` would show. A claim about
-  `float64` values is proven over exact rationals under the named axiom
-  `ZuProof.float64_exact`; one that needs `sqrt()`, `exp()`, `log()` or `^`
-  is tested instead, on tables with `NaN`, both infinities and `-0`. A
-  claim proven on the exact rationals is tested too: when `zutable`
-  confirms a counterexample, it is `false`, "proven on the exact reading
-  only".
+* The report lists the axioms each proof rests on, as Lean's kernel
+  collects them. A proof counts only on Lean's own axioms,
+  `ZuProof.float64_exact` and the query's own: one that rests on `sorry`,
+  `native_decide` or an `axiom` of yours is not proven, and the report
+  names the axiom. A claim about `float64` values is proven over exact
+  rationals under the named axiom `ZuProof.float64_exact`; one that needs
+  `sqrt()`, `exp()`, `log()` or `^` is tested instead, on tables with
+  `NaN`, both infinities and `-0`. A claim proven on the exact rationals
+  is tested too: when `zutable` confirms a counterexample, it is `false`,
+  "proven on the exact reading only".
 * A query that calls `sum()` or `mean()` of numbers, or R code through an
   `r()` axiom, is tested in `zutable` on the random tables, not in Lean.
 * A claim can be proven by hand: `check(lean = )` reads the theorem
@@ -74,6 +76,12 @@ the properties you claim about its result there.
   instead. Proofs by hand are for a query whose name is a plain Lean
   identifier of at most 236 characters; `check()` checks a query of a
   longer name too, without them.
+* Your Lean modules are input `check()` does not trust. What a proof
+  proves and the axioms it rests on come from Lean's kernel, through an
+  executable of zuproof's Lean package that runs none of their code, never
+  from a message a Lean file prints; and before a proof that rests on your
+  modules counts, Lean's kernel checks them again (`leanchecker`). The
+  query and its claims import your modules only for a `lean_as()` node.
 * `check(timeout = )` limits each proof and each test, in seconds. A proof
   stopped there is not proven and the claim is tested; a test stopped there
   gives `unknown`.

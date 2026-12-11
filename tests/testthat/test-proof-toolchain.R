@@ -213,7 +213,12 @@ test_that("the pinned commit's lean/ is the lean/ beside this R code", {
   }
   root <- normalizePath(dirname(lean), winslash = "/")
   run_git <- function(...) {
-    suppressWarnings(system2(git, c("-C", shQuote(root), ...), stdout = TRUE, stderr = TRUE))
+    suppressWarnings(system2(
+      git,
+      c("-C", shQuote(root), ...),
+      stdout = TRUE,
+      stderr = TRUE
+    ))
   }
   inside <- run_git("rev-parse", "--is-inside-work-tree")
   if (!identical(inside, "true")) {
@@ -254,8 +259,15 @@ test_that("check()'s lakefile resolves to the pinned commit (Lean, network)", {
   )
   out <- lake_run(tc, project, c("update", "--keep-toolchain"))
   expect_identical(out$status, 0L, info = paste(out$output, collapse = "\n"))
-  manifest <- readLines(file.path(project, "lake-manifest.json"), encoding = "UTF-8")
-  expect_true(any(grepl(sprintf("\"rev\": \"%s\"", zuproof_lean_rev), manifest, fixed = TRUE)))
+  manifest <- readLines(
+    file.path(project, "lake-manifest.json"),
+    encoding = "UTF-8"
+  )
+  expect_true(any(grepl(
+    sprintf("\"rev\": \"%s\"", zuproof_lean_rev),
+    manifest,
+    fixed = TRUE
+  )))
   expect_true(file.exists(
     file.path(project, ".lake", "packages", "zuproof", "lean", "ZuProof.lean")
   ))
@@ -386,7 +398,7 @@ test_that("check() stops a proof at the limit, then tests the claim (#22)", {
   scripted_lake(
     dir,
     list(
-      "build ZuProof" = list(sleep = 3),
+      "build ZuProof zuproof_kernel" = list(sleep = 3),
       "build *.Claims" = list(),
       "build *.Proof1" = list(sleep = 20, status = 1L),
       "lean */Test1.lean" = list(output = "#zuproof tested 1")
@@ -414,7 +426,7 @@ test_that("check() stops a proof at the limit, then tests the claim (#22)", {
   scripted_lake(
     dir,
     list(
-      "build ZuProof" = list(),
+      "build ZuProof zuproof_kernel" = list(),
       "build *.Claims" = list(),
       "build *.Proof1" = list(status = 1L),
       "lean */Test1.lean" = list(sleep = 20)
@@ -444,7 +456,7 @@ test_that("check() stops with a Lean error when the claims' build or the differe
   scripted_lake(
     dir,
     list(
-      "build ZuProof" = list(),
+      "build ZuProof zuproof_kernel" = list(),
       "build *.Claims" = list(sleep = 20)
     )
   )
@@ -462,7 +474,7 @@ test_that("check() stops with a Lean error when the claims' build or the differe
   scripted_lake(
     dir,
     list(
-      "build ZuProof" = list(),
+      "build ZuProof zuproof_kernel" = list(),
       "lean */Diff.lean" = list(sleep = 20)
     )
   )
@@ -473,7 +485,7 @@ test_that("check() stops with a Lean error when the claims' build or the differe
   expect_identical(cnd$timeout, 2)
   # The dependencies failing to build is a Lean error too, and nothing
   # after it runs.
-  scripted_lake(dir, list("build ZuProof" = list(status = 1L)))
+  scripted_lake(dir, list("build ZuProof zuproof_kernel" = list(status = 1L)))
   cnd <- expect_error(check(q, s, seed = 1L), class = "zuproof_lean_error")
   expect_identical(cnd$status, 1L)
 })

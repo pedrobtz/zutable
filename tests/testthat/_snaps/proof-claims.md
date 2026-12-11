@@ -214,8 +214,6 @@
       
       end by_g
       
-      #print axioms by_g.claim1_holds
-      
 
 ---
 
@@ -243,8 +241,6 @@
         fun t1 h => claim1_exact_all (t1.map exactRow1) h.1 h.2
       
       end by_g
-      
-      #print axioms by_g.claim1_exact_holds
       
 
 ---
@@ -291,8 +287,6 @@
       
       end by_g
       
-      #print axioms by_g.claim2_holds
-      
 
 ---
 
@@ -320,8 +314,6 @@
         fun t1 h => claim2_exact_all (t1.map exactRow1) h.1 h.2
       
       end by_g
-      
-      #print axioms by_g.claim2_exact_holds
       
 
 ---
@@ -368,8 +360,6 @@
       
       end by_g
       
-      #print axioms by_g.claim3_holds
-      
 
 ---
 
@@ -397,8 +387,6 @@
         fun t1 h => claim3_exact_all (t1.map exactRow1) h.1 h.2
       
       end by_g
-      
-      #print axioms by_g.claim3_exact_holds
       
 
 ---
@@ -445,8 +433,6 @@
       
       end by_g
       
-      #print axioms by_g.claim4_holds
-      
 
 ---
 
@@ -475,8 +461,6 @@
       
       end by_g
       
-      #print axioms by_g.claim4_exact_holds
-      
 
 ---
 
@@ -496,4 +480,3 @@
       
       end by_g
       
-
