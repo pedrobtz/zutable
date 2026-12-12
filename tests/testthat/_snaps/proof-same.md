@@ -35,6 +35,4 @@
       
       end q1
       
-      #print axioms q1.claim1_holds
-      
 

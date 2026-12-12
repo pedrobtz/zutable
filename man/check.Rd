@@ -23,9 +23,10 @@ records it.}
 
 \item{lean}{The directory of your Lean modules, which define what
 \code{\link[=lean_as]{lean_as()}} names and hold your proofs by hand, or \code{NULL}: a path.
-\code{check()} adds it to its Lake project as a library and imports every
-module in it but those under \verb{Proofs/}, the proofs by hand, writing
-nothing there; the build output stays in the project. Each module's
+\code{check()} adds it to its Lake project as a library, writing nothing
+there; the build output stays in the project. A query with a
+\code{\link[=lean_as]{lean_as()}} node imports every module in it but those under
+\verb{Proofs/}, the proofs by hand; any other imports none. Each module's
 path outside \verb{Proofs/} must be ASCII Lean identifiers, none \verb{_} alone
 (\code{Risk/Loss.lean} is \code{Risk.Loss}), and its first part none of the
 roots Lean, Plausible and zuproof's project take: \code{Lean}, \code{Init},
@@ -41,17 +42,22 @@ their status: a list of \code{query}, the query's name; \code{status}, each
 claim's status named by its description; \code{claims}, per claim its
 \code{description}, \code{claim}, \code{status}, the Lean \code{statement}; for a proven
 claim its \code{reading} (\code{"float"} or \code{"exact"}) and \code{axioms}, the axioms
-the proof rests on as Lean's \verb{#print axioms} lists them, and for one
+the proof rests on as Lean's kernel collects them, and for one
 proven on the exact reading \code{tier2}, what the random tables found
 (with \code{counterexample} and \code{replay} where they found one, then \code{false}
 when \code{zutable} confirms it); for a claim that reads variables of the
 session as \code{..x}, \code{values}, theirs when \code{\link[=claim]{claim()}} was called; for a claim
 with no exact reading, \code{refused}, the condition saying why; for a
+claim whose proof by the script rests on an axiom a proof may not,
+\code{unaccepted}, those axioms; for a
 claim with a proof by hand, \code{hand}: its \code{status} (\code{"proven"} or
 \code{"broken"}), \code{theorem}, \code{file}, and for a broken one its \code{reason}
 (\code{"build"}, the file does not build; \code{"type"}, the theorem is not the
-claim's statement; \code{"check"}, Lean does not accept it as a proof of it;
-\code{"stopped"}, at the time limit) and Lean's \code{output}, and \code{tier2}, what
+claim's statement; \code{"check"}, Lean's kernel does not accept it as a
+proof of it; \code{"axioms"}, it rests on the axioms \code{axioms}, which a
+proof may not; \code{"kernel"}, Lean's kernel does not accept the modules
+\code{modules} it rests on when it checks them again; \code{"stopped"}, at the
+time limit) and Lean's \code{output}, and \code{tier2}, what
 the random tables found; for a claim whose proof by hand, proof or
 test was stopped at the time limit, \code{stopped}, \code{"hand"}, \code{"proof"},
 \code{"test"} or several; and for a false claim its
@@ -83,7 +89,10 @@ reports how far each one got:
 \item \strong{proven}: zuproof's automatic script, a fixed sequence of Lean
 tactics, proved it for every input table of the schema (tier 1). The
 report lists the axioms the proof rests on beyond Lean's own, as
-Lean's \verb{#print axioms} prints them;
+Lean's kernel collects them. A proof counts only on Lean's own
+axioms, \code{ZuProof.float64_exact} and the query's own: one that rests
+on another (\code{sorry}, \code{native_decide}, an \code{axiom} of yours) is not
+proven, and the report names it;
 \item \strong{tested}: the script could not prove it, and Plausible, Lean's
 random tester, found no counterexample among \code{tests} random tables
 (tier 2). A tested claim is never reported as proven;
@@ -137,14 +146,25 @@ them on every check, never the proofs.
 A claim with a proof by hand is checked by it first, before the script:
 Lean's kernel checks it against the claim's statement as it is now. The
 claim is \strong{proven}, reported "proven by hand", with the axioms the
-proof rests on, \code{sorryAx} included where it uses \code{sorry}. Where Lean does
-not accept it, the proof is broken: the file does not build, which
-breaks every claim whose name it holds, or the theorem's type is not the
-claim's statement, which changed (a query or an assumption edited) or
-never was. The claim is then tested on random tables, and reported
+proof rests on. Where Lean does not accept it, the proof is broken: the
+file does not build, which breaks every claim whose name it holds, or
+the theorem's type is not the claim's statement, which changed (a query
+or an assumption edited) or never was. So is a proof that rests on an
+axiom a proof may not (\code{sorryAx} where it uses \code{sorry}), and one whose
+modules Lean's kernel does not accept when it checks them again
+(\code{leanchecker}). The claim is then tested on random tables, and reported
 \strong{broken} with what Lean said, or \strong{false}. A proof that still checks
 after the query changed proves the new statement, and the claim is
 proven.
+
+Your Lean modules are input \code{check()} does not trust. It never reads a
+message they print: what a proof proves and the axioms it rests on come
+from Lean's kernel, through an executable of zuproof's Lean package that
+runs none of their code. The query and its claims import them only for
+a \code{\link[=lean_as]{lean_as()}} node, whose definition is there: an instance or notation
+in them can then change what a claim's statement means. Lean runs a
+module's own code (\verb{#eval}, \code{run_cmd}) while it builds it, with your
+rights.
 }
 
 \section{What runs where}{
@@ -153,14 +173,15 @@ proven.
 \code{tools::R_user_dir("zuproof", "cache")}, with the query, the claims and
 one file per proof attempt and per test, and runs \code{lake} there. The
 project depends on zuproof's Lean model, \code{ZuProof}, and on Plausible,
-which the first \code{check()} downloads and builds: a minute or so, once.
-Later checks build only what changed.
+which the first \code{check()} downloads and builds, with the executable
+that asks Lean's kernel about each proof: a minute or so, once. Later
+checks build only what changed.
 
-Each later run of Lean, a proof attempt or a test, is stopped after
-\code{timeout} seconds, with the processes it started. A proof stopped there
-is not proven, the report says "stopped after \code{timeout} s", and the
-claim is tested; a test stopped there leaves the claim unknown, with the
-same reason. Building the query and its claims, and the differential test of
+Each later run of Lean, a proof attempt, the kernel's check of the
+proofs, or a test, is stopped after \code{timeout} seconds, with the
+processes it started. A proof stopped there is not proven, the report
+says "stopped after \code{timeout} s", and the claim is tested; a test
+stopped there leaves the claim unknown, with the same reason. Building the query and its claims, and the differential test of
 its \code{r()} translations, have the same limit, and running past it stops
 \code{check()} with an error of class \code{zuproof_lean_error}. The first build,
 of the model and Plausible, has none.

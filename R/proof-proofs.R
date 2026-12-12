@@ -4,11 +4,13 @@
 # `Checks/q.lean`, which imports that module, for a query whose name is a
 # plain Lean identifier. A hand proof is the theorem
 # `q.Proof.«<description>»` in `Proofs/q.lean` under the user's directory
-# (check(lean = ), D17). check() asks Lean which statement each such
-# theorem has (`ZuProof.Hand.probe`, in Hands.lean), then has Lean's kernel
-# check it against the statement as generated now (HandN.lean, or
-# HandExactN.lean on the exact reading), whose `#print axioms` the report
-# lists. A hand proof Lean does not accept is broken.
+# (check(lean = ), D17). check() builds that file, then has Lean's kernel
+# check each such theorem against the statement as generated now, and
+# collect the axioms it rests on, through zuproof_kernel (kernel_read(),
+# D35); a proof on the exact reading is lifted to every input by LiftN.lean.
+# A hand proof Lean does not accept, that rests on an axiom check() does
+# not accept (#59), or whose modules Lean's kernel does not accept when it
+# replays them (leanchecker, D36), is broken.
 
 # The longest query name that can have hand proofs, in bytes: Lake names
 # the build files of `Checks/<name>.lean` and `Proofs/<name>.lean` after
@@ -148,83 +150,6 @@ hand_statements <- function(lean, query) {
   }))
 }
 
-# Hands.lean: Lean says which statement each claim's hand proof has, as
-# `#zuproof hand <i> <how>` lines (ZuProof.Hand.probe).
-hand_probe_text <- function(head, tr, lean) {
-  c(
-    head,
-    vapply(
-      seq_along(lean$claims),
-      function(i) {
-        cl <- lean$claims[[i]]
-        sprintf(
-          "#eval ZuProof.Hand.probe %d %s %s %s",
-          i,
-          lean_string(tr$namespace),
-          lean_string(cl$claim$description),
-          if (is.null(cl$exact)) "false" else "true"
-        )
-      },
-      ""
-    ),
-    "",
-    sprintf("end %s", tr$namespace),
-    ""
-  )
-}
-
-# HandN.lean: claim `i`'s statement, as generated now, proven by the hand
-# proof; its axioms printed.
-hand_check_text <- function(head, tr, cl, i) {
-  ns <- tr$namespace
-  c(
-    head,
-    sprintf(
-      "/-- Claim %d, %s: `%s`, for every input, by its hand proof. -/",
-      i,
-      lean_comment(cl$claim$description),
-      lean_comment(cl$claim$text)
-    ),
-    sprintf("theorem claim%d_hand :", i),
-    paste0("    ", cl$statement, " :="),
-    sprintf("  Proof.%s", hand_name(cl$claim$description)),
-    "",
-    sprintf("end %s", ns),
-    "",
-    sprintf("#print axioms %s.claim%d_hand", ns, i),
-    ""
-  )
-}
-
-# What the probe printed: per claim, "none", "float", "exact" or "other".
-# Output without a line for each is a `zuproof_lean_error`.
-hand_probe_read <- function(output, n) {
-  vapply(
-    seq_len(n),
-    function(i) {
-      at <- grep(
-        sprintf("^#zuproof hand %d (none|float|exact|other)$", i),
-        output
-      )
-      if (length(at) != 1L) {
-        zuproof_abort(
-          "lean",
-          paste(
-            c(
-              sprintf("Lean did not say whether claim %d has a hand proof:", i),
-              utils::tail(output, 40L)
-            ),
-            collapse = "\n"
-          ),
-          output = output
-        )
-      }
-      sub("^.* ", "", output[[at]])
-    },
-    ""
-  )
-}
-
 # Which of `descriptions` the lines `text` of a hand proof file name, its
 # comments left out: where the file does not build, Lean cannot say which
 # claims it proves, and a claim it names is broken. A name is the
@@ -285,6 +210,22 @@ hand_why <- function(hand, x) {
     ),
     check = sprintf(
       "Lean does not accept %s as a proof of the claim's statement:",
+      hand$theorem
+    ),
+    axioms = sprintf(
+      paste(
+        "%s rests on %s, which check() does not accept: a proof may rest on",
+        "Lean's own axioms, ZuProof.float64_exact and the query's own"
+      ),
+      hand$theorem,
+      paste(hand$axioms, collapse = ", ")
+    ),
+    kernel = sprintf(
+      paste(
+        "Lean's kernel does not accept %s, which %s rests on, when it",
+        "checks it again (leanchecker):"
+      ),
+      paste(hand$modules, collapse = ", "),
       hand$theorem
     )
   )

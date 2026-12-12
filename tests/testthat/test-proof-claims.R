@@ -1001,9 +1001,13 @@ test_that("known-true claims are proven by the automatic script (Lean)", {
     expect_identical(
       args,
       c(
-        "build ZuProof",
+        "build ZuProof zuproof_kernel",
         sprintf("build Checks.%s.Claims", lean_module(q)),
-        sprintf("build Checks.%s.Proof%d", lean_module(q), seq_along(r$claims))
+        sprintf("build Checks.%s.Proof%d", lean_module(q), seq_along(r$claims)),
+        sprintf(
+          "exe zuproof_kernel --requests Checks/%s/Axioms.txt",
+          lean_module(q)
+        )
       )
     )
     expect_identical(vapply(r$log, `[[`, 0L, "status"), rep(0L, length(r$log)))
@@ -1218,16 +1222,18 @@ test_that("a claim over sqrt() is refused on that claim, tested, and the others 
   expect_identical(r$claims[[2L]]$reading, "float")
   expect_identical(r$claims[[3L]]$reading, "exact")
   expect_null(r$claims[[2L]]$refused)
-  # Tier 1 on Float, no exact reading to try, then tier 2.
+  # Tier 1 on Float, no exact reading to try, then, after every claim's
+  # tier 1 and Lean's kernel on the proofs, tier 2.
   args <- vapply(r$log, function(l) paste(l$args, collapse = " "), "")
   mod <- lean_module("squares")
   expect_identical(
-    args[1:4],
+    args,
     c(
-      "build ZuProof",
-      sprintf("build Checks.%s.Claims", mod),
-      sprintf("build Checks.%s.Proof1", mod),
-      sprintf("lean Checks/%s/Test1.lean", mod)
+      "build ZuProof zuproof_kernel",
+      sprintf("build Checks.%s.%s", mod, c("Claims", "Proof1", "Proof2")),
+      sprintf("build Checks.%s.%s", mod, c("Proof3", "Exact3")),
+      sprintf("exe zuproof_kernel --requests Checks/%s/Axioms.txt", mod),
+      sprintf("lean Checks/%s/%s.lean", mod, c("Test1", "Test3"))
     )
   )
   expect_false(any(grepl("Exact1", args, fixed = TRUE)))

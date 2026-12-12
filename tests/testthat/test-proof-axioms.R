@@ -1,115 +1,5 @@
-# The axioms a proof rests on (design §5.7, D16): what Lean's
-# `#print axioms` prints for each proven claim, read as a set by
-# axioms_read(), and the report's list of them.
-
-test_that("axioms_read() reads what #print axioms prints, as a set", {
-  # Recorded from Lean v4.36.0: `lake env lean` prints a message as it is,
-  # `lake build` after `info: <file>:<line>:<col>: `, the first time and
-  # when it replays a build; a long list breaks after every comma.
-  own <- c("propext", "Classical.choice", "Quot.sound")
-  cases <- list(
-    list(
-      out = "'Fixture.t_none' does not depend on any axioms",
-      thm = "t_none",
-      want = character()
-    ),
-    list(
-      out = "'Fixture.t_lean' depends on axioms: [propext, Classical.choice, Quot.sound]",
-      thm = "t_lean",
-      want = own
-    ),
-    list(
-      out = c(
-        "\u2714 [118/120] Built Checks.Q0123456789ab.Claims (2.1s)",
-        "\u2714 [119/120] Built Checks.Q0123456789ab.Exact1 (5.3s)",
-        paste(
-          "info: Checks/Q0123456789ab/Exact1.lean:21:0:",
-          "'loss_by_desk.claim1_exact_holds' depends on axioms:",
-          "[propext, Classical.choice, Quot.sound, ZuProof.float64_exact]"
-        ),
-        "Build completed successfully (120 jobs)."
-      ),
-      thm = "claim1_exact_holds",
-      want = c(own, "ZuProof.float64_exact")
-    ),
-    list(
-      out = c(
-        "'Fixture.t_several' depends on axioms: [propext,",
-        " Classical.choice,",
-        " Fixture.first_ax,",
-        " Fixture.\u00absecond, ax\u00bb,",
-        " Fixture.\u00abthird]\u00bb,",
-        " Quot.sound]"
-      ),
-      thm = "t_several",
-      want = c(
-        own,
-        "Fixture.first_ax",
-        "Fixture.\u00absecond, ax\u00bb",
-        "Fixture.\u00abthird]\u00bb"
-      )
-    ),
-    list(
-      out = c(
-        "A.lean:14:8: warning: declaration uses `sorry`",
-        "'Fixture.t_sorry' depends on axioms: [sorryAx]"
-      ),
-      thm = "t_sorry",
-      want = "sorryAx"
-    ),
-    list(
-      out = paste(
-        "'Fixture.t_native' depends on axioms:",
-        "[Fixture.t_native._native.native_decide.ax_1_1]"
-      ),
-      thm = "t_native",
-      want = "Fixture.t_native._native.native_decide.ax_1_1"
-    ),
-    # Windows line ends, and a name that holds the message's own words.
-    list(
-      out = c(
-        "'\u00abq.claim1_holds' depends on axioms: [x\u00bb.claim1_holds' depends on axioms: [propext,\r",
-        " Quot.sound]\r"
-      ),
-      thm = "claim1_holds",
-      want = c("propext", "Quot.sound")
-    ),
-    list(
-      out = "'Fixture.\u00abweird name\u00bb' depends on axioms: [Fixture.\u00abthird]\u00bb]",
-      thm = "\u00abweird name\u00bb",
-      want = "Fixture.\u00abthird]\u00bb"
-    )
-  )
-  for (case in cases) {
-    got <- axioms_read(case$out, case$thm)
-    expect_type(got, "character")
-    expect_identical(sort(got), sort(case$want), label = case$thm)
-  }
-})
-
-test_that("axioms_read() reads the last of two messages for one theorem (#45)", {
-  # Design §5.7: the last message counts, as when a build is replayed.
-  dep <- "'q.claim1_holds' depends on axioms: [sorryAx]"
-  none <- "'q.claim1_holds' does not depend on any axioms"
-  expect_identical(axioms_read(c(dep, none), "claim1_holds"), character())
-  expect_identical(axioms_read(c(none, dep), "claim1_holds"), "sorryAx")
-})
-
-test_that("axioms_read() refuses output it cannot read", {
-  bad <- list(
-    "error: unknown constant 'q.claim1_holds'",
-    "'q.claim2_holds' depends on axioms: [propext]",
-    "'q.claim1_holds' depends on axioms: [propext,",
-    "'q.claim1_holds' depends on axioms: [propext, , Quot.sound]",
-    character()
-  )
-  for (out in bad) {
-    expect_error(
-      axioms_read(out, "claim1_holds"),
-      class = "zuproof_lean_error"
-    )
-  }
-})
+# The axioms a proof rests on (design §5.7, D16), as Lean's kernel
+# collects them (zuproof_kernel, D35), and the report's list of them.
 
 test_that("the report lists the axioms beyond Lean's own, float64_exact with its gloss", {
   expect_identical(
@@ -140,31 +30,52 @@ test_that("the report lists the axioms beyond Lean's own, float64_exact with its
 
 # In Lean ---------------------------------------------------------------------
 
-test_that("axioms_read() gives the set Lean.collectAxioms gives, on fixture proofs (Lean)", {
-  dir <- lean_built()
-  fx <- axioms_fixture()
-  out <- lean_run(dir, fx$text)
-  expect(
-    identical(out$status, 0L),
-    paste(c("Lean failed:", utils::tail(out$output, 40L)), collapse = "\n")
-  )
-  oracle <- grep("^#axiom ", out$output, value = TRUE)
-  printed <- out$output[!startsWith(out$output, "#axiom ")]
-  for (thm in fx$thms) {
-    prefix <- sprintf("#axiom Fixture.%s ", thm)
-    want <- substring(
-      oracle[startsWith(oracle, prefix)],
-      nchar(prefix) + 1L
+test_that("the axioms the kernel lists, names in guillemets and beyond ASCII included, are Lean.collectAxioms's (Lean)", {
+  local_check_env()
+  s <- zutable::schema(v = int32)
+  wq <- function(x) x[v > 0L, .(v)]
+  claim(wq, "v is positive", all(v > 0L))
+  # A proof the script would close, resting on axioms of the user's whose
+  # names Lean writes in guillemets, with a comma, a bracket and a letter
+  # beyond ASCII: broken, each named as Lean names it (#59).
+  dir <- local_proofs(list(
+    wq = proof_file(
+      "wq",
+      c(
+        "axiom first_ax : Nat",
+        "axiom \u00absecond, ax\u00bb : Nat = Nat",
+        "axiom \u00abthird]\u00bb : True",
+        "axiom \u00e9t\u00e9 : True",
+        "",
+        "theorem Proof.\u00abv is positive\u00bb : Claim.\u00abv is positive\u00bb := by",
+        "  have := first_ax",
+        "  have := \u00absecond, ax\u00bb",
+        "  have := \u00abthird]\u00bb",
+        "  have := \u00e9t\u00e9",
+        "  unfold Claim.\u00abv is positive\u00bb",
+        "  zuproof_auto [query]"
+      )
     )
-    got <- axioms_read(printed, thm)
-    expect_identical(sort(got), sort(want), label = thm)
-  }
-  # Every kind occurs: none, Lean's own, a sorry and native_decide's.
-  sets <- lapply(fx$thms, function(t) axioms_read(printed, t))
-  expect_identical(sets[[1L]], character())
-  expect_true("sorryAx" %in% sets[[5L]])
-  expect_match(sets[[6L]], "native_decide", fixed = TRUE)
-  expect_true("ZuProof.float64_exact" %in% sets[[7L]])
+  ))
+  r <- check(wq, s, seed = 1L, lean = dir)
+  cl <- r$claims[[1L]]
+  expect_identical(cl$hand$reason, "axioms")
+  oracle <- project_axioms(
+    r,
+    NULL,
+    "Proof.\u00abv is positive\u00bb",
+    module = "Proofs.wq"
+  )
+  expect_identical(sort(cl$hand$axioms), sort(axioms_beyond_lean(oracle)))
+  expect_setequal(
+    cl$hand$axioms,
+    c(
+      "wq.first_ax",
+      "wq.\u00absecond, ax\u00bb",
+      "wq.\u00abthird]\u00bb",
+      "wq.\u00e9t\u00e9"
+    )
+  )
 })
 
 test_that("D16: design \u00a71's loss is proven never negative under float64_exact alone (Lean)", {
@@ -190,14 +101,15 @@ test_that("D16: design \u00a71's loss is proven never negative under float64_exa
   expect_identical(
     vapply(r$log, function(l) paste(l$args, collapse = " "), ""),
     c(
-      "build ZuProof",
+      "build ZuProof zuproof_kernel",
       sprintf("build Checks.%s.%s", mod, c("Claims", "Proof1", "Exact1")),
+      sprintf("exe zuproof_kernel --requests Checks/%s/Axioms.txt", mod),
       sprintf("lean Checks/%s/Sample.lean", mod)
     )
   )
   expect_identical(
     vapply(r$log, `[[`, 0L, "status"),
-    c(0L, 0L, 1L, 0L, 0L)
+    c(0L, 0L, 1L, 0L, 0L, 0L)
   )
   expect_identical(cl$tier2, "tested")
   # The report's list is Lean's, as a set, and beyond Lean's own it is
@@ -340,6 +252,7 @@ test_that("a claim on sum() proven on the exact reading is tested after in zutab
     args[-1L],
     c(
       sprintf("build Checks.%s.%s", mod, c("Claims", "Proof1", "Exact1")),
+      sprintf("exe zuproof_kernel --requests Checks/%s/Axioms.txt", mod),
       sprintf("lean Checks/%s/Sample.lean", mod)
     )
   )

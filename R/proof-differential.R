@@ -30,8 +30,9 @@ diff_ty <- function(type) paste0(".", type)
 
 # The Lean file that prints the differential tables of the translations
 # `recs` (diff_translations()), with the user's library `lib` (user_lean(),
-# or NULL) and the inputs' seed: per translation `k`, a function `fk` of
-# the input cells, and `ZuProof.Differential.run`.
+# or NULL), imported for a lean_as() node, and the inputs' seed: per
+# translation `k`, a function `fk` of the input cells, and
+# `ZuProof.Differential.run`.
 diff_lean_text <- function(recs, lib, seed) {
   lines <- c(
     paste(
@@ -39,7 +40,11 @@ diff_lean_text <- function(recs, lib, seed) {
       "query's r() translations (design D21). Do not edit."
     ),
     "import ZuProof",
-    if (!is.null(lib)) sprintf("import %s", lib$modules),
+    # The user's modules only for a lean_as() node, whose definition is in
+    # them (#37).
+    if (!is.null(lib) && any(vapply(recs, function(r) r$level == 2L, NA))) {
+      sprintf("import %s", lib$modules)
+    },
     "",
     "set_option linter.unusedVariables false",
     ""

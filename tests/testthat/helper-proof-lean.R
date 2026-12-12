@@ -155,3 +155,31 @@ scripted_lake <- function(dir, rules) {
   Sys.chmod(lake, "0755")
   lake
 }
+
+# The lines zuproof_kernel prints for `answers`, a list named by request
+# tag of list(status, axioms, the names' components, message).
+kernel_says <- function(answers) {
+  lines <- character()
+  for (tag in names(answers)) {
+    a <- answers[[tag]]
+    for (ax in a$axioms) {
+      lines <- c(
+        lines,
+        sprintf(
+          "#zuproof axiom %s %s %s",
+          tag,
+          kernel_key(ax),
+          kernel_hex(paste(ax, collapse = "."))
+        )
+      )
+    }
+    if (!is.null(a$message)) {
+      lines <- c(
+        lines,
+        sprintf("#zuproof message %s %s", tag, kernel_hex(a$message))
+      )
+    }
+    lines <- c(lines, sprintf("#zuproof end %s %s", tag, a$status))
+  }
+  c(lines, "#zuproof done")
+}

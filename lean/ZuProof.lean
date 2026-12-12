@@ -10,4 +10,3 @@ import ZuProof.Tactic
 import ZuProof.RSource
 import ZuProof.Sample
 import ZuProof.Differential
-import ZuProof.Hand

@@ -158,13 +158,14 @@ plausible_output <- function(table) {
   )
 }
 
-# The axioms of `theorem` in check()'s project, as Lean.collectAxioms
-# finds them: the oracle of the report's list (test-axioms.R,
-# test-lean-as.R).
-project_axioms <- function(report, file, theorem) {
+# The axioms of `theorem` (in the query's namespace) in check()'s
+# project, as Lean.collectAxioms finds them, importing the query's module
+# `file`, or `module`: the oracle of the report's list (test-axioms.R,
+# test-lean-as.R, test-proofs.R).
+project_axioms <- function(report, file, theorem, module = NULL) {
   mod <- lean_module(report$query)
   text <- c(
-    sprintf("import Checks.%s.%s", mod, file),
+    sprintf("import %s", module %||% sprintf("Checks.%s.%s", mod, file)),
     "open Lean Elab Command in",
     "#eval show CommandElabM Unit from do",
     sprintf(

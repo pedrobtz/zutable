@@ -881,7 +881,8 @@ several pull requests, not one: their fixes are large and independent
 (the model and claims, the axiom reading and hand-proof modules, the
 rest), and each needed its own maintainer decision first. The model and
 claims pull request closes #35, #42, #58, #60 and #61 and records D29 to
-D33.
+D33. The user's Lean as untrusted input (the axiom reading and
+hand-proof modules) closes #37, #38 and #59 and records D34 to D37.
 
 ## After 0.1.0
 

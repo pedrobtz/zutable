@@ -606,6 +606,89 @@ test_that("lean_as(): a matching translation proves the claim, and the report li
   )))
 })
 
+test_that("a proof by the script that rests on an axiom in a lean_as() definition is not proven (#59, Lean)", {
+  local_check_env()
+  withr::defer(lean_as_clear())
+  # Lean's #eval refuses a definition that uses `sorry`, and the
+  # differential test evaluates it: an axiom of the user's stands in.
+  dir <- local_proofs(
+    list(),
+    modules = list(
+      Shaky = c(
+        "axiom Shaky.trust : 1 = 2",
+        "",
+        "/-- The value itself, by way of an axiom of the user's. -/",
+        "def Shaky.same {\u03b1 : Type} (x : Option \u03b1) : Option \u03b1 :=",
+        "  have _h : 1 = 2 := Shaky.trust",
+        "  x"
+      )
+    )
+  )
+  s <- zutable::schema(g = string, v = int32)
+  ident <- function(x) x
+  lean_as(ident, "Shaky.same", type = int32(int32))
+  peaks <- function(t) t[, .(m = max(r(ident(v), int32))), by = g]
+  claim(peaks, "one row per g", !anyDuplicated(g))
+  r <- check(peaks, s, seed = 1L, lean = dir)
+  cl <- r$claims[[1L]]
+  # The script's proof holds, but rests on Shaky.trust through the
+  # definition: not proven, and tested instead (#59).
+  expect_identical(cl$status, "tested")
+  expect_null(cl$axioms)
+  expect_true("Shaky.trust" %in% cl$unaccepted)
+  # The query's own axiom, that R's function is the definition, is
+  # accepted.
+  expect_false("peaks.R.ident_eq" %in% cl$unaccepted)
+  out <- utils::capture.output(print(r))
+  expect_false(any(grepl("proven", out, fixed = TRUE)))
+  expect_true(any(grepl(
+    "no proof: the script's proof rests on Shaky.trust",
+    out,
+    fixed = TRUE
+  )))
+  # The query imports the user's modules for its lean_as() node (D34).
+  query <- readLines(
+    file.path(r$project, "Checks", lean_module("peaks"), "Query.lean"),
+    encoding = "UTF-8"
+  )
+  expect_true("import Shaky" %in% query)
+})
+
+test_that("a lean_as() module Lean's kernel does not accept when it checks it again stops check() (#38, D36, Lean)", {
+  local_check_env()
+  withr::defer(lean_as_clear())
+  # The definition is honest; beside it, a theorem of False added with the
+  # kernel's check turned off, which the script could use.
+  dir <- local_proofs(
+    list(),
+    modules = list(
+      Unchecked = c(
+        "import Lean.Elab.Command",
+        "",
+        "/-- The value itself. -/",
+        "def Unchecked.same {\u03b1 : Type} (x : Option \u03b1) : Option \u03b1 := x",
+        "",
+        "open Lean Elab Command in",
+        "run_cmd liftTermElabM do",
+        "  withOptions (fun o => o.set `debug.skipKernelTC true) do",
+        "    addDecl (.thmDecl {",
+        "      name := `Unchecked.cheat, levelParams := [],",
+        "      type := mkConst ``False, value := mkConst ``True.intro })"
+      )
+    )
+  )
+  s <- zutable::schema(g = string, v = int32)
+  ident <- function(x) x
+  lean_as(ident, "Unchecked.same", type = int32(int32))
+  peaks <- function(t) t[, .(m = max(r(ident(v), int32))), by = g]
+  claim(peaks, "one row per g", !anyDuplicated(g))
+  cnd <- expect_error(
+    check(peaks, s, seed = 1L, lean = dir),
+    class = "zuproof_lean_error"
+  )
+  expect_match(conditionMessage(cnd), "Unchecked", fixed = TRUE)
+})
+
 test_that("a level-1 node: a key claim is proven, and the report names the node's axiom (Lean)", {
   local_check_env()
   s <- zutable::schema(g = string, v = int32)
@@ -642,7 +725,7 @@ test_that("D18: a level-1 node is read per column, and tier 2 in R finds the cla
   expect_identical(
     args,
     c(
-      "build ZuProof",
+      "build ZuProof zuproof_kernel",
       sprintf("build Checks.%s.Claims", mod),
       sprintf("build Checks.%s.Proof1", mod),
       sprintf("lean Checks/%s/Sample.lean", mod)
