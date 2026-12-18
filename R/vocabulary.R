@@ -189,8 +189,11 @@ zt_arith_entry <- function(op) {
   )
 }
 
+# A function of one number. With `keep_int`, an int32 gives an int32:
+# `int_f` computes it, and `int_sql` spells it (both the identity for floor()
+# and ceiling(), which leave a whole number as it is; not for abs(), #117).
 zt_num1 <- function(name, f, sqlf, synonyms = character(), keep_int = FALSE,
-                    doc = "") {
+                    int_f = identity, int_sql = identity, doc = "") {
   sigs <- if (keep_int) {
     list(sig("int32", "int32"), sig("float64", "float64"))
   } else {
@@ -199,14 +202,48 @@ zt_num1 <- function(name, f, sqlf, synonyms = character(), keep_int = FALSE,
   vocab_entry(name, sigs,
     impl = function(v, t, r, n) {
       x <- v[[1L]]
-      if (r$id == "int32") return(x)
+      if (r$id == "int32") return(int_f(x))
       suppressWarnings(f(as.double(x)))
     },
     sql = function(a, t, r) {
-      if (r$id == "int32") return(a[[1L]])
+      if (r$id == "int32") return(int_sql(a[[1L]]))
       sqlf(sprintf("CAST(%s AS DOUBLE)", a[[1L]]))
     },
     synonyms = synonyms, doc = doc)
+}
+
+# round(x, digits) of an int32 (#118): a negative `digits` rounds to a
+# multiple of 10^-digits, half to even on the exact value (R's own round()
+# scales by an inexact power of ten and misses some ties, #134); any other
+# leaves x as it is; a missing digits gives NA (D46). Exact in doubles: x
+# and the multiple are whole numbers below 2^34, and below digits = -10
+# every int32 is nearer 0 than 10^10, so the scale stops there. A result
+# outside +/-(2^31 - 1) is an overflow, as for arithmetic.
+zt_round_int <- function(x, d) {
+  if (!length(x) || !length(d)) return(integer())
+  m <- max(length(x), length(d))
+  x <- rep_len(as.double(x), m)
+  d <- rep_len(as.double(d), m)
+  out <- x
+  neg <- which(!is.na(x) & !is.na(d) & d < 0)
+  if (length(neg)) {
+    step <- 10^pmin(-d[neg], 10)
+    q <- floor(x[neg] / step)
+    rest <- x[neg] - q * step
+    up <- 2 * rest > step | (2 * rest == step & q %% 2 != 0)
+    out[neg] <- (q + up) * step
+  }
+  out[is.na(d)] <- NA_real_
+  zt_int_result(out)
+}
+
+# An int32 result in DuckDB from the BIGINT `e`, an error outside
+# +/-(2^31 - 1) as zt_int_result() makes it locally. DuckDB's INTEGER also
+# holds -2^31, which R reads as NA_integer_ (#120): casting -e to INTEGER
+# refuses e = -2^31, and casting its negation back refuses e = 2^31, so
+# `e` is written once, however deep the expression.
+zt_sql_int32 <- function(e) {
+  sprintf("CAST((- CAST((- (%s)) AS INTEGER)) AS INTEGER)", e)
 }
 
 zt_trunc_unit <- function(unit, x, type) {
@@ -336,11 +373,44 @@ zt_restore <- function(value, like, type) {
 # to change. Strings are marked UTF-8 (D58), so chartr() maps characters,
 # not bytes, whatever LC_CTYPE is.
 zt_case_map <- function(x, upper) {
+  # U+FFFE and U+FFFF, noncharacters, have no case, and R refuses to convert
+  # them to wide characters, which chartr(), toupper() and tolower() do
+  # (#129): a string holding one is mapped piece by piece around them.
+  odd <- !is.na(x) & grepl("\\xef\\xbf[\\xbe\\xbf]", x, perl = TRUE, useBytes = TRUE)
+  if (any(odd)) {
+    out <- x
+    out[!odd] <- zt_case_map(x[!odd], upper)
+    out[odd] <- vapply(x[odd], zt_case_map_around, "", upper = upper, USE.NAMES = FALSE)
+    return(out)
+  }
   lower_az <- "abcdefghijklmnopqrstuvwxyz"
   upper_az <- "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
   wide <- !is.na(x) & grepl("[^\001-\177]", x, useBytes = TRUE)
   out <- if (upper) chartr(lower_az, upper_az, x) else chartr(upper_az, lower_az, x)
   if (any(wide)) out[wide] <- enc2utf8(zt_platform_case(out[wide], upper))
+  out
+}
+
+# One string holding U+FFFE or U+FFFF, mapped in runs of the other
+# characters, the noncharacters kept as they are.
+zt_case_map_around <- function(s, upper) {
+  cp <- utf8ToInt(s)
+  keep <- cp == 0xFFFEL | cp == 0xFFFFL
+  run <- cumsum(c(TRUE, keep[-1L] != keep[-length(keep)]))
+  pieces <- vapply(split(cp, run), intToUtf8, "", USE.NAMES = FALSE)
+  map <- !keep[!duplicated(run)]
+  pieces[map] <- zt_case_map(pieces[map], upper)
+  enc2utf8(paste(pieces, collapse = ""))
+}
+
+# trim(): spaces, tabs and line breaks removed at both ends, matched by
+# bytes, which is safe because every byte of a multi-byte UTF-8 character is
+# above 0x7F; so no string is converted to wide characters (#129). sub()
+# leaves the strings it changed unmarked; they are UTF-8 (D58).
+zt_trim <- function(x) {
+  out <- sub("^[ \t\r\n]+", "", x, perl = TRUE, useBytes = TRUE)
+  out <- sub("[ \t\r\n]+$", "", out, perl = TRUE, useBytes = TRUE)
+  Encoding(out) <- "UTF-8"
   out
 }
 
@@ -442,7 +512,8 @@ zt_vocab_list <- list(
                      " ELSE pow(%1$s, %2$s) END)"), x, y)
     },
     doc = "power, as R's ^; always float64"),
-  zt_num1("abs", abs, function(x) sprintf("abs(%s)", x), keep_int = TRUE),
+  zt_num1("abs", abs, function(x) sprintf("abs(%s)", x), keep_int = TRUE,
+          int_f = abs, int_sql = function(x) sprintf("abs(%s)", x)),
   zt_num1("sqrt", sqrt, function(x) sprintf("sqrt(%s)", x)),
   zt_num1("exp", exp, function(x) sprintf("exp(%s)", x)),
   zt_num1("log", log, function(x) sprintf(
@@ -453,7 +524,9 @@ zt_vocab_list <- list(
                             sig(c("int32", "int32"), "int32"),
                             sig(c("float64", "int32"), "float64")),
     impl = function(v, t, r, n) {
-      if (r$id == "int32") return(v[[1L]])
+      if (r$id == "int32") {
+        return(if (length(v) > 1L) zt_round_int(v[[1L]], v[[2L]]) else v[[1L]])
+      }
       d <- if (length(v) > 1L) v[[2L]] else 0L
       if (!length(v[[1L]]) || !length(d)) return(double())
       out <- round(v[[1L]], d)
@@ -461,7 +534,12 @@ zt_vocab_list <- list(
       out
     },
     sql = function(a, t, r) {
-      if (r$id == "int32") return(a[[1L]])
+      if (r$id == "int32") {
+        if (length(a) == 1L) return(a[[1L]])
+        # round_even() of the double is exact for an int32 (zt_round_int()).
+        return(zt_sql_int32(sprintf("CAST(round_even(CAST(%s AS DOUBLE), %s) AS BIGINT)",
+                                    a[[1L]], a[[2L]])))
+      }
       d <- if (length(a) > 1L) a[[2L]] else "0"
       sprintf("round_even(%s, %s)", a[[1L]], d)
     },
@@ -569,7 +647,7 @@ zt_vocab_list <- list(
     sql = function(a, t, r) sprintf("(%s)", paste(a, collapse = " || ")),
     synonyms = "paste0", doc = "joins strings; NA if any is NA"),
   vocab_entry("trim", list(sig("string", "string")),
-    impl = function(v, t, r, n) trimws(v[[1L]], whitespace = "[ \t\r\n]"),
+    impl = function(v, t, r, n) zt_trim(v[[1L]]),
     sql = function(a, t, r) sprintf(
       "trim(%s, ' ' || chr(9) || chr(13) || chr(10))", a[[1L]]),
     synonyms = "trimws", doc = "removes spaces, tabs and line breaks at both ends"),

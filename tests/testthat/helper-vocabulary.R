@@ -16,8 +16,9 @@ vocab_sample <- function(id, n) {
     bool = pick(c(TRUE, FALSE, NA)),
     int32 = pick(c(-7L, -3L, -1L, 0L, 1L, 2L, 5L, 12L, NA)),
     float64 = pick(c(-2.5, -1, -0, 0, 0.5, 1, 3.75, 1e10, NaN, NA, Inf, -Inf)),
+    # U+FFFF and U+FFFE are noncharacters R's case mapping refuses (#129).
     string = pick(c("a", "B", "ab", "", " x y ", "café", "Zz", "a%b",
-                    "Été", NA)),
+                    "Été", "\uffff", "a\ufffeB", NA)),
     date = pick(as.Date("2026-01-01") + c(-400L, -1L, 0L, 31L, 59L, 200L, NA)),
     timestamp = pick(.POSIXct(1767225600 + c(-86400.5, 0, 3600.25, 7 * 86400,
                                              NA), "UTC")),
@@ -330,4 +331,56 @@ duck_outcome <- function(con, node, cols) {
 
 show_outcome <- function(x) {
   if (is.null(x)) "an error" else paste(format(x), collapse = " ")
+}
+
+# Values of each type at the edges a cast() can refuse (#121, #127, #132):
+# text DuckDB's CAST reads and the local executor does not, or the other
+# way round; doubles that are not whole or not within int32; dates past
+# years 0000 to 9999 and past the range of a timestamp; instants with a
+# part finer than a target unit.
+cast_edges <- function(id) {
+  switch(id,
+    string = c(
+      "true", "t", "TRUE", "T", " t ", "\tFalse\n", "f", "yes", "no", "1", "0",
+      "tru", "", " ", "\u017f", "fal\u017fe",
+      "12", "+5", "-5", "007", " 12 ", "1.5", "1e3", "1.0", "2147483647",
+      "-2147483647", "2147483648", "-2147483648", "99999999999999999999",
+      "1_000", "0x10", "1,5", "\v1", "\f1",
+      ".5", "5.", "1.e5", "+.5e-3", "1E5", "1e+5", "1e", "e5", ".", "+",
+      "1e400", "-1e400", "1e-400", "2e-324", "3e-324", "1e-320", "0e999",
+      "inf", "+inf", "-Infinity", "INF", "nan", "NaN", "-nan", "nan(1)", "infin",
+      "2026-01-01", "26-01-01", " 2026-01-01", "2026-1-01", "2026-01-01 ",
+      "2026-02-30", "2024-02-29", "0000-01-01", "0001-01-01", "9999-12-31",
+      "2026-01-01 10:00", "2026-01-01T10:00:30.5", "2026-01-01 10:00:30.123456",
+      "2026-01-01 10:00:30.1234567", "2026-01-01 24:00", "2026-01-01 23:60",
+      "2026-01-01 10:00:60", "2026-01-01 10", "2026-01-01 10:00:00+02",
+      "2026-01-01 10:00:00Z", "3000-01-01", "1600-01-01 00:00",
+      "\uffff", "t\uffff", "\u0661", NA
+    ),
+    float64 = c(0.5, 1.5, -2.5, -0, 0, 1, -1, 2147483647, -2147483647,
+                2147483648, -2147483648, 2147483646.5, 1e10, 1e-300, Inf,
+                -Inf, NaN, NA),
+    int32 = c(-2147483647L, 2147483647L, -1L, 0L, 1L, 7L, NA),
+    bool = c(TRUE, FALSE, NA),
+    # Years -1, 0, 1, 9999 and 10000; the ends of D66's range; and either
+    # side of 2^33 seconds from 1970, a timestamp's range here.
+    date = days_date(c(-719529, -719528, -719162, -1, 0, 20454, 2932896,
+                       2932897, 99420, 99421, -99420, -99421,
+                       date_limit(), -date_limit(), NA)),
+    timestamp = .POSIXct(c(0, 1.5, -1.5, 1767225600.123456, 1767225600.001,
+                           -0.000001, 2^33 - 1, -(2^33 - 1), NA), "UTC")
+  )
+}
+
+# The cast() targets a value of `from` can be sent to DuckDB with: every
+# pair of zt_cast_targets but enum (no SQL spelling yet) and int64 (in
+# zuint), with UTC timestamps of each unit (the emitter spells a zoned
+# one as a zoneless TIMESTAMP).
+cast_sql_targets <- function(from) {
+  to <- setdiff(zt_cast_targets[[from]], c("enum", "int64"))
+  out <- lapply(setdiff(to, "timestamp"), zt_type)
+  if ("timestamp" %in% to) {
+    out <- c(out, lapply(c("s", "ms", "us"), function(u) zt_timestamp(u, "UTC")))
+  }
+  out
 }
