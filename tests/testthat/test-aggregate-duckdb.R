@@ -104,3 +104,49 @@ test_that("having agrees with DuckDB: aggregates read the input (#123, #124)", {
   expect_error(DBI::dbGetQuery(con, "SELECT g, sum(px) s FROM t GROUP BY g HAVING max(s) > 0"))
   expect_error(z[, .(s = sum(px)), by = g, having = max(s) > 0], class = "zutable_type_error")
 })
+
+test_that("aggregates of a constant agree with DuckDB's (#126)", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  skip_conformance_under_torture()
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  withr::local_seed(126)
+  df <- bracket_frame(200L)
+  z <- as_zutable(df)
+  duckdb::duckdb_register(con, "t", df)
+  cases <- list(
+    list(quote(z[, .(s = sum(1L), m = mean(2), lo = min(3L), hi = max(4), c = count(1L),
+                     d = count_distinct(5L), a = any(TRUE), b = all(FALSE)), by = g]),
+         paste("SELECT g, sum(1) s, avg(2) m, min(3) lo, max(4) hi, CAST(count(1) AS INTEGER) c,",
+               "CAST(count(DISTINCT 5) AS INTEGER) d, bool_or(TRUE) a, bool_and(FALSE) b",
+               "FROM t GROUP BY g")),
+    list(quote(z[select = .(s = sum(1L), lo = min(3L))]),
+         "SELECT sum(1) s, min(3) lo FROM t"),
+    list(quote(z[px > 1e9, .(s = sum(1L), lo = min(3L))]),
+         "SELECT sum(1) s, min(3) lo FROM t WHERE px > 1e9"),
+    list(quote(z[, .(n = count()), by = g, having = sum(1L) > 40]),
+         "SELECT g, CAST(count(*) AS INTEGER) n FROM t GROUP BY g HAVING sum(1) > 40"),
+    list(quote(z[, .(s = sum(px * 0 + 1)), by = k]),
+         "SELECT k, sum(px * 0 + 1) s FROM t GROUP BY k"),
+    list(quote(z[select = .(id, s = over(sum(1L), by = g))]),
+         "SELECT id, sum(1) OVER (PARTITION BY g) s FROM t")
+  )
+  for (case in cases) {
+    for (ex in c("kernel", "reference")) {
+      got <- sorted_frame(with_executor(ex, eval(case[[1L]])))
+      want <- DBI::dbGetQuery(con, case[[2L]])
+      names(want) <- names(got)
+      want <- sorted_frame(want)
+      info <- paste(ex, deparse(case[[1L]]))
+      expect_identical(nrow(got), nrow(want), info = info)
+      for (nm in names(got)) {
+        if (is.double(got[[nm]])) {
+          expect_equal(got[[nm]], as.double(want[[nm]]), tolerance = 1e-12, info = info)
+        } else {
+          expect_identical(got[[nm]], want[[nm]], info = info)
+        }
+      }
+    }
+  }
+})

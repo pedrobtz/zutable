@@ -159,3 +159,40 @@ test_that("an aggregate of a caller constant counts the group's rows (#124)", {
     expect_identical(r$c, 0L, info = ex)
   }
 })
+
+test_that("an aggregate of a constant is computed over the group's rows, not folded (#126)", {
+  x <- zutable(g = c("a", "a", "b"), v = 1:3, one = 1L, two = 2, yes = TRUE, k = "k")
+  # The oracle: the same query over columns that hold the constants, the
+  # rows D52 says a constant is repeated over.
+  for (ex in c("kernel", "reference")) {
+    got <- with_executor(ex, x[, .(s = sum(1L), m = mean(2), lo = min(1L), hi = max("k"),
+                                   f = first(1L), l = last(2), an = any(TRUE), al = all(TRUE),
+                                   cd = count_distinct(1L), c = count(1L)), by = g])
+    want <- with_executor(ex, x[, .(s = sum(one), m = mean(two), lo = min(one), hi = max(k),
+                                    f = first(one), l = last(two), an = any(yes), al = all(yes),
+                                    cd = count_distinct(one), c = count(one)), by = g])
+    expect_identical(plain(got), plain(want), info = ex)
+    expect_identical(got$s, c(2, 1), info = ex)
+    expect_identical(schema(got)$fields$s$type$id, "float64", info = ex)
+    # Without by: one row over the table's three rows, and SQL's NA over none.
+    all3 <- with_executor(ex, x[, .(s = sum(1L), lo = min(1L))])
+    expect_identical(plain(all3), data.frame(s = 3, lo = 1L), info = ex)
+    none <- with_executor(ex, x[v > 10L, .(s = sum(1L), lo = min(1L), an = any(TRUE))])
+    expect_identical(plain(none), data.frame(s = NA_real_, lo = NA_integer_, an = NA),
+                     info = ex)
+    # In having, too: group a has sum(1L) = 2.
+    h <- with_executor(ex, x[, .(n = count()), by = g, having = sum(1L) > 1])
+    expect_identical(h$g, "a", info = ex)
+    # A constant from the caller's frame is the same constant.
+    c1 <- 1L
+    r <- with_executor(ex, x[, .(s = sum(c1), t = sum(..c1)), by = g])
+    expect_identical(r$s, c(2, 1), info = ex)
+    expect_identical(r$t, c(2, 1), info = ex)
+    # over() of a constant, per partition.
+    w <- with_executor(ex, x[select = .(v, s = over(sum(1L), by = g))])
+    expect_identical(w$s, c(2, 2, 1), info = ex)
+  }
+  # The plan records the aggregate, not a literal.
+  p <- zt_plan(function(t) t[, .(s = sum(1L)), by = g], schema(x))
+  expect_true(any(grepl('"sum"', deparse(p), fixed = TRUE)))
+})

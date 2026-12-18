@@ -67,11 +67,114 @@ zt_sql_expr <- function(node, call = NULL) {
         if (identical(node$type$id, "enum")) {
           zutable_abort("engine", "cast() to an enum has no SQL spelling yet", call = call)
         }
-        return(sprintf("CAST(%s AS %s)", args[[1L]], zt_sql_type(node$type, call)))
+        return(zt_sql_cast(args[[1L]], node$args[[1L]]$type, node$type, call))
       }
       entry <- zt_vocab[[node$fn]]
       types <- lapply(node$args, function(a) a$type)
       entry$sql(args, types, node$type)
     }
   )
+}
+
+# --- cast() -----------------------------------------------------------------
+
+# `body`, in which zt_v stands for `value`, with `value` written once: a
+# lambda over a list of one, so that an argument used several times is not
+# written several times, however deep the expression. NULL gives zt_v NULL.
+zt_sql_let <- function(value, body) {
+  sprintf("list_transform([%s], lambda zt_v: %s)[1]", value, body)
+}
+
+# A cast in DuckDB that accepts what the local executor accepts and errors
+# on the rest (D68): DuckDB's own CAST reads more text, rounds a fraction to
+# an INTEGER, holds -2^31 there, and writes a date before year 1 its own way
+# (#120, #121, #127, #132). `cond` is the test, over zt_v, of a value the
+# local executor can represent; a missing value stays missing.
+zt_sql_checked <- function(value, cond, then, from, to) {
+  zt_sql_let(value, sprintf(paste(
+    "(CASE WHEN zt_v IS NULL THEN NULL WHEN %s THEN %s",
+    "ELSE error('cast() from %s to %s: a value cannot be represented') END)"
+  ), cond, then, format(from), format(to)))
+}
+
+zt_sql_ws <- "' ' || chr(9) || chr(13) || chr(10)"
+
+zt_sql_cast <- function(arg, from, to, call = NULL) {
+  f <- from$id
+  t <- to$id
+  plain <- sprintf("CAST(%s AS %s)", arg, zt_sql_type(to, call))
+  # The text cast() reads, after trimming where the local executor trims.
+  trimmed <- sprintf("trim(%s, %s)", arg, zt_sql_ws)
+  if (f == "string") {
+    return(switch(t,
+      bool = zt_sql_let(trimmed, paste(
+        "(CASE WHEN zt_v IS NULL THEN NULL",
+        "WHEN regexp_full_match(zt_v, '[Tt]([Rr][Uu][Ee])?') THEN TRUE",
+        "WHEN regexp_full_match(zt_v, '[Ff]([Aa][Ll][Ss][Ee])?') THEN FALSE",
+        "ELSE error('cast() from string to bool: a value cannot be represented') END)"
+      )),
+      int32 = zt_sql_checked(trimmed, paste(
+        "regexp_full_match(zt_v, '[+-]?[0-9]+')",
+        "AND abs(TRY_CAST(zt_v AS DOUBLE)) <= 2147483647"
+      ), "CAST(zt_v AS INTEGER)", from, to),
+      # zufast's grammar: a sign, digits, a fraction and an exponent, or
+      # inf, infinity or nan in any case; not overflowing to an infinity
+      # and not underflowing to zero.
+      float64 = zt_sql_checked(trimmed, paste(
+        paste0("regexp_full_match(zt_v, '[+-]?(([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?",
+               "|[Ii][Nn][Ff]([Ii][Nn][Ii][Tt][Yy])?|[Nn][Aa][Nn])')"),
+        "AND NOT (isinf(TRY_CAST(zt_v AS DOUBLE))",
+        "AND regexp_matches(zt_v, '[0-9]'))",
+        "AND NOT (TRY_CAST(zt_v AS DOUBLE) = 0",
+        "AND regexp_matches(regexp_extract(zt_v, '^[^eE]*'), '[1-9]'))"
+      ), "CAST(zt_v AS DOUBLE)", from, to),
+      # The ISO forms of zt_lit_adapt() and zt_parse_timestamp(), untrimmed.
+      date = zt_sql_checked(arg, paste(
+        "regexp_full_match(zt_v, '[0-9]{4}-[0-9]{2}-[0-9]{2}')",
+        "AND TRY_CAST(zt_v AS DATE) IS NOT NULL"
+      ), "CAST(zt_v AS DATE)", from, to),
+      timestamp = zt_sql_checked(arg, paste(
+        paste0("regexp_full_match(zt_v, '[0-9]{4}-[0-9]{2}-[0-9]{2}",
+               "([ T]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.][0-9]{1,6})?)?)?')"),
+        "AND TRY_CAST(zt_v AS TIMESTAMP) IS NOT NULL",
+        "AND", zt_sql_ts_in_range("TRY_CAST(zt_v AS TIMESTAMP)"),
+        "AND", zt_sql_ts_whole("TRY_CAST(zt_v AS TIMESTAMP)", to)
+      ), "CAST(zt_v AS TIMESTAMP)", from, to),
+      plain
+    ))
+  }
+  if (f == "float64" && t == "int32") {
+    return(zt_sql_checked(arg, paste(
+      "isfinite(zt_v) AND zt_v = trunc(zt_v) AND abs(zt_v) <= 2147483647"
+    ), "CAST(zt_v AS INTEGER)", from, to))
+  }
+  if (f == "date" && t == "string") {
+    # zt_format_date()'s text: YYYY-MM-DD for years 0000 to 9999, else a
+    # sign and at least six digits, from the astronomical year DuckDB's
+    # year() gives (its own text writes BC years).
+    return(zt_sql_let(arg, paste(
+      "printf(CASE WHEN year(zt_v) BETWEEN 0 AND 9999 THEN '%04d-%02d-%02d'",
+      "ELSE '%+07d-%02d-%02d' END, year(zt_v), month(zt_v), day(zt_v))"
+    )))
+  }
+  if (f == "date" && t == "timestamp") {
+    return(zt_sql_checked(arg, zt_sql_ts_in_range("CAST(zt_v AS TIMESTAMP)"),
+                          "CAST(zt_v AS TIMESTAMP)", from, to))
+  }
+  if (f == "timestamp" && t == "timestamp") {
+    return(zt_sql_checked(arg, zt_sql_ts_whole("zt_v", to), "zt_v", from, to))
+  }
+  plain
+}
+
+# Within 2^33 seconds of 1970, where a POSIXct holds an exact microsecond
+# (posixct_to_us(), #69).
+zt_sql_ts_in_range <- function(ts) {
+  sprintf("abs(epoch_us(%s)) < %.0f", ts, zt_posixct_limit * 1e6)
+}
+
+# No part finer than `to`'s unit (#59).
+zt_sql_ts_whole <- function(ts, to) {
+  step <- c(s = 1e6, ms = 1e3, us = 1)[[to$unit %||% "us"]]
+  sprintf("epoch_us(%s) %% %.0f = 0", ts, step)
 }

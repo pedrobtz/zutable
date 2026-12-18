@@ -114,10 +114,12 @@ zt_tr <- function(expr, ctx) {
 }
 
 # Whether an expression needs the data: it mentions a column, or is one of
-# the forms that are never constant (count(), .N, r()).
+# the forms that are never constant (.N, r(), cast(), case()), or an
+# aggregate, which reads its group's rows even when its arguments are
+# constants (D52, #126): sum(1L) is the group's row count, not 1.
 zt_needs_data <- function(expr, ctx) {
   zt_mentions_column(expr, ctx$columns) ||
-    any(c(".N", "count", "r", "cast", "case", "over", ".col") %in%
+    any(c(".N", "r", "cast", "case", "over", ".col", zt_aggregate_names) %in%
           all.names(expr, functions = TRUE))
 }
 

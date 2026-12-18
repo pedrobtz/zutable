@@ -263,3 +263,48 @@ test_that("cast() to timestamp(\"ns\") is refused even with zutempo present (#77
     expect_null(cnd$package)
   }
 })
+
+test_that("cast() of a column with no values gives its target's vector (#119)", {
+  # Every pair of zt_cast_targets but int64 (in zuint), over no rows and
+  # over one and two missing values: the result passes the schema check.
+  to_expr <- function(id) if (id == "enum") quote(enum(c("lo", "hi"))) else as.name(id)
+  for (from in c("bool", "int32", "float64", "string", "date", "timestamp", "enum")) {
+    empty <- zt_take(vocab_sample(from, 1L), integer())
+    na <- na_of(vocab_type_of(from))
+    for (to in setdiff(zt_cast_targets[[from]], "int64")) {
+      for (x in list(empty, na, zt_take(na, c(1L, 1L)))) {
+        info <- sprintf("cast(%s, %s) of %d rows", from, to, zt_nrow_of(x))
+        z <- as_zutable(list(x = x), new_schema(list(new_field("x", vocab_type_of(from)))))
+        r <- eval(substitute(z[select = .(y = cast(x, TO))], list(TO = to_expr(to))))
+        expect_identical(nrow(r), zt_nrow_of(x), info = info)
+        expect_no_error(schema(r))
+        expect_true(all(is.na(r$y)), info = info)
+        if (to == "string") expect_identical(typeof(r$y), "character", info = info)
+      }
+    }
+  }
+  r <- zutable(b = c(NA, NA))[select = .(s = cast(b, string))]
+  expect_identical(r$s, c(NA_character_, NA_character_))
+  expect_identical(zutable(b = logical())[select = .(s = cast(b, string))]$s, character())
+  expect_identical(zutable(b = c(TRUE, NA, FALSE))[select = .(s = cast(b, string))]$s,
+                   c("true", NA, "false"))
+})
+
+test_that("cast() from text refuses a part finer than the timestamp unit, as from a timestamp (#59, #121)", {
+  s <- c("2026-01-01 10:00:30.5", "2026-01-01 10:00:30.123456", "2026-01-01 10:00:30.123")
+  for (unit in c("s", "ms")) {
+    for (v in s) {
+      z <- zutable(s = c("2026-01-01 10:00:30", v))
+      finer <- unit == "s" || grepl("456$", v)
+      if (finer) {
+        expect_error(eval(substitute(z[select = .(t = cast(s, timestamp(U, "UTC")))],
+                                     list(U = unit))),
+                     class = "zutable_value_error", info = paste(unit, v))
+      } else {
+        r <- eval(substitute(z[select = .(t = cast(s, timestamp(U, "UTC")))], list(U = unit)))
+        expect_identical(posixct_to_us(r$t), posixct_to_us(as.POSIXct(c("2026-01-01 10:00:30", v),
+                                                                     tz = "UTC")))
+      }
+    }
+  }
+})
