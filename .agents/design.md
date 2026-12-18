@@ -1044,7 +1044,10 @@ overturn it.
   round-trip digits and `inf`, `-inf` and `nan`, as DuckDB does. A
   sub-expression that mentions no column is folded in the caller's frame
   unless it is `cast()`, `case()`, `count()` or `r()`. 2026-11-17,
-  Stage 3.
+  Stage 3. Amended 2026-12-18 (#126): no aggregate is folded, `count()`
+  being one of them, since D52 has an aggregate's arguments read the
+  group's rows, a constant repeated over them; `sum(1L)` is the group's
+  row count, as SQL's `SUM(1)` is, not 1.
 
 - **D50 (C).** `explain()` and, with the lazy class, `collect()` are
   zutable's own S3 generics, and their zutable methods are also
@@ -1282,7 +1285,47 @@ maintainer's agreement to the recommendations of 2026-11-26.
   still the platform's (D45). Under `tr_TR` the C library's tables map
   `i` to `İ` and `I` to `ı` (glibc; macOS's R uses its own tables and
   does not), which would make an ASCII query's result depend on the
-  machine. 2026-12-11, #130.
+  machine. 2026-12-11, #130. The noncharacters U+FFFE and U+FFFF have no
+  case and are kept, as DuckDB keeps them, by mapping the text around
+  them: R refuses to convert them to wide characters, which its
+  `chartr()`, `toupper()` and `tolower()` do. `trim()` and `cast(, bool)`
+  match their ASCII by bytes for the same reason. 2026-12-18, #129.
+- **D68 (C).** The DuckDB emitter checks what the local executor checks
+  (#120, #121, #127, #132). The local executor is the reference (D29),
+  and DuckDB's own `CAST` accepts more: text such as `"yes"`, `"1.5"` for
+  an `int32`, `"1e400"` or `"26-01-01"`, a fraction it rounds to an
+  `INTEGER`, a date past a timestamp's range, a timestamp finer than the
+  target's unit; and its `INTEGER` holds −2³¹, which R reads as `NA`.
+  - **Casts.** Each such `cast()` is spelt as a test of what the local
+    executor reads, the same grammar written as a regular expression and
+    the same ranges, then DuckDB's `CAST`, and `error()` otherwise. The
+    argument is written once, bound by a lambda over a one-element list
+    (`list_transform([x], lambda zt_v: ...)[1]`), so nested casts do not
+    grow the SQL exponentially. This needs DuckDB 1.3 or later, for the
+    `lambda` syntax.
+  - **`int32` results.** A `BIGINT` result `e` is spelt
+    `CAST(-(CAST(-(e) AS INTEGER)) AS INTEGER)`: the inner cast refuses
+    −2³¹ and the outer one 2³¹, with `e` written once. Used by `+`, `-`
+    and `*` of `int32`, `date - date` (two dates of D66 can be 2³² − 4
+    days apart) and `round()` of an `int32`.
+  - **Dates as text.** `cast(d, string)` is built from `year()`,
+    `month()` and `day()`, which give the astronomical year, in the
+    form of #58, since DuckDB writes a year before 1 with `(BC)`.
+  - **Not yet.** A zoned timestamp is still sent as a zoneless
+    `TIMESTAMP`, so `cast()` to one is compared with DuckDB in UTC only.
+
+  2026-12-18, Stage 20.
+- **D69 (C).** `sum()` and `mean()` of a `float64` are R's (#131), which
+  accumulate in `long double` where the platform has one, 80 bits on
+  x86_64 Linux and Windows and plain `double` on arm64 macOS, and
+  `mean()` in two passes. Their last bits can therefore differ between
+  platforms, and an intermediate overflow too: `sum(c(1e308, 1e308,
+  -1e308))` is `1e308` on x86_64 and is expected to be `Inf` where
+  `long double` is `double`. This is documented in `?vocabulary`, not
+  changed: the local executor's aggregates are R's, and the kernel's
+  reduce follows R's choice of accumulator (`zt_long_double()`). DuckDB's
+  results are compared within a tolerance (`same_values()`, 1e-12).
+  2026-12-18, #131.
 
 ## 16. Order of work
 

@@ -975,6 +975,21 @@ CRAN review.
 into 0.1.0 by the maintainer's choice, for `zuproof`. It changes the
 release candidate, so the critical and CRAN reviews are run again on it.
 
+**Added 2026-12-18.** Before the r-universe release of 0.1.0, the
+wrong-result bugs found after the reviews by `zuproof`'s golden tests,
+its plan translator and a fuzzer became sub-issues of this stage and are
+fixed in one pull request: `abs()` and `round(x, digits)` of an `int32`
+(#117, #118), `cast(bool, string)` of no values (#119), aggregates of a
+constant (#126, D49 amended), U+FFFE and U+FFFF in the string functions
+(#129, D67), and the DuckDB emitter's `int32` results and casts (#120,
+#121, #127, #132, D68), with the `float64` `sum()` and `mean()` note
+(#131, D69). The sweep of every `cast()` against DuckDB also found, and
+the pull request fixes, casts from a date past a timestamp's range, from
+a timestamp finer than its target unit, and from text to a coarser
+timestamp unit. `round()` of a `float64` at a tie with a negative
+`digits` differs from DuckDB too; that needs a design decision and is
+#134.
+
 ## Kernel retrospective
 
 Written on 2026-11-26, Stage 19, as

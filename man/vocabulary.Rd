@@ -25,7 +25,15 @@ locale; \code{paste0()} gives \code{NA} when any
 part is \code{NA}; \code{ifelse()} gives \code{NA} for an \code{NA} condition, while
 \code{case()} skips it; \code{substr()} takes R's start and stop. A literal takes
 the type of its context when it is exactly representable there, so
-\code{qty + 1} is \code{int32} and \code{day >= "2026-01-01"} compares dates.
+\code{qty + 1} is \code{int32} and \code{day >= "2026-01-01"} compares dates. An
+aggregate of a constant reads its group's rows, so \code{sum(1L)} counts
+them.
+
+\code{sum()} and \code{mean()} of a \code{float64} are R's, which add in \verb{long double}
+where the platform has one (80 bits on x86_64 Linux and Windows, plain
+\code{double} on arm64 macOS) and \code{mean()} in two passes, so their last bits,
+and an overflow such as \code{sum(c(1e308, 1e308, -1e308))}, can differ
+between platforms and from another engine.
 }
 \section{Functions}{
 
