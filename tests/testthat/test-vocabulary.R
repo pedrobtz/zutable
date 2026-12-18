@@ -78,8 +78,8 @@ test_that("ASCII never reaches the platform's case mapping (D67, #130)", {
 })
 
 test_that("strings compare by bytes, whatever the collation", {
-  a <- c("B", "a", "Z", "\u00e9", "e")
-  b <- c("a", "B", "a", "f", "\u00e9")
+  a <- c("B", "a", "Z", "é", "e")
+  b <- c("a", "B", "a", "f", "é")
   want <- vapply(seq_along(a), function(i) {
     x <- as.integer(charToRaw(enc2utf8(a[[i]])))
     y <- as.integer(charToRaw(enc2utf8(b[[i]])))
@@ -88,7 +88,7 @@ test_that("strings compare by bytes, whatever the collation", {
     if (length(d)) x[[d[[1L]]]] < y[[d[[1L]]]] else length(x) < length(y)
   }, NA)
   expect_identical(ev(quote(a < b), a = a, b = b), want)
-  expect_identical(ev(quote(max(a)), a = a), "\u00e9")
+  expect_identical(ev(quote(max(a)), a = a), "é")
   expect_identical(ev(quote(min(a)), a = a), "B")
 })
 
@@ -119,7 +119,7 @@ test_that("R's own behaviour where the vocabulary keeps it", {
   expect_identical(ev(quote(ifelse(c, 1L, 2L)), c = c(TRUE, NA, FALSE)), c(1L, NA, 2L))
   expect_identical(ev(quote(a ^ b), a = c(-1, 0, -8), b = c(Inf, -1, 1/3)),
                    c(-1, 0, -8)^c(Inf, -1, 1/3))
-  expect_identical(ev(quote(nchar(a)), a = c("caf\u00e9", "", NA)), c(4L, 0L, NA))
+  expect_identical(ev(quote(nchar(a)), a = c("café", "", NA)), c(4L, 0L, NA))
   expect_identical(ev(quote(trim(a)), a = c(" \tx \n", "y")), c("x", "y"))
 })
 
