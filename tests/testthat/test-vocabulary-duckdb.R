@@ -240,3 +240,84 @@ test_that("upper() and lower() of ASCII agree with DuckDB under any LC_CTYPE (D6
   }
   expect_true("C" %in% tried)
 })
+
+test_that("cast() refuses in DuckDB what it refuses locally, and agrees on the rest (#121, #127, #132)", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  skip_conformance_under_torture()
+  con <- duck_connect()
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  type_expr <- function(to) {
+    if (identical(to$id, "timestamp")) call("timestamp", to$unit, to$tz) else as.name(to$id)
+  }
+  compared <- 0L
+  for (from in c("bool", "int32", "float64", "string", "date", "timestamp")) {
+    values <- cast_edges(from)
+    s <- new_schema(list(new_field("x", vocab_type_of(from))))
+    for (to in cast_sql_targets(from)) {
+      node <- zt_translate(bquote(cast(x, .(type_expr(to)))), s, environment())
+      for (i in seq_along(values)) {
+        v <- zt_take(values, i)
+        out <- duck_outcome(con, node, list(x = v))
+        info <- sprintf("cast(%s, %s) of %s: local %s, duckdb %s\n%s", from, format(to),
+                        encodeString(format(v), quote = '"'), show_outcome(out$local),
+                        show_outcome(out$duck), out$sql)
+        expect_identical(is.null(out$local), is.null(out$duck), info = info)
+        if (!is.null(out$local) && !is.null(out$duck)) {
+          if (from == "float64" && to$id == "string") {
+            # Shortest round-trip text: compared by the number it reads back as.
+            expect_identical(suppressWarnings(as.double(out$local)),
+                             suppressWarnings(as.double(out$duck)), info = info)
+          } else {
+            expect_true(same_values(out$local, out$duck, to), info = info)
+          }
+        }
+        compared <- compared + 1L
+      }
+    }
+  }
+  # Every target of every type with values, each value once: a pair or a
+  # value lost from the comparison fails here.
+  want <- sum(vapply(c("bool", "int32", "float64", "string", "date", "timestamp"),
+                     function(f) length(cast_sql_targets(f)) * length(cast_edges(f)), 0L))
+  expect_identical(compared, as.integer(want))
+})
+
+test_that("an int32 result outside +/-(2^31 - 1) is an error in DuckDB, as locally (#120)", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  skip_conformance_under_torture()
+  con <- duck_connect()
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  imax <- .Machine$integer.max
+  lim <- date_limit()
+  # -2^31 is R's NA_integer_ and DuckDB's smallest INTEGER: each operator
+  # is driven to it, to 2^31 and to the values either side.
+  a <- c(-imax, -imax + 1L, imax, imax - 1L, -46341L, 46341L, -2L, -1L, 0L, 1L, 2L)
+  b <- c(-imax, imax, -2L, -1L, 0L, 1L, 2L, -46341L, 46341L, -10L, -9L, NA)
+  dd <- c(-lim, lim, -(lim - 1), lim - 1, -2, -1, 0, 1, 2)
+  s <- schema(a = int32, b = int32, d = date, e = date)
+  exprs <- list(quote(a + b), quote(a - b), quote(a * b), quote(-a), quote(abs(a)),
+                quote(a %/% b), quote(a %% b), quote(round(a, b)), quote(round(a)),
+                quote(floor(a)), quote(ceiling(a)))
+  compared <- 0L
+  check <- function(e, cols) {
+    node <- zt_translate(e, s, environment())
+    out <- duck_outcome(con, node, cols)
+    info <- sprintf("%s at %s: local %s, duckdb %s\n%s", deparse(e),
+                    paste(vapply(cols, format, ""), collapse = ", "),
+                    show_outcome(out$local), show_outcome(out$duck), out$sql)
+    expect_identical(is.null(out$local), is.null(out$duck), info = info)
+    if (!is.null(out$local) && !is.null(out$duck)) {
+      expect_true(same_values(out$local, out$duck, node$type), info = info)
+    }
+    compared <<- compared + 1L
+  }
+  for (e in exprs) {
+    for (av in a) for (bv in b) check(e, list(a = av, b = bv, d = days_date(0), e = days_date(0)))
+  }
+  for (dv in dd) for (wv in dd) {
+    check(quote(d - e), list(a = 0L, b = 0L, d = days_date(dv), e = days_date(wv)))
+  }
+  expect_identical(compared, as.integer(length(exprs) * length(a) * length(b) + length(dd)^2))
+})

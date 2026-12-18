@@ -174,14 +174,14 @@ zt_arith_entry <- function(op) {
       if (length(a) == 1L) return(sprintf("(- %s)", a[[1L]]))
       ids <- vapply(t, function(x) x$id, "")
       if (all(ids == "date") && op == "-") {
-        return(sprintf("CAST((%s - %s) AS INTEGER)", a[[1L]], a[[2L]]))
+        # Two dates of D66 can be up to 2^32 - 4 days apart.
+        return(zt_sql_int32(sprintf("CAST((%s - %s) AS BIGINT)", a[[1L]], a[[2L]])))
       }
       if (ids[[1L]] == "date") return(zt_sql_date_shift(a[[1L]], op, a[[2L]]))
       if (ids[[2L]] == "date") return(zt_sql_date_shift(a[[2L]], op, a[[1L]]))
       if (r$id == "int32") {
         # Computed in BIGINT and range-checked, as the local executor does.
-        return(sprintf("CAST((CAST(%s AS BIGINT) %s %s) AS INTEGER)",
-                       a[[1L]], op, a[[2L]]))
+        return(zt_sql_int32(sprintf("(CAST(%s AS BIGINT) %s %s)", a[[1L]], op, a[[2L]])))
       }
       sprintf("(CAST(%s AS DOUBLE) %s CAST(%s AS DOUBLE))", a[[1L]], op, a[[2L]])
     },
