@@ -252,34 +252,28 @@ test_that("cast() refuses in DuckDB what it refuses locally, and agrees on the r
   }
   compared <- 0L
   for (from in c("bool", "int32", "float64", "string", "date", "timestamp")) {
-    values <- cast_edges(from)
     s <- new_schema(list(new_field("x", vocab_type_of(from))))
     for (to in cast_sql_targets(from)) {
+      values <- cast_edges(from, to)
       node <- zt_translate(bquote(cast(x, .(type_expr(to)))), s, environment())
-      for (i in seq_along(values)) {
-        v <- zt_take(values, i)
-        out <- duck_outcome(con, node, list(x = v))
-        info <- sprintf("cast(%s, %s) of %s: local %s, duckdb %s\n%s", from, format(to),
-                        encodeString(format(v), quote = '"'), show_outcome(out$local),
-                        show_outcome(out$duck), out$sql)
-        expect_identical(is.null(out$local), is.null(out$duck), info = info)
-        if (!is.null(out$local) && !is.null(out$duck)) {
-          if (from == "float64" && to$id == "string") {
-            # Shortest round-trip text: compared by the number it reads back as.
-            expect_identical(suppressWarnings(as.double(out$local)),
-                             suppressWarnings(as.double(out$duck)), info = info)
-          } else {
-            expect_true(same_values(out$local, out$duck, to), info = info)
-          }
-        }
-        compared <- compared + 1L
+      label <- function(i) {
+        sprintf("cast(%s, %s) of %s", from, format(to),
+                encodeString(format(zt_take(values, i)), quote = '"'))
       }
+      same <- if (from == "float64" && to$id == "string") {
+        # Shortest round-trip text: compared by the number it reads back as.
+        function(w, g) identical(suppressWarnings(as.double(w)), suppressWarnings(as.double(g)))
+      } else {
+        function(w, g) same_values(w, g, to)
+      }
+      compared <- compared + duck_agree(con, node, list(x = values), label, same)
     }
   }
   # Every target of every type with values, each value once: a pair or a
   # value lost from the comparison fails here.
-  want <- sum(vapply(c("bool", "int32", "float64", "string", "date", "timestamp"),
-                     function(f) length(cast_sql_targets(f)) * length(cast_edges(f)), 0L))
+  want <- sum(vapply(c("bool", "int32", "float64", "string", "date", "timestamp"), function(f) {
+    sum(vapply(cast_sql_targets(f), function(to) length(cast_edges(f, to)), 0L))
+  }, 0L))
   expect_identical(compared, as.integer(want))
 })
 
@@ -300,24 +294,21 @@ test_that("an int32 result outside +/-(2^31 - 1) is an error in DuckDB, as local
   exprs <- list(quote(a + b), quote(a - b), quote(a * b), quote(-a), quote(abs(a)),
                 quote(a %/% b), quote(a %% b), quote(round(a, b)), quote(round(a)),
                 quote(floor(a)), quote(ceiling(a)))
+  grid <- expand.grid(a = a, b = b)
+  dates <- expand.grid(d = dd, e = dd)
   compared <- 0L
   check <- function(e, cols) {
     node <- zt_translate(e, s, environment())
-    out <- duck_outcome(con, node, cols)
-    info <- sprintf("%s at %s: local %s, duckdb %s\n%s", deparse(e),
-                    paste(vapply(cols, format, ""), collapse = ", "),
-                    show_outcome(out$local), show_outcome(out$duck), out$sql)
-    expect_identical(is.null(out$local), is.null(out$duck), info = info)
-    if (!is.null(out$local) && !is.null(out$duck)) {
-      expect_true(same_values(out$local, out$duck, node$type), info = info)
+    label <- function(i) {
+      sprintf("%s at %s", deparse(e),
+              paste(vapply(cols, function(x) format(zt_take(x, i)), ""), collapse = ", "))
     }
-    compared <<- compared + 1L
+    compared <<- compared + duck_agree(con, node, cols, label,
+                                       function(w, g) same_values(w, g, node$type))
   }
-  for (e in exprs) {
-    for (av in a) for (bv in b) check(e, list(a = av, b = bv, d = days_date(0), e = days_date(0)))
-  }
-  for (dv in dd) for (wv in dd) {
-    check(quote(d - e), list(a = 0L, b = 0L, d = days_date(dv), e = days_date(wv)))
-  }
+  zero <- days_date(rep(0, nrow(grid)))
+  for (e in exprs) check(e, list(a = grid$a, b = grid$b, d = zero, e = zero))
+  check(quote(d - e), list(a = rep(0L, nrow(dates)), b = rep(0L, nrow(dates)),
+                           d = days_date(dates$d), e = days_date(dates$e)))
   expect_identical(compared, as.integer(length(exprs) * length(a) * length(b) + length(dd)^2))
 })

@@ -338,7 +338,8 @@ show_outcome <- function(x) {
 # way round; doubles that are not whole or not within int32; dates past
 # years 0000 to 9999 and past the range of a timestamp; instants with a
 # part finer than a target unit.
-cast_edges <- function(id) {
+cast_edges <- function(id, to = NULL) {
+  if (id == "string" && !is.null(to)) return(cast_text_edges(to))
   switch(id,
     string = c(
       "true", "t", "TRUE", "T", " t ", "\tFalse\n", "f", "yes", "no", "1", "0",
@@ -382,5 +383,98 @@ cast_sql_targets <- function(from) {
   if ("timestamp" %in% to) {
     out <- c(out, lapply(c("s", "ms", "us"), function(u) zt_timestamp(u, "UTC")))
   }
+  out
+}
+
+# One expression over many rows, locally and in DuckDB, with each row's
+# outcome a value or an error (#120, #121). Locally each row runs alone,
+# since one value error stops the whole vector. The rows that give a value
+# go to DuckDB together and must give the same values; each row that is a
+# value error goes alone and must fail there too. Returns the rows
+# compared. `label(i)` describes row i; `same(want, got)` compares values.
+duck_agree <- function(con, node, cols, label, same) {
+  n <- zt_nrow_of(cols[[1L]])
+  rows <- function(i) lapply(cols, zt_take, i)
+  # The rows that are value errors, found by halving: a set of rows that
+  # runs whole has none.
+  errors <- function(idx) {
+    if (!length(idx)) return(integer())
+    runs <- !is.null(tryCatch(zt_eval(node, rows(idx), length(idx)),
+                              zutable_value_error = function(e) NULL))
+    if (runs) return(integer())
+    if (length(idx) == 1L) return(idx)
+    half <- seq_len(length(idx) %/% 2L)
+    c(errors(idx[half]), errors(idx[-half]))
+  }
+  fails <- seq_len(n) %in% errors(seq_len(n))
+  ok <- which(!fails)
+  if (length(ok)) {
+    df <- as.data.frame(rows(ok), stringsAsFactors = FALSE)
+    df[[".zt_row"]] <- seq_along(ok)
+    duckdb::duckdb_register(con, "many", df, overwrite = TRUE)
+    sql <- sprintf('SELECT %s AS r FROM many ORDER BY ".zt_row"', zt_sql_expr(node))
+    got <- tryCatch(DBI::dbGetQuery(con, sql)$r, error = function(e) conditionMessage(e))
+    duckdb::duckdb_unregister(con, "many")
+    want <- zt_eval(node, rows(ok), length(ok))
+    if (is.character(got) && !identical(node$type$id, "string") || length(got) != length(ok)) {
+      testthat::fail(sprintf("DuckDB failed on rows that are values locally (%s):\n%s\n%s",
+                             paste(vapply(head(ok, 5L), label, ""), collapse = "; "),
+                             paste(got, collapse = " "), sql))
+    } else {
+      for (k in seq_along(ok)) {
+        w <- zt_take(want, k)
+        g <- zt_take(got, k)
+        testthat::expect_true(same(w, g), info = sprintf(
+          "%s: local %s, duckdb %s\n%s", label(ok[[k]]), show_outcome(w), show_outcome(g), sql))
+      }
+    }
+  }
+  # Each row that fails locally goes alone, its values written into the
+  # query as literals, so no table is registered for it.
+  types <- lapply(cols, infer_type)
+  for (i in which(fails)) {
+    one <- rows(i)
+    lits <- vapply(names(one), function(nm) {
+      sprintf("%s AS %s", zt_sql_literal(one[[nm]], types[[nm]]), zt_sql_ident(nm))
+    }, "")
+    sql <- sprintf("SELECT %s AS r FROM (SELECT %s)", zt_sql_expr(node),
+                   paste(lits, collapse = ", "))
+    duck <- tryCatch(DBI::dbGetQuery(con, sql)$r, error = function(e) NULL)
+    testthat::expect_null(duck, info = sprintf(
+      "%s: local a value error, duckdb %s\n%s", label(i), show_outcome(duck), sql))
+  }
+  n
+}
+
+# The text edges for one target type: those its reader and DuckDB's might
+# take differently, its neighbours' (a number for a bool, a date for a
+# timestamp), and text no reader takes.
+cast_text_edges <- function(to) {
+  all <- cast_edges("string")
+  common <- c("", " ", "\uffff", "t\uffff", "\u0661", "1", "2026-01-01", NA)
+  bool <- c("true", "t", "TRUE", "T", " t ", "\tFalse\n", "f", "yes", "no", "0",
+            "tru", "\u017f", "fal\u017fe")
+  int <- c("12", "+5", "-5", "007", " 12 ", "1.5", "1e3", "1.0", "2147483647",
+           "-2147483647", "2147483648", "-2147483648", "99999999999999999999",
+           "1_000", "0x10", "1,5", "\v1", "\f1")
+  dbl <- c(".5", "5.", "1.e5", "+.5e-3", "1E5", "1e+5", "1e", "e5", ".", "+",
+           "1e400", "-1e400", "1e-400", "2e-324", "3e-324", "1e-320", "0e999",
+           "inf", "+inf", "-Infinity", "INF", "nan", "NaN", "-nan", "nan(1)", "infin")
+  day <- c("26-01-01", " 2026-01-01", "2026-1-01", "2026-01-01 ", "2026-02-30",
+           "2024-02-29", "0000-01-01", "0001-01-01", "9999-12-31", "3000-01-01")
+  ts <- c("2026-01-01 10:00", "2026-01-01T10:00:30.5", "2026-01-01 10:00:30.123456",
+          "2026-01-01 10:00:30.1234567", "2026-01-01 24:00", "2026-01-01 23:60",
+          "2026-01-01 10:00:60", "2026-01-01 10", "2026-01-01 10:00:00+02",
+          "2026-01-01 10:00:00Z", "1600-01-01 00:00")
+  pick <- switch(to$id,
+    bool = c(bool, int[1:5]),
+    int32 = c(int, dbl[1:12], bool[1:2]),
+    float64 = c(dbl, int),
+    date = c(day, ts[1:3], int[1:2]),
+    timestamp = c(ts, day),
+    c(bool[1:3], int[1:3], dbl[1:3], day[1:3])
+  )
+  out <- unique(c(common, pick))
+  stopifnot(all(out %in% all))
   out
 }
