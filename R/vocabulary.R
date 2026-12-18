@@ -817,6 +817,12 @@ zt_vocab_synonyms <- local({
   out
 })
 
+# Every name of an aggregate, synonyms included: never folded (#126).
+zt_aggregate_names <- local({
+  agg <- Filter(function(e) identical(e$kind, "aggregate"), zt_vocab)
+  unname(c(names(agg), unlist(lapply(agg, function(e) e$synonyms))))
+})
+
 zt_vocab_lookup <- function(fn) {
   if (!is.null(zt_vocab[[fn]]) && length(zt_vocab[[fn]]$sigs)) {
     return(zt_vocab[[fn]])
