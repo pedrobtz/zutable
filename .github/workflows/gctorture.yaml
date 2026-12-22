@@ -47,11 +47,14 @@ jobs:
       # 360, GitHub's limit for a hosted job (2026-11-27): Stage 20's review
       # tests took step 20 past 240 minutes even lightened, about 275 now.
       timeout-minutes: 360
-      # The full run lightens the tests that repeat pure-R work or one native
-      # path at many sizes (tests/testthat/helper-0-torture.R): by Stage 11 the
-      # whole suite took more than the 240 minutes (2026-11-18). Each still
-      # runs in full in every other workflow.
-      env: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'ZUTABLE_GCTORTURE=true' || '' }}
+      # Every run lightens the tests that repeat pure-R work or one native
+      # path at many sizes, and skips the DuckDB conformance tests, which
+      # torture the oracle rather than zutable's C (helper-0-torture.R). The
+      # full run did so from 2026-11-18, when the suite outgrew 240 minutes;
+      # pull requests too from 2026-12-22, when test-vocabulary-duckdb.R took
+      # 196 of 514 s at step 4000 and raising the step barely helped. Each
+      # still runs in full in every other workflow.
+      env: ZUTABLE_GCTORTURE=true
 
   # A scheduled failure otherwise notifies only whoever last edited the cron
   # line. This keeps one open issue, labelled gctorture, while the scheduled
