@@ -26,17 +26,32 @@
 # float64, date and timestamp reaches it through regexp_full_match() in
 # the SQL it writes (R/sql.R, zt_sql_cast()). Matched on a duckdb_re2
 # frame at the top, or under one unnamed frame, so DuckDB's other code is
-# still reported.
+# still reported. `fun:` matches the mangled name, as --gen-suppressions
+# prints it: `_ZN10duckdb_re2` is the namespace, `_ZNK` its const members.
+# The demangled `duckdb_re2::*` matched nothing on PR #135.
 {
    duckdb-re2-value8
    Memcheck:Value8
-   fun:duckdb_re2::*
+   fun:_ZN10duckdb_re2*
+   ...
+}
+{
+   duckdb-re2-value8-const
+   Memcheck:Value8
+   fun:_ZNK10duckdb_re2*
    ...
 }
 {
    duckdb-re2-value8-unnamed
    Memcheck:Value8
    obj:*/duckdb/libs/duckdb.so
-   fun:duckdb_re2::*
+   fun:_ZN10duckdb_re2*
+   ...
+}
+{
+   duckdb-re2-value8-unnamed-const
+   Memcheck:Value8
+   obj:*/duckdb/libs/duckdb.so
+   fun:_ZNK10duckdb_re2*
    ...
 }
