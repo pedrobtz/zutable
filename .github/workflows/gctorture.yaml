@@ -35,9 +35,12 @@ jobs:
     uses: pedrobtz/r-actions/.github/workflows/gctorture.yml@v1
     with:
       profile: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'quick' }}
-      # 2000, not the default 500 (2026-11-17): at 500 the suite took 580 s
-      # by Stage 5, typing alone 364 s; cost scales as about 1/step.
-      quick-step: 2000
+      # 4000, not the default 500. 500 became 2000 on 2026-11-17: at 500 the
+      # suite took 580 s by Stage 5, typing alone 364 s; cost scales as about
+      # 1/step. 2000 became 4000 on 2026-12-22: main took 9.5 minutes of the
+      # 10-minute budget at 2000 (2026-12-11), and Stage 20's cast() and
+      # vocabulary tests took it past. The schedule still runs step 100.
+      quick-step: 4000
       # Inverted, because `cond && 0 || 10` is always 10: an expression
       # treats 0 as false.
       test-timeout-minutes: ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && 10 || 0 }}
