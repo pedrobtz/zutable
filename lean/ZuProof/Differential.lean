@@ -34,7 +34,9 @@ private def day (x : Int) : Cell := .date (some ⟨x⟩)
 `NaN`, both infinities, both zeros, `±1`, the `int32` limits, the
 smallest and largest subnormals and the largest finite values; for
 `int32` zero, `±1` and the limits; for `string` the empty string and text
-beyond ASCII, up to a character outside the Basic Multilingual Plane. -/
+beyond ASCII, up to a character outside the Basic Multilingual Plane; for
+`date` days around the epoch and 1972's leap day, and the limits `zutable`
+holds (its D66). -/
 def edges : Ty → List Cell
   | .float64 => .float64 none :: List.map f64
       [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0, 0.0, -0.0, 1.0, -1.0, 0.5, -1.5,
@@ -47,7 +49,7 @@ def edges : Ty → List Cell
       ["", "a", "A", " ", "é", "日本", "😀", "a\tb"]
   | .bool => [.bool none, .bool (some true), .bool (some false)]
   | .date => .date none :: List.map day
-      [0, -1, 1, 59, 789, 790, 2147483647, -2147483647]
+      [0, -1, 1, 59, 789, 790, dateMax, dateMin]
 
 /-- Row `i` of the cross product of `es`, the last argument varying
 fastest. -/
@@ -93,8 +95,8 @@ def random (ty : Ty) (g : StdGen) : Cell × StdGen := Id.run do
     let (b, g) := randNat g 0 1
     return (.bool (some (b == 1)), g)
   | .date =>
-    let (n, g) := randNat g 0 (2 * 2147483647)
-    return (day (Int.ofNat n - 2147483647), g)
+    let (n, g) := randNat g 0 (2 * dateMax).toNat
+    return (day (Int.ofNat n + dateMin), g)
 
 /-- The `n` inputs of a signature's arguments `tys`: the edge grid, cut at
 `n`, then random rows from `seed`. -/

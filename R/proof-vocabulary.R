@@ -240,6 +240,16 @@ vocab_int32_checked <- paste0(
   c("add", "sub", "mul", "dateDiff", "roundDigits")
 )
 
+# The definitions whose date result zutable checks: outside its range
+# (2^31 - 2 days either side of 1970-01-01, zutable D66) it raises a value
+# error, so the translator writes `ZuProof.Zt.dateFail` of the call into
+# the step's checks (design D38). `date_trunc()` is checked where it is
+# translated.
+vocab_date_checked <- paste0(
+  "ZuProof.Zt.",
+  c("dateAdd", "intAddDate", "dateSub")
+)
+
 # The conversions of `cast()` the model has (lean/ZuProof/Zt/Cast.lean), by
 # the type converted from; one from `string`, and float64 to int32, can
 # fail, and are checked. float64 to string is not modelled: zutable writes

@@ -105,6 +105,12 @@ golden_plans <- list(
         dd = date_trunc("day", d)
       )]
     },
+    # One unit each, at the earliest date whose truncation zutable holds
+    # (#36).
+    date_trunc_year = function(x) x[, .(r = date_trunc("year", d))],
+    date_trunc_quarter = function(x) x[, .(r = date_trunc("quarter", d))],
+    date_trunc_month = function(x) x[, .(r = date_trunc("month", d))],
+    date_trunc_week = function(x) x[, .(r = date_trunc("week", d))],
     cast_bool = function(x) {
       x[, .(
         rb = cast(b, bool),

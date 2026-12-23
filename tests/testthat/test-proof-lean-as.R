@@ -947,6 +947,26 @@ test_that("the differential test's inputs: D21's edges, crossed, then random bit
   )))
 })
 
+test_that("the differential test's dates are the dates zutable holds, up to its limits (#36, Lean)", {
+  local_check_env()
+  dir <- local_user_lean()
+  d <- unclass(diff_inputs_fixture(dir, "date")$a1)
+  # zutable holds 2^31 - 2 days either side of 1970-01-01 (its D66): the
+  # edges reach both limits, and no input lies past them.
+  expect_true(2147483646 %in% d)
+  expect_true(-2147483646 %in% d)
+  expect_true(all(is.na(d) | abs(d) <= 2147483646))
+  # So a date function is tested, not stopped by zutable refusing an input.
+  s <- zutable::schema(d = date)
+  known <- function(d) !is.na(d)
+  q <- function(t) t[r(known(d), bool), .(d)]
+  claim(q, "d known", all(!is.na(d)))
+  r <- check(q, s, tests = 5L, seed = 1L)
+  expect_identical(unname(r$status), "proven")
+  expect_identical(r$translations[[1L]]$level, 3L)
+  expect_identical(r$translations[[1L]]$inputs, 10000L)
+})
+
 test_that("check(lean = ) leaves the user's directory byte-identical, with a space and é in its path (Lean)", {
   local_check_env()
   dir <- local_user_lean()

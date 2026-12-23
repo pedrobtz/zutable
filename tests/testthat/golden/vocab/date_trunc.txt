@@ -218,6 +218,56 @@ list(
           "dd" = structure(c(20088, -25508, 0, 0, -25508, 0, -25508, -1, NA_real_, -1, -25508), class = "Date")
         )
       )
+    ),
+    list(
+      table = "min",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(NA_integer_),
+            "j" = c(NA_integer_),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(-2147483646), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      error = "date_range"
+    ),
+    list(
+      table = "max",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(NA_integer_),
+            "j" = c(NA_integer_),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(2147483646), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      expected = list(
+        types = c("y" = "date", "q" = "date", "m" = "date", "w" = "date", "dd" = "date"),
+        nullable = c("y" = TRUE, "q" = TRUE, "m" = TRUE, "w" = TRUE, "dd" = TRUE),
+        columns = list(
+          "y" = structure(c(2147483455), class = "Date"),
+          "q" = structure(c(2147483637), class = "Date"),
+          "m" = structure(c(2147483637), class = "Date"),
+          "w" = structure(c(2147483643), class = "Date"),
+          "dd" = structure(c(2147483646), class = "Date")
+        )
+      )
     )
   )
 )

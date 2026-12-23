@@ -8,7 +8,8 @@ import ZuProof.Float64
 A missing operand gives a missing result. `int32` arithmetic is exact
 here: `zutable` raises a value error when a result leaves the `int32`
 range, and the model checks that per step with `int32Fail` and
-`ZuProof.guard` (design §5.1, §6). `float64` results are Lean's `Float`,
+`ZuProof.guard` (design §5.1, §6); a date outside `zutable`'s range is a
+value error too, checked with `dateFail` (design D38). `float64` results are Lean's `Float`,
 which computes them with the C library, as R does (design D8); `/` is
 generic over the reading of `float64` (`ZuProof.F64`), so the exact
 reading has it too (design D16).
@@ -21,6 +22,14 @@ present and outside the range. -/
 def int32Fail (x : Option Int) : Option Failure :=
   match x with
   | some v => if inInt32 v then none else some .int32Overflow
+  | none => none
+
+/-- The date check of one value: `some .dateRange` when it is present and
+outside `zutable`'s range (its D66), which `date + int32`, `date - int32`
+and `date_trunc()` can leave. -/
+def dateFail (x : Option Date) : Option Failure :=
+  match x with
+  | some v => if inDate v.days then none else some .dateRange
   | none => none
 
 /-- `x + y` on `int32`. -/

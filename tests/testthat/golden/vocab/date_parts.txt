@@ -206,6 +206,62 @@ list(
           "dd" = c(31L, 1L, 1L, 1L, 1L, 1L, 1L, 31L, NA_integer_, 31L, 1L)
         )
       )
+    ),
+    list(
+      table = "min",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(NA_integer_),
+            "j" = c(NA_integer_),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(-2147483646), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      expected = list(
+        types = c("y" = "int32", "m" = "int32", "dd" = "int32"),
+        nullable = c("y" = TRUE, "m" = TRUE, "dd" = TRUE),
+        columns = list(
+          "y" = c(-5877641L),
+          "m" = c(6L),
+          "dd" = c(25L)
+        )
+      )
+    ),
+    list(
+      table = "max",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(NA_integer_),
+            "j" = c(NA_integer_),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(2147483646), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      expected = list(
+        types = c("y" = "int32", "m" = "int32", "dd" = "int32"),
+        nullable = c("y" = TRUE, "m" = TRUE, "dd" = TRUE),
+        columns = list(
+          "y" = c(5881580L),
+          "m" = c(7L),
+          "dd" = c(10L)
+        )
+      )
     )
   )
 )

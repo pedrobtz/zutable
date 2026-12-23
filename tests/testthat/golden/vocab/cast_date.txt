@@ -204,6 +204,62 @@ list(
           "rt" = c("\tb\r\n", "a", "ab", "ab", "ab", "\tb\r\n", "a", "a", "NA", "\tb\r\n", "_")
         )
       )
+    ),
+    list(
+      table = "min",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(NA_integer_),
+            "j" = c(NA_integer_),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(-2147483646), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      expected = list(
+        types = c("rd" = "date", "rs" = "string", "rt" = "string"),
+        nullable = c("rd" = TRUE, "rs" = TRUE, "rt" = TRUE),
+        columns = list(
+          "rd" = structure(c(-2147483646), class = "Date"),
+          "rs" = c("-5877641-06-25"),
+          "rt" = c(NA_character_)
+        )
+      )
+    ),
+    list(
+      table = "max",
+      input = list(
+        x = list(
+          types = c("b" = "bool", "c" = "bool", "i" = "int32", "j" = "int32", "s" = "string", "t" = "string", "d" = "date", "e" = "date"),
+          nullable = c("b" = TRUE, "c" = TRUE, "i" = TRUE, "j" = TRUE, "s" = TRUE, "t" = TRUE, "d" = TRUE, "e" = TRUE),
+          columns = list(
+            "b" = c(NA),
+            "c" = c(NA),
+            "i" = c(NA_integer_),
+            "j" = c(NA_integer_),
+            "s" = c(NA_character_),
+            "t" = c(NA_character_),
+            "d" = structure(c(2147483646), class = "Date"),
+            "e" = structure(c(NA_real_), class = "Date")
+          )
+        )
+      ),
+      expected = list(
+        types = c("rd" = "date", "rs" = "string", "rt" = "string"),
+        nullable = c("rd" = TRUE, "rs" = TRUE, "rt" = TRUE),
+        columns = list(
+          "rd" = structure(c(2147483646), class = "Date"),
+          "rs" = c("+5881580-07-10"),
+          "rt" = c(NA_character_)
+        )
+      )
     )
   )
 )

@@ -173,3 +173,64 @@ test_that("int32 overflow errors at +-2147483647 +- 1 in the model and in zutabl
     }
   }
 })
+
+test_that("a date leaves zutable's range at +-(2^31 - 2) days, in the model and in zutable (#36)", {
+  limit <- 2147483646
+  # Each plan, the case, the column and its value in days, or the failure
+  # where the model has no result and zutable raises a value error.
+  straddle <- list(
+    list("date_arith", "date_max_minus_1", "p", limit - 1),
+    list("date_arith", "date_max", "p", limit),
+    list("date_arith", "date_max", "q", limit),
+    list("date_arith", "date_max_plus_1", NULL, "date_range"),
+    list("date_arith", "date_min_plus_1", "m", -limit + 1),
+    list("date_arith", "date_min", "m", -limit),
+    list("date_arith", "date_min_minus_1", NULL, "date_range"),
+    # The first day of the earliest whole year, quarter, month and week,
+    # and the day before it, whose year, quarter, month or week starts
+    # before the earliest date.
+    list("date_trunc_year", "min", "r", -2147483456),
+    list("date_trunc_year", "min_minus_1", NULL, "date_range"),
+    list("date_trunc_quarter", "min", "r", -2147483640),
+    list("date_trunc_quarter", "min_minus_1", NULL, "date_range"),
+    list("date_trunc_month", "min", "r", -2147483640),
+    list("date_trunc_month", "min_minus_1", NULL, "date_range"),
+    list("date_trunc_week", "min", "r", -2147483642),
+    list("date_trunc_week", "min_minus_1", NULL, "date_range"),
+    # At the limits themselves: the earliest date's year starts before it.
+    list("date_trunc", "max", "dd", limit),
+    list("date_trunc", "min", NULL, "date_range"),
+    list("date_parts", "max", "y", 5881580L),
+    list("date_parts", "min", "y", -5877641L),
+    list("cast_date", "max", "rs", "+5881580-07-10"),
+    list("cast_date", "min", "rs", "-5877641-06-25")
+  )
+  for (row in straddle) {
+    plan_name <- row[[1L]]
+    table <- row[[2L]]
+    column <- row[[3L]]
+    want <- row[[4L]]
+    label <- paste(plan_name, table, column)
+    case <- golden_case("vocab", plan_name, table)
+    plan <- golden_plans$vocab[[plan_name]]
+    if (is.null(column)) {
+      expect_identical(case$error, want, label = label)
+      expect_error(
+        plan(golden_table(case$input$x)),
+        class = "zutable_value_error",
+        label = label
+      )
+      next
+    }
+    got <- case$expected$columns[[column]]
+    if (inherits(got, "Date") || is.double(want)) {
+      got <- unclass(got)
+    }
+    expect_identical(got, want, label = label)
+    expect_golden(
+      plan(golden_table(case$input$x)),
+      case$expected,
+      label = label
+    )
+  }
+})
