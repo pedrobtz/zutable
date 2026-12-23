@@ -23,8 +23,8 @@ one sub-issue per stage.
 | 7 | [Risk example end to end](#stage-7--risk-example-end-to-end) | quick | [#9](https://github.com/pedrobtz/zuproof/issues/9) | [#30](https://github.com/pedrobtz/zuproof/pull/30) | 2026-12-11 |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuproof/issues/10) | [#31](https://github.com/pedrobtz/zuproof/pull/31) | 2026-12-11 |
 | 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuproof/issues/11) | [#32](https://github.com/pedrobtz/zuproof/pull/32) | 2026-12-11 |
-| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuproof/issues/12) | | |
-| 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuproof/issues/13) | | |
+| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuproof/issues/12) | [#33](https://github.com/pedrobtz/zuproof/pull/33) | 2026-12-11 |
+| 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuproof/issues/13) | [#70](https://github.com/pedrobtz/zuproof/pull/70), [#71](https://github.com/pedrobtz/zuproof/pull/71), [#73](https://github.com/pedrobtz/zuproof/pull/73), [#74](https://github.com/pedrobtz/zuproof/pull/74) | 2026-12-23 |
 <!-- markdownlint-enable MD013 -->
 
 Two kinds of test run throughout. **Golden tests** compare `zutable`'s
@@ -883,6 +883,12 @@ rest), and each needed its own maintainer decision first. The model and
 claims pull request closes #35, #42, #58, #60 and #61 and records D29 to
 D33. The user's Lean as untrusted input (the axiom reading and
 hand-proof modules) closes #37, #38 and #59 and records D34 to D37.
+
+**Deviation (2026-12-23).** The last of them, #74, waited for `zutable`
+0.1.0, which gave dates a finite range (zutable#128). It closes #36
+(D38), drops the known disagreements that release fixed, and carries the
+CRAN review's fixes. As the stage's own pull request it closes #13 too,
+and the full run on `main` after its merge is the stage's last check.
 
 ## After 0.1.0
 
