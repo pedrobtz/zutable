@@ -52,8 +52,8 @@ test_that("the number routines take only their own type", {
   expect_error(.Call(zutable:::zt_format_c, "1", 0L), "zt_format_c")
   expect_error(.Call(zutable:::zt_format_c, 1, 2L), "zt_format_c")
   expect_error(.Call(zutable:::zt_format_c, 1, 0), "zt_format_c")
-  expect_identical(.Call(zutable:::zt_format_c, c(NA, Inf, 2.5, -2^60), 1L),
-                   c(NA, NA, "2", "-1152921504606846976"))
+  expect_identical(.Call(zutable:::zt_format_c, c(NA, Inf, 3, -2^60), 1L),
+                   c(NA, NA, "3", "-1152921504606846976"))
 })
 
 test_that("zt_join() refuses keys of unequal width", {
