@@ -5,91 +5,27 @@
 # which skips naming the issue while the disagreement lasts and fails once
 # it is gone, so the entry is removed with the fix.
 #
-# An entry names its plans, the engines ("local", "duckdb") that disagree,
-# and either the columns (compared everywhere else) or the cases (tables)
-# it covers; NULL means all.
-golden_known <- list(
-  list(
-    issue = 117L,
-    what = "abs() of an int32 returns its argument",
-    set = "vocab",
-    plans = "math",
-    engines = c("local", "duckdb"),
-    columns = "a"
-  ),
-  list(
-    issue = 118L,
-    what = "round(x, digits) of an int32 ignores digits",
-    set = "vocab",
-    plans = "round",
-    engines = c("local", "duckdb"),
-    columns = "r2"
-  ),
-  list(
-    issue = 118L,
-    what = "round(x, digits) of an int32 ignores digits, so never overflows",
-    set = "vocab",
-    plans = "round",
-    engines = c("local", "duckdb"),
-    tables = c("max_plus_1", "min_minus_1")
-  ),
-  list(
-    issue = 119L,
-    what = "cast(bool, string) of no values gives a logical vector",
-    set = "vocab",
-    plans = "cast_bool",
-    engines = "local",
-    tables = c("empty", "single_na")
-  ),
-  list(
-    issue = 120L,
-    what = "an int32 result of -2^31 is NA on DuckDB, not an error",
-    set = "vocab",
-    plans = c("add", "sub", "mul", "date_arith", "cast_string_int32"),
-    engines = "duckdb",
-    tables = "min_minus_1"
-  ),
-  list(
-    issue = 121L,
-    what = "DuckDB's cast() from string accepts what zutable refuses",
-    set = "vocab",
-    plans = "cast_string_bool",
-    engines = "duckdb",
-    tables = c("valid", "yes", "one")
-  ),
-  list(
-    issue = 121L,
-    what = "DuckDB's cast() from string accepts what zutable refuses",
-    set = "vocab",
-    plans = "cast_string_int32",
-    engines = "duckdb",
-    tables = c("decimal", "exponent")
-  ),
-  list(
-    issue = 121L,
-    what = "DuckDB's cast() from string accepts what zutable refuses",
-    set = "vocab",
-    plans = "cast_string_float64",
-    engines = "duckdb",
-    tables = c("too_large", "too_small")
-  ),
-  list(
-    issue = 121L,
-    what = "DuckDB's cast() from string accepts what zutable refuses",
-    set = "vocab",
-    plans = "cast_string_date",
-    engines = "duckdb",
-    tables = c("short_year", "leading_space", "one_digit_month")
-  ),
-  list(
-    issue = 127L,
-    what = "DuckDB's cast(float64, int32) rounds a fraction, takes -2^31",
-    set = "float64",
-    plans = "cast",
-    engines = "duckdb",
-    tables = c("fraction", "min_minus_1")
-  )
-)
+# An entry names its issue, what differs (`what`), its set and plans, the
+# engines ("local", "duckdb") that disagree, and either the columns
+# (compared everywhere else) or the cases (tables) it covers; NULL means
+# all. For example:
+#
+#   list(issue = 117L, what = "abs() of an int32 returns its argument",
+#        set = "vocab", plans = "math", engines = c("local", "duckdb"),
+#        columns = "a")
+#
+# Empty since zutable 0.1.0 fixed every one filed (zutable#117 to #121,
+# #127); the mechanism stays for the next.
+golden_known <- list()
+
+# Replaces golden_known until the calling test ends: the helpers' own
+# tests use entries of their own, whatever zutable has fixed.
+local_golden_known <- function(entries, env = parent.frame()) {
+  home <- environment(golden_known_for)
+  old <- get("golden_known", envir = home)
+  assign("golden_known", entries, envir = home)
+  withr::defer(assign("golden_known", old, envir = home), envir = env)
+}
 
 # The known entries that cover a case on an engine.
 golden_known_for <- function(set, plan, table, engine) {

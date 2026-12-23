@@ -124,8 +124,7 @@ test_that("int32 overflow errors at +-2147483647 +- 1 in the model and in zutabl
     }
   }
   # round(x, -1): the largest and smallest multiples of ten in the range
-  # (a tie, to even), and the next ones past it. zutable ignores digits
-  # (zutable#118), so only the model is checked here.
+  # (a tie, to even), and the next ones past it.
   rounded <- list(
     max = limit - 7L,
     max_plus_1 = "int32_overflow",
@@ -137,8 +136,18 @@ test_that("int32 overflow errors at +-2147483647 +- 1 in the model and in zutabl
     want <- rounded[[table]]
     if (is.character(want)) {
       expect_identical(case$error, want, label = table)
+      expect_error(
+        golden_plans$vocab$round(golden_table(case$input$x)),
+        class = "zutable_value_error",
+        label = table
+      )
     } else {
       expect_identical(case$expected$columns$r2, want, label = table)
+      expect_golden(
+        golden_plans$vocab$round(golden_table(case$input$x)),
+        case$expected,
+        label = table
+      )
     }
   }
   # cast() from text: the same limit.
