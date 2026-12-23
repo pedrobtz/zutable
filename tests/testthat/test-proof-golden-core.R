@@ -34,3 +34,16 @@ test_that("zutable's local executor gives the model's rows on every core case", 
     }
   }
 })
+
+test_that("a constant summed per group counts its rows, in the model and in zutable (zutable#126)", {
+  g <- read_golden(golden_path("core", "sum_constant_by_g.txt"))
+  for (case in g$cases) {
+    rows <- case$expected$columns
+    expect_identical(rows$s, as.double(rows$n), label = case$table)
+    got <- golden_plans$core$sum_constant_by_g(golden_table(case$input$x))
+    expect_golden(got, case$expected, label = case$table)
+  }
+  # More than one row per group somewhere, so the sum is not the constant.
+  n <- unlist(lapply(g$cases, function(case) case$expected$columns$n))
+  expect_true(any(n > 1L))
+})

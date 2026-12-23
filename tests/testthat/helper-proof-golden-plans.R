@@ -18,7 +18,11 @@ golden_plans <- list(
     sum_count_all = function(x) x[, .(s = sum(v), n = count())],
     count_by_f = function(x) x[, .(n = count()), by = f],
     sum_by_v = function(x) x[, .(s = sum(v)), by = v],
-    filter_sum_count_by_g = function(x) x[f, .(s = sum(v), n = count()), by = g]
+    filter_sum_count_by_g = function(x) {
+      x[f, .(s = sum(v), n = count()), by = g]
+    },
+    # A constant summed over each group's rows, n times 1 (zutable#126).
+    sum_constant_by_g = function(x) x[, .(s = sum(1L), n = count()), by = g]
   ),
   vocab = list(
     add = function(x) x[, .(r = i + j)],
