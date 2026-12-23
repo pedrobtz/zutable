@@ -21,7 +21,16 @@ zt_sql_type <- function(type, call = NULL) {
 zt_sql_date <- function(v) {
   text <- zt_format_date(v)
   if (grepl("^[0-9]", text)) return(sprintf("DATE '%s'", text))
-  sprintf("(DATE '1970-01-01' + CAST(%.0f AS INTEGER))", unclass(v))
+  sprintf("(DATE '1970-01-01' + CAST(%s AS INTEGER))", zt_c_format(unclass(v), "%.0f"))
+}
+
+# A double as C's snprintf() writes it in `format`, "%.17g" or "%.0f".
+# Not sprintf(): R on Windows formats through trio, in long double, which
+# on Windows arm64 is a double, so the digits past about the 16th are
+# wrong there (#137).
+zt_c_format <- function(x, format) {
+  kind <- match(format, c("%.17g", "%.0f")) - 1L
+  .Call(zt_format_c, as.double(x), kind)
 }
 
 zt_sql_literal <- function(value, type, call = NULL) {
@@ -35,7 +44,7 @@ zt_sql_literal <- function(value, type, call = NULL) {
       float64 = if (is.nan(v)) "CAST('nan' AS DOUBLE)" else
         if (v == Inf) "CAST('inf' AS DOUBLE)" else
           if (v == -Inf) "CAST('-inf' AS DOUBLE)" else
-            sprintf("CAST(%.17g AS DOUBLE)", v),
+            sprintf("CAST(%s AS DOUBLE)", zt_c_format(v, "%.17g")),
       string = zt_quote_sql_string(v),
       date = zt_sql_date(v),
       timestamp = sprintf("TIMESTAMP '%s'", zt_format_timestamp(v, "UTC")),
@@ -170,11 +179,11 @@ zt_sql_cast <- function(arg, from, to, call = NULL) {
 # Within 2^33 seconds of 1970, where a POSIXct holds an exact microsecond
 # (posixct_to_us(), #69).
 zt_sql_ts_in_range <- function(ts) {
-  sprintf("abs(epoch_us(%s)) < %.0f", ts, zt_posixct_limit * 1e6)
+  sprintf("abs(epoch_us(%s)) < %s", ts, zt_c_format(zt_posixct_limit * 1e6, "%.0f"))
 }
 
 # No part finer than `to`'s unit (#59).
 zt_sql_ts_whole <- function(ts, to) {
   step <- c(s = 1e6, ms = 1e3, us = 1)[[to$unit %||% "us"]]
-  sprintf("epoch_us(%s) %% %.0f = 0", ts, step)
+  sprintf("epoch_us(%s) %% %s = 0", ts, zt_c_format(step, "%.0f"))
 }

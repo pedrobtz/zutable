@@ -5,6 +5,7 @@
 #define R_NO_REMAP
 #include <R.h>
 #include <Rinternals.h>
+#include <stdio.h>
 #include <string.h>
 #include <zufast/number.h>
 #include <zufast/datetime.h>
@@ -53,6 +54,40 @@ SEXP zt_format_f64(SEXP x) {
     }
     size_t len = zuf_format_f64(buf, sizeof buf, px[i]);
     SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, (int) len, CE_UTF8));
+  }
+  UNPROTECT(1);
+  return out;
+}
+
+// Each double as C's snprintf() writes it, in one of two fixed formats:
+// kind 0 is "%.17g" (a SQL float64 literal), kind 1 is "%.0f" (a whole
+// number: the UCRT rounds a tie such as 2.5 away from zero and glibc to
+// even, so R/sql.R passes whole values only). Not R's sprintf(): on
+// Windows R formats through its bundled trio, which computes the digits in
+// long double, and on Windows arm64 long double is a double, so from about
+// the 16th significant digit they are wrong ("%.17g" of 0.1 gives "0.1", "%.0f" of 2^53 - 1 gives
+// ...992; #137). The C library's formatter (the UCRT on Windows) is exact.
+// A non-finite value gives NA; R/sql.R passes finite values.
+SEXP zt_format_c(SEXP x, SEXP kind) {
+  if (TYPEOF(x) != REALSXP) Rf_error("zt_format_c: a double vector is required");
+  if (TYPEOF(kind) != INTSXP || XLENGTH(kind) != 1 ||
+      (INTEGER(kind)[0] != 0 && INTEGER(kind)[0] != 1))
+    Rf_error("zt_format_c: `kind` must be 0L or 1L");
+  int fixed = INTEGER(kind)[0] == 1;
+  R_xlen_t n = XLENGTH(x);
+  const double *px = REAL(x);
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
+  // "%.0f" of DBL_MAX is 309 digits; a sign and the terminator fit too.
+  char buf[320];
+  for (R_xlen_t i = 0; i < n; i++) {
+    if (!R_FINITE(px[i])) {
+      SET_STRING_ELT(out, i, NA_STRING);
+      continue;
+    }
+    int len = fixed ? snprintf(buf, sizeof buf, "%.0f", px[i])
+                    : snprintf(buf, sizeof buf, "%.17g", px[i]);
+    if (len < 0 || (size_t) len >= sizeof buf) Rf_error("zt_format_c: formatting failed");
+    SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, len, CE_UTF8));
   }
   UNPROTECT(1);
   return out;

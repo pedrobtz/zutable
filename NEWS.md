@@ -1,6 +1,10 @@
 # zutable 0.1.0
 
 * Initial CRAN submission.
+* A `float64` constant in DuckDB SQL is written with all 17 significant
+  digits on Windows arm64 too, where R's `sprintf()` lost those past about
+  the 16th (`0.1` became `CAST(0.1 AS DOUBLE)`, `2^53 - 1` read back as
+  `2^53`); the SQL's other numbers are written the same way (#137).
 * `abs()` of an `int32` is its absolute value; it returned its argument
   (#117). `round(x, digits)` of an `int32` rounds to a multiple of
   `10^-digits`, half to even, gives `NA` for a missing `digits`, and is an
