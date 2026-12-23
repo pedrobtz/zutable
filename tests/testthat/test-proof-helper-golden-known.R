@@ -8,29 +8,6 @@ test_that("duck_emitter() skips naming the function when zutable lacks it", {
   expect_identical(duck_emitter("paste", ns = "base"), paste)
 })
 
-# Two entries as zutable#117 and #119 were filed: columns on two engines,
-# and whole cases on one.
-fixture_known <- function() {
-  list(
-    list(
-      issue = 117L,
-      what = "abs() of an int32 returns its argument",
-      set = "vocab",
-      plans = "math",
-      engines = c("local", "duckdb"),
-      columns = "a"
-    ),
-    list(
-      issue = 119L,
-      what = "cast(bool, string) of no values gives a logical vector",
-      set = "vocab",
-      plans = "cast_bool",
-      engines = "local",
-      tables = c("empty", "single_na")
-    )
-  )
-}
-
 test_that("golden_columns() leaves out only what a known issue covers", {
   local_golden_known(fixture_known())
   grid <- golden_case("vocab", "math", "grid")

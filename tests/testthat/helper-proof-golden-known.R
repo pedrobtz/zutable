@@ -27,6 +27,29 @@ local_golden_known <- function(entries, env = parent.frame()) {
   withr::defer(assign("golden_known", old, envir = home), envir = env)
 }
 
+# For the helpers' own tests (test-helper-golden-known.R), two entries as zutable#117 and #119 were filed: columns on two engines,
+# and whole cases on one.
+fixture_known <- function() {
+  list(
+    list(
+      issue = 117L,
+      what = "abs() of an int32 returns its argument",
+      set = "vocab",
+      plans = "math",
+      engines = c("local", "duckdb"),
+      columns = "a"
+    ),
+    list(
+      issue = 119L,
+      what = "cast(bool, string) of no values gives a logical vector",
+      set = "vocab",
+      plans = "cast_bool",
+      engines = "local",
+      tables = c("empty", "single_na")
+    )
+  )
+}
+
 # The known entries that cover a case on an engine.
 golden_known_for <- function(set, plan, table, engine) {
   Filter(
