@@ -69,7 +69,14 @@ locale; <code><a href="https://rdrr.io/r/base/paste.html" class="external-link">
 part is <code>NA</code>; <code><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse()</a></code> gives <code>NA</code> for an <code>NA</code> condition, while
 <code>case()</code> skips it; <code><a href="https://rdrr.io/r/base/substr.html" class="external-link">substr()</a></code> takes R's start and stop. A literal takes
 the type of its context when it is exactly representable there, so
-<code>qty + 1</code> is <code>int32</code> and <code>day &gt;= "2026-01-01"</code> compares dates.</p>
+<code>qty + 1</code> is <code>int32</code> and <code>day &gt;= "2026-01-01"</code> compares dates. An
+aggregate of a constant reads its group's rows, so <code>sum(1L)</code> counts
+them.</p>
+<p><code><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum()</a></code> and <code><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean()</a></code> of a <code>float64</code> are R's, which add in <code>long double</code>
+where the platform has one (80 bits on x86_64 Linux and Windows, plain
+<code>double</code> on arm64 macOS) and <code><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean()</a></code> in two passes, so their last bits,
+and an overflow such as <code>sum(c(1e308, 1e308, -1e308))</code>, can differ
+between platforms and from another engine.</p>
     </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>

@@ -21,7 +21,16 @@ any part is `NA`; [`ifelse()`](https://rdrr.io/r/base/ifelse.html) gives
 [`substr()`](https://rdrr.io/r/base/substr.html) takes R's start and
 stop. A literal takes the type of its context when it is exactly
 representable there, so `qty + 1` is `int32` and `day >= "2026-01-01"`
-compares dates.
+compares dates. An aggregate of a constant reads its group's rows, so
+`sum(1L)` counts them.
+
+[`sum()`](https://rdrr.io/r/base/sum.html) and
+[`mean()`](https://rdrr.io/r/base/mean.html) of a `float64` are R's,
+which add in `long double` where the platform has one (80 bits on x86_64
+Linux and Windows, plain `double` on arm64 macOS) and
+[`mean()`](https://rdrr.io/r/base/mean.html) in two passes, so their
+last bits, and an overflow such as `sum(c(1e308, 1e308, -1e308))`, can
+differ between platforms and from another engine.
 
 ## Functions
 

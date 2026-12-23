@@ -3,6 +3,45 @@
 ## zutable 0.1.0
 
 - Initial CRAN submission.
+- [`abs()`](https://rdrr.io/r/base/MathFun.html) of an `int32` is its
+  absolute value; it returned its argument
+  ([\#117](https://github.com/pedrobtz/zutable/issues/117)).
+  `round(x, digits)` of an `int32` rounds to a multiple of `10^-digits`,
+  half to even, gives `NA` for a missing `digits`, and is an overflow
+  error past the `int32` range; it ignored `digits`
+  ([\#118](https://github.com/pedrobtz/zutable/issues/118)).
+- An aggregate of a constant is computed over the group’s rows, as SQL
+  does, so `sum(1L)` is the group’s row count; it was folded to the
+  constant when the query was planned
+  ([\#126](https://github.com/pedrobtz/zutable/issues/126)).
+- `cast(b, string)` of a `bool` column with no `TRUE` or `FALSE` gives a
+  character vector
+  ([\#119](https://github.com/pedrobtz/zutable/issues/119)), and
+  `cast(s, timestamp)` of a column with no values no longer fails.
+  [`cast()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
+  from text to a `timestamp("s")` or `timestamp("ms")` refuses a finer
+  part, as from a timestamp.
+- `upper()`, `lower()`, `trim()` and `cast(, bool)` take text holding
+  the noncharacters U+FFFE and U+FFFF, which have no case; they raised a
+  bare `simpleError`
+  ([\#129](https://github.com/pedrobtz/zutable/issues/129)).
+- The DuckDB emitter refuses what the local executor refuses: an `int32`
+  result of -2^31 (R’s `NA`) from `+`, `-`, `*`,
+  [`round()`](https://rdrr.io/r/base/Round.html) and `date - date`
+  ([\#120](https://github.com/pedrobtz/zutable/issues/120)); text
+  [`cast()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
+  cannot read ([\#121](https://github.com/pedrobtz/zutable/issues/121)),
+  a `float64` that is not a whole `int32`
+  ([\#127](https://github.com/pedrobtz/zutable/issues/127)), and a date
+  or timestamp out of a timestamp’s range or finer than its unit.
+  `cast(d, string)` writes years outside 0000 to 9999 as the local
+  executor does
+  ([\#132](https://github.com/pedrobtz/zutable/issues/132)).
+- [`sum()`](https://rdrr.io/r/base/sum.html) and
+  [`mean()`](https://rdrr.io/r/base/mean.html) of a `float64` are R’s,
+  which add in `long double` where the platform has one, so their last
+  bits can differ between platforms and engines
+  ([\#131](https://github.com/pedrobtz/zutable/issues/131)).
 - A date is whole days within 2^31 - 2 of 1970-01-01, DuckDB’s finite
   `DATE`. An infinite date, or one beyond that, is a
   `zutable_value_error` on entry, from

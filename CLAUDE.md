@@ -151,7 +151,7 @@ the `Depends` floor (D64), `nosuggests` and `nold`; weekly on Mondays
 rchk, analyzers, cran-special; valgrind reads `tools/valgrind.supp`,
 which suppresses only findings whose top frame is in DuckDB, the test
 oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step
-2000 on pull requests, step 100 daily and on dispatch),
+4000 on pull requests since 2026-12-22, step 100 daily and on dispatch),
 `alloc-failure.yaml` (weekly, through `tools/alloc-exercise.R`, which
 must reach every native routine; its floor is R with zutable attached,
 and crashes whose top frame is base R’s regex or
