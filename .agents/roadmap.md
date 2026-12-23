@@ -43,7 +43,7 @@ fewer: held, in 2 days; the whole kernel, Stage 9 to Stage 15, in 3.
 | 17 | [Assurance](#stage-17--assurance) | quick | [#19](https://github.com/pedrobtz/zutable/issues/19) | [#44](https://github.com/pedrobtz/zutable/pull/44) | 2026-11-19 |
 | 18 | [Full CI](#stage-18--full-ci) | full | [#20](https://github.com/pedrobtz/zutable/issues/20) | [#45](https://github.com/pedrobtz/zutable/pull/45), [#47](https://github.com/pedrobtz/zutable/pull/47) | 2026-11-20 |
 | 19 | [v0.1.0 readiness](#stage-19--v010-readiness) | full | [#21](https://github.com/pedrobtz/zutable/issues/21) | [#49](https://github.com/pedrobtz/zutable/pull/49) | 2026-11-26 |
-| 20 | [Review](#stage-20--review) | full | [#22](https://github.com/pedrobtz/zutable/issues/22) | [#104](https://github.com/pedrobtz/zutable/pull/104), [#105](https://github.com/pedrobtz/zutable/pull/105) | 2026-11-27 |
+| 20 | [Review](#stage-20--review) | full | [#22](https://github.com/pedrobtz/zutable/issues/22) | [#104](https://github.com/pedrobtz/zutable/pull/104), [#105](https://github.com/pedrobtz/zutable/pull/105), [#135](https://github.com/pedrobtz/zutable/pull/135) | 2026-11-27 |
 
 ## Stage 0 — Package identity
 
@@ -974,6 +974,21 @@ CRAN review.
 ([#116](https://github.com/pedrobtz/zutable/issues/116), design D65), went
 into 0.1.0 by the maintainer's choice, for `zuproof`. It changes the
 release candidate, so the critical and CRAN reviews are run again on it.
+
+**Added 2026-12-18.** Before the r-universe release of 0.1.0, the
+wrong-result bugs found after the reviews by `zuproof`'s golden tests,
+its plan translator and a fuzzer became sub-issues of this stage and are
+fixed in one pull request: `abs()` and `round(x, digits)` of an `int32`
+(#117, #118), `cast(bool, string)` of no values (#119), aggregates of a
+constant (#126, D49 amended), U+FFFE and U+FFFF in the string functions
+(#129, D67), and the DuckDB emitter's `int32` results and casts (#120,
+#121, #127, #132, D68), with the `float64` `sum()` and `mean()` note
+(#131, D69). The sweep of every `cast()` against DuckDB also found, and
+the pull request fixes, casts from a date past a timestamp's range, from
+a timestamp finer than its target unit, and from text to a coarser
+timestamp unit. `round()` of a `float64` at a tie with a negative
+`digits` differs from DuckDB too; that needs a design decision and is
+#134.
 
 ## Kernel retrospective
 

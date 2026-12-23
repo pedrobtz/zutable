@@ -80,6 +80,16 @@ zt_format_timestamp <- function(x, tz) {
   out
 }
 
+# Which strings are `value`'s text in cast() to bool: "true" or "t" for
+# TRUE, "false" or "f" for FALSE, in any case of their ASCII letters, with
+# spaces, tabs and line breaks either side. Matched by bytes, so no text is
+# converted to wide characters, which R refuses for U+FFFE and U+FFFF
+# (#129), and no locale's case mapping takes part.
+zt_bool_text <- function(x, value) {
+  word <- if (value) "[Tt]([Rr][Uu][Ee])?" else "[Ff]([Aa][Ll][Ss][Ee])?"
+  grepl(sprintf("^[ \t\r\n]*(%s)[ \t\r\n]*$", word), x, perl = TRUE, useBytes = TRUE)
+}
+
 zt_cast_value <- function(x, from, to) {
   f <- from$id
   t <- to$id
@@ -88,9 +98,9 @@ zt_cast_value <- function(x, from, to) {
     int64 = zt_int32_to_int64(x),
     bool = {
       if (f == "int32") return(x != 0L)
-      v <- tolower(trimws(x))
-      out <- ifelse(v %in% c("true", "t"), TRUE,
-                    ifelse(v %in% c("false", "f"), FALSE, NA))
+      out <- rep(NA, length(x))
+      out[zt_bool_text(x, TRUE)] <- TRUE
+      out[zt_bool_text(x, FALSE)] <- FALSE
       zt_cast_fail(x, !is.na(out), from, to)
       out
     },
@@ -115,7 +125,14 @@ zt_cast_value <- function(x, from, to) {
       d
     },
     string = switch(f,
-      bool = ifelse(x, "true", "false"),
+      # Not ifelse(), which keeps a logical vector when no value is TRUE
+      # or FALSE (#119).
+      bool = {
+        out <- rep(NA_character_, length(x))
+        out[x %in% TRUE] <- "true"
+        out[x %in% FALSE] <- "false"
+        out
+      },
       int32 = as.character(x),
       float64 = zt_format_double(x),
       date = zt_format_date(x),
@@ -137,14 +154,19 @@ zt_cast_value <- function(x, from, to) {
     },
     timestamp = {
       tz <- to$tz %||% "UTC"
-      if (f == "timestamp") {
-        # §4.3: a value with a part finer than the target unit cannot be
-        # represented there (#59).
-        step <- c(s = 1e6, ms = 1e3, us = 1)[[to$unit]]
+      # §4.3: a value with a part finer than the target unit cannot be
+      # represented there (#59), whether it comes from a timestamp or from
+      # text.
+      step <- c(s = 1e6, ms = 1e3, us = 1)[[to$unit]]
+      whole <- function(v, out) {
         if (step > 1) {
-          us <- posixct_to_us(x, "timestamp", zt_eval_call())
-          zt_cast_fail(x, is.na(us) | us %% step == 0, from, to)
+          us <- posixct_to_us(out, "timestamp", zt_eval_call())
+          zt_cast_fail(v, is.na(us) | us %% step == 0, from, to)
         }
+        out
+      }
+      if (f == "timestamp") {
+        whole(x, x)
         attr(x, "tzone") <- tz
         return(x)
       }
@@ -160,7 +182,7 @@ zt_cast_value <- function(x, from, to) {
         ok <- vapply(x, function(v) !is.null(zt_parse_timestamp(v, tz)), NA)
         zt_cast_fail(x, ok, from, to)
       }
-      out
+      whole(x, out)
     },
     enum = {
       v <- as.character(x)
@@ -285,6 +307,8 @@ zt_parse_timestamp <- function(value, tz) {
                 "(?:[ T]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\\.([0-9]{1,6}))?)?)?$")
   value <- as.character(value)
   ok <- !is.na(value)
+  # No string to read: every value missing, or none at all (#119).
+  if (!any(ok)) return(.POSIXct(rep(NA_real_, length(value)), tz))
   m <- regmatches(value[ok], regexec(pat, value[ok], perl = TRUE))
   if (any(lengths(m) == 0L)) return(NULL)
   f <- matrix(unlist(m), ncol = 8L, byrow = TRUE)

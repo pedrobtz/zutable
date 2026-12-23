@@ -34,7 +34,7 @@ Suggests:
     DBI,
     decimal,
     dplyr,
-    duckdb,
+    duckdb (>= 1.3.0),
     knitr,
     rmarkdown,
     stringi,

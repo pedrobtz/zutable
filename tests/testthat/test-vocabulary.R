@@ -283,3 +283,117 @@ test_that("date_trunc() in a zone agrees with DuckDB's ICU (#58)", {
   # where the two rules part (DuckDB 2.0.1).
   expect_identical(later, 3L)
 })
+
+test_that("abs() of an int32 is its absolute value; floor() and ceiling() keep it (#117)", {
+  x <- c(-.Machine$integer.max, -7L, -1L, 0L, 3L, .Machine$integer.max, NA)
+  for (ex in c("kernel", "reference")) {
+    r <- with_executor(ex, zutable(i = x)[select = .(a = abs(i), f = floor(i), c = ceiling(i))])
+    # Base R is the oracle; the int32 range is symmetric, so abs() cannot overflow.
+    expect_identical(r$a, abs(x), info = ex)
+    expect_identical(r$f, as.integer(floor(as.double(x))), info = ex)
+    expect_identical(r$c, as.integer(ceiling(as.double(x))), info = ex)
+    for (nm in c("a", "f", "c")) {
+      expect_identical(schema(r)$fields[[nm]]$type$id, "int32", info = paste(ex, nm))
+    }
+  }
+})
+
+test_that("round(x, digits) of an int32 rounds to 10^-digits, half to even (#118)", {
+  imax <- .Machine$integer.max
+  x <- c(-imax, -imax + 2L, -1500000000L, -250L, -25L, -15L, -5L, -1L, 0L, 1L, 4L,
+         5L, 6L, 14L, 15L, 25L, 35L, 250000L, 1234567L, 1500000000L, 2147483640L, 2147483644L,
+         imax, NA)
+  d <- c(-imax, -400L, -11L, -10L, -9L, -5L, -3L, -2L, -1L, 0L, 1L, 5L, imax, NA)
+  grid <- expand.grid(x = x, d = d)
+  # Two oracles. Off a tie, base R's round() of the same numbers. At a tie
+  # R's round() is not half to even for a negative digits: it scales by an
+  # inexact power of ten, so round(2.5e5, -5) is 3e5 and round(2.5e9, -9)
+  # 3e9. There the oracle is R's half-to-even round() of x / 10^-digits,
+  # which is exact (x is whole and below 2^31, so the quotient is the tie
+  # itself or nearer to its own integer than to the tie). Below digits =
+  # -10 every int32 is nearer 0 than 10^10. A missing digits gives a
+  # missing result (D46).
+  xd <- as.double(grid$x)
+  dd <- as.double(grid$d)
+  step <- 10^pmin(-dd, 10)
+  want <- ifelse(dd >= 0, xd, round(xd / step) * step)
+  want[is.na(dd)] <- NA
+  tie <- !is.na(xd) & !is.na(dd) & dd < 0 & xd %% step == step / 2
+  expect_true(any(tie))
+  base <- round(xd, dd)
+  base[is.na(dd)] <- NA
+  expect_identical(round(base[!tie]), want[!tie])
+  expect_identical(round(round(c(2.5e5, 2.5e9), c(-5, -9))), c(3e5, 3e9))
+  inside <- is.na(want) | abs(want) <= imax
+  expect_identical(round(c(15, 25, 5, -25, 2.5e5, 2.5e9, 3.5e9) / c(10, 10, 10, 10, 1e5, 1e9, 1e9)),
+                   c(2, 2, 0, -2, 2, 2, 4))
+  for (ex in c("kernel", "reference")) {
+    z <- zutable(x = grid$x[inside], d = grid$d[inside])
+    r <- with_executor(ex, z[select = .(r = round(x, d), one = round(x))])
+    expect_identical(r$r, as.integer(want[inside]), info = ex)
+    expect_identical(r$one, grid$x[inside], info = ex)
+    expect_identical(schema(r)$fields$r$type$id, "int32", info = ex)
+    # A result past +/-(2^31 - 1) is the usual overflow error.
+    for (k in which(!inside)) {
+      z1 <- zutable(x = grid$x[[k]], d = grid$d[[k]])
+      expect_error(with_executor(ex, z1[select = .(r = round(x, d))]),
+                   class = "zutable_value_error",
+                   info = paste(ex, grid$x[[k]], grid$d[[k]]))
+    }
+  }
+  expect_true(any(!inside))
+  # Straddling the limit: 2147483644 rounds down, the tie 2147483645 to
+  # even (down), and 2147483646 up past it.
+  ok <- zutable(x = c(2147483644L, 2147483645L, -2147483644L, -2147483645L))
+  expect_identical(ok[select = .(r = round(x, -1L))]$r,
+                   c(2147483640L, 2147483640L, -2147483640L, -2147483640L))
+  expect_error(zutable(x = 2147483646L)[select = .(r = round(x, -1L))],
+               class = "zutable_value_error")
+  expect_error(zutable(x = -2147483646L)[select = .(r = round(x, -1L))],
+               class = "zutable_value_error")
+})
+
+test_that("string functions take U+FFFE and U+FFFF, noncharacters, as text (#129)", {
+  s <- c("\uffff", "a\uffffb", " \ufffe\t", "\uffffT", "\u00e9\uffffz", "\ufffe\uffff", NA)
+  up <- function(x) zt_platform_case(x, upper = TRUE)
+  lo <- function(x) zt_platform_case(x, upper = FALSE)
+  for (ex in c("kernel", "reference")) {
+    z <- zutable(s = s)
+    r <- with_executor(ex, z[select = .(u = upper(s), l = lower(s), t = trim(s), n = nchar(s),
+                                         c = concat(s, "x"), b = substr(s, 2L, 2L))])
+    # A noncharacter has no case and is kept; the letters around it are
+    # mapped as anywhere (D67, and the platform's mapping for the rest).
+    expect_identical(r$u, c("\uffff", "A\uffffB", " \ufffe\t", "\uffffT",
+                            paste0(up("\u00e9"), "\uffffZ"), "\ufffe\uffff", NA), info = ex)
+    expect_identical(r$l, c("\uffff", "a\uffffb", " \ufffe\t", "\ufffft",
+                            paste0(lo("\u00e9"), "\uffffz"), "\ufffe\uffff", NA), info = ex)
+    expect_identical(r$t, c("\uffff", "a\uffffb", "\ufffe", "\uffffT", "\u00e9\uffffz",
+                            "\ufffe\uffff", NA), info = ex)
+    expect_identical(r$n, c(1L, 3L, 3L, 2L, 3L, 2L, NA), info = ex)
+    expect_identical(Encoding(r$u[1:6]), rep("UTF-8", 6L), info = ex)
+    expect_identical(Encoding(r$t[c(1:3, 5:6)]), rep("UTF-8", 5L), info = ex)
+    # cast() to bool refuses them as it refuses any other text, by class.
+    for (v in s[1:6]) {
+      expect_error(with_executor(ex, zutable(s = v)[select = .(b = cast(s, bool))]),
+                   class = "zutable_value_error", info = paste(ex, v))
+    }
+    ok <- with_executor(ex, zutable(s = c(" t\t", "FALSE"))[select = .(b = cast(s, bool))])
+    expect_identical(ok$b, c(TRUE, FALSE), info = ex)
+  }
+  # Every vocabulary function over a string column holding them gives a
+  # result or a classed zutable error, never a bare simpleError.
+  withr::local_seed(129)
+  for (entry in zt_vocab) {
+    for (sg in entry$sigs) {
+      for (ids in sig_instances(sg)) {
+        if (!"string" %in% ids || !all(ids %in% sql_args)) next
+        cols <- vocab_columns(ids, 6L)
+        for (j in which(ids == "string")) cols[[j]] <- s[1:6]
+        node <- tryCatch(vocab_node(entry$name, ids), zutable_type_error = function(e) NULL)
+        if (is.null(node)) next
+        res <- tryCatch(zt_eval(node, cols, 6L), zutable_error = function(e) "classed")
+        expect_false(is.null(res), info = entry$name)
+      }
+    }
+  }
+})

@@ -17,3 +17,41 @@
    obj:*/duckdb/libs/duckdb.so
    ...
 }
+
+# 2026-12-22: duckdb 2.0.1, RE2 (vendored as duckdb_re2) compiling and
+# running a pattern. RE2's SparseArray and SparseSet read uninitialised
+# memory on purpose, the sparse-set trick, which valgrind reports as
+# "uninitialised value of size 8"; upstream RE2 clears that memory only
+# when built for MemorySanitizer. cast() from string to bool, int32,
+# float64, date and timestamp reaches it through regexp_full_match() in
+# the SQL it writes (R/sql.R, zt_sql_cast()). Matched on a duckdb_re2
+# frame at the top, or under one unnamed frame, so DuckDB's other code is
+# still reported. `fun:` matches the mangled name, as --gen-suppressions
+# prints it: `_ZN10duckdb_re2` is the namespace, `_ZNK` its const members.
+# The demangled `duckdb_re2::*` matched nothing on PR #135.
+{
+   duckdb-re2-value8
+   Memcheck:Value8
+   fun:_ZN10duckdb_re2*
+   ...
+}
+{
+   duckdb-re2-value8-const
+   Memcheck:Value8
+   fun:_ZNK10duckdb_re2*
+   ...
+}
+{
+   duckdb-re2-value8-unnamed
+   Memcheck:Value8
+   obj:*/duckdb/libs/duckdb.so
+   fun:_ZN10duckdb_re2*
+   ...
+}
+{
+   duckdb-re2-value8-unnamed-const
+   Memcheck:Value8
+   obj:*/duckdb/libs/duckdb.so
+   fun:_ZNK10duckdb_re2*
+   ...
+}

@@ -138,7 +138,12 @@ Stage 20 (#22) acted on the review of 2026-11-26.
   UTC timestamps, and through its ICU extension in eight zones; the ICU
   tests run where `ZUTABLE_DUCKDB_ICU=true`, which the native coverage
   run sets, and skip elsewhere (#78). dplyr is in Suggests, so the full
-  legs run test-explain.R's dplyr test (#75).
+  legs run test-explain.R's dplyr test (#75). On 2026-12-18 (#120, #121,
+  #127, #132) every `cast()` with a SQL spelling is run on edge values of
+  its source type, locally and in DuckDB, and must give the same value or
+  an error on both: test-vocabulary-duckdb.R. Aggregates of a constant are
+  compared with DuckDB's (#126), and the vocabulary's sample strings hold
+  U+FFFE and U+FFFF (#129).
 - **Fuzz reach.** fuzz.yml reports reach over its compiled `sources`,
   invariants.c, and cannot name the headers. tools/fuzz/reach.sh replays
   the committed corpus (tools/fuzz/corpus, 13 inputs chosen by coverage
@@ -178,7 +183,7 @@ One row per limit the package enforces. "Straddled by" is the test of
 | Limit | Unit | Straddled by |
 | --- | --- | --- |
 | `POSIXct` instants as `timestamp("us")` | seconds from 1970, ±2³³ | tests/testthat/test-types.R: `posixct_to_us()` at ±(2³³ − 1), ±2³³ and ±(2³³ + 1); the same instants through `zutable()`, `as_zutable()`, `:=`, `$<-`, `cast()` from a string column and a string constant, and a string compared with a timestamp; and `cast()` from the last and the first whole day either side of the limit (#69) |
-| `int32` arithmetic | value, ±(2³¹ − 1) | tests/testthat/test-vocabulary.R: int32 arithmetic is straddled at the overflow limit |
+| `int32` arithmetic | value, ±(2³¹ − 1) | tests/testthat/test-vocabulary.R: int32 arithmetic is straddled at the overflow limit, and `round(x, digits)` at 2147483644, 2147483645 and 2147483646 (#118); tests/testthat/test-vocabulary-duckdb.R: `+`, `-`, `*`, `round()` and `date - date` driven to −2³¹, 2³¹ and either side, an error in DuckDB where it is one locally (#120) |
 | Key and table length | rows, 2³¹ − 1 | tests/c/test-groups.c: table capacities for 2³¹ − 2, 2³¹ − 1 and around 7/8 of 2³¹; tests/testthat/test-grp.R: a key of 2³¹ rows is a `zutable_length_error`, and `zt_key_columns()`, every key route's check, takes 2³¹ − 1 rows and refuses 2³¹, on compact sequences (#77); tests/testthat/test-native-guards.R: `zt_grp()`, `zt_grp_sort()`, `zt_key_order()`, `zt_key_rank()` and `zt_strings_rank()` refuse 2³¹ rows before reading one (#71); a grouping of 2³¹ − 1 rows through R needs 16 GB: not run |
 | Sort key packed with the row | key bits, 32 in one 64-bit word, 64 in 16 bytes, more in chunks of 64 | tests/c/test-sort.c: two keys of 31, 32 and 33 bits and of 63, 64 and 65 bits together, against a brute-force stable order; tests/testthat/test-key-order.R: three keys wider than 64 bits against `order()` |
 | Counting sort's range | code values, fewer than the rows and fewer than 4096 | tests/c/test-sort.c: ranges n − 1, n and n + 1 at n = 3000, and 4095, 4096 and 4097 at n = 5000, against `qsort()` |

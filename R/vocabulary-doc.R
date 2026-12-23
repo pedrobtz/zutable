@@ -47,7 +47,15 @@ zt_vocab_rd <- function() {
 #' part is `NA`; `ifelse()` gives `NA` for an `NA` condition, while
 #' `case()` skips it; `substr()` takes R's start and stop. A literal takes
 #' the type of its context when it is exactly representable there, so
-#' `qty + 1` is `int32` and `day >= "2026-01-01"` compares dates.
+#' `qty + 1` is `int32` and `day >= "2026-01-01"` compares dates. An
+#' aggregate of a constant reads its group's rows, so `sum(1L)` counts
+#' them.
+#'
+#' `sum()` and `mean()` of a `float64` are R's, which add in `long double`
+#' where the platform has one (80 bits on x86_64 Linux and Windows, plain
+#' `double` on arm64 macOS) and `mean()` in two passes, so their last bits,
+#' and an overflow such as `sum(c(1e308, 1e308, -1e308))`, can differ
+#' between platforms and from another engine.
 #'
 #' @eval zt_vocab_rd()
 #' @examples
