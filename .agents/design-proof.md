@@ -231,7 +231,8 @@ A Lean library, `ZuProof`, shipped in the package repository under
 - **Errors.** `int32` arithmetic in the model is exact, and a `cast()`
   that cannot represent its value gives `none` as a placeholder. The
   value errors `zutable` raises instead are checks of their own:
-  `Zt.int32Fail` and `Zt.castFail` give a row's `Failure`, and
+  `Zt.int32Fail`, `Zt.dateFail` (D38) and `Zt.castFail` give a row's
+  `Failure`, and
   `ZuProof.guard` gives a step `Except Failure` its table, with no result
   when any row it evaluates fails. `zutable` evaluates every argument of a
   call for every row (`ifelse`, `case` and `coalesce` included), so a
@@ -432,9 +433,11 @@ text only (§5.1).
 
 The translator follows the plan `zt_plan()` returns, not the query's text:
 where `zutable` folds a constant at plan time, so does the Lean source.
-`sum(1L)` is folded to `1L`, which is not what `zutable`'s design says
-([zutable#126](https://github.com/pedrobtz/zutable/issues/126)); the model
-agrees with `zutable`'s executor there because both run that plan.
+`zutable` once folded `sum(1L)` to `1L`
+([zutable#126](https://github.com/pedrobtz/zutable/issues/126)); since its
+0.1.0 an aggregate of a constant is planned as a call over the group's
+rows, and the golden plan `sum_constant_by_g` checks that the model and
+both executors count the rows (2026-12-23).
 
 Built 2026-12-11 (Stage 5a): a plan whose steps compute or carry a
 `float64` is translated twice, by the same fold (`lean_reading()`): on
@@ -1505,6 +1508,19 @@ has the measurements.
   `proven` must mean that Lean proved the claim from axioms `zuproof`
   stands behind; with `sorryAx` or an axiom of the user's, any statement
   has a proof (issue #59). Stage 11.
+- **D38.** 2026-12-23. A `date` holds the days within `2^31 - 2` of
+  1970-01-01 (`ZuProof.dateMin`, `dateMax`), as `zutable` does from its
+  D66 (zutable#128), which refuses an infinite or farther date on entry.
+  `date + int32`, `int32 + date`, `date - int32` and `date_trunc()` of a
+  year, quarter, month or week whose result leaves the range are a value
+  error, the model's `Failure.dateRange`, checked per step with
+  `Zt.dateFail` as `int32` overflow is. The differential test's date
+  edges are the two limits, and its random dates lie between them; a date
+  constant beyond them is refused (`zuproof_plan_error`). `year()` needs no
+  `int32` check: within the range it lies between -5877641 and 5881580.
+  Reason: claims hold for every input `zutable` accepts (§6), and before
+  zutable#128 it accepted `as.Date(Inf)`, on which `d + 1L` and `d - d`
+  give what the model cannot (issue #36). Stage 11.
 
 ## 12. Open questions
 
