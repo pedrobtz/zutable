@@ -49,6 +49,11 @@ test_that("the number routines take only their own type", {
   expect_identical(.Call(zutable:::zt_format_date_days, c(0, NA, 0.5, Inf, 3e9)),
                    c("1970-01-01", NA, NA, NA, NA))
   expect_identical(.Call(zutable:::zt_parse_f64, c(NA, "", "1.5", "1.5x")), c(NA, NA, 1.5, NA))
+  expect_error(.Call(zutable:::zt_format_c, "1", 0L), "zt_format_c")
+  expect_error(.Call(zutable:::zt_format_c, 1, 2L), "zt_format_c")
+  expect_error(.Call(zutable:::zt_format_c, 1, 0), "zt_format_c")
+  expect_identical(.Call(zutable:::zt_format_c, c(NA, Inf, 2.5, -2^60), 1L),
+                   c(NA, NA, "2", "-1152921504606846976"))
 })
 
 test_that("zt_join() refuses keys of unequal width", {

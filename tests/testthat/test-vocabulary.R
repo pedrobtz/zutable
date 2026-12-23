@@ -192,6 +192,38 @@ test_that("SQL literals do not change under a hostile session", {
   expect_match(plain_sql, "CAST(0.10000000000000001 AS DOUBLE)", fixed = TRUE)
 })
 
+test_that("a float64 literal is C's %.17g of the double, on every platform (#137)", {
+  # The doubles are built from their bits, not read from R's literals, and
+  # the texts are Python's "%.17g" of the same bits. R's own sprintf() gives
+  # "0.1" and "9007199254740992" for the first two on Windows arm64.
+  bits <- function(hex) {
+    readBin(as.raw(strtoi(substring(hex, seq(15, 1, -2), seq(16, 2, -2)), 16L)),
+            "double", n = 1L, size = 8L, endian = "little")
+  }
+  x <- c(
+    bits("433fffffffffffff"), # 2^53 - 1
+    bits("3fb999999999999a"), # 0.1
+    bits("0000000000000001"), # 2^-1074, the least subnormal
+    bits("000fffffffffffff"), # the greatest subnormal
+    bits("43300c671b1fffff") # 4517236603617279, above 2^52
+  )
+  want <- c(
+    "9007199254740991", "0.10000000000000001", "4.9406564584124654e-324",
+    "2.2250738585072009e-308", "4517236603617279"
+  )
+  float64 <- zt_type("float64")
+  got <- vapply(x, function(v) zt_sql_literal(v, float64), "")
+  expect_identical(got, sprintf("CAST(%s AS DOUBLE)", want))
+  expect_identical(zt_sql_ts_in_range("t"), "abs(epoch_us(t)) < 8589934592000000")
+  # DuckDB reads each literal back as the same double.
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  con <- duck_connect()
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  back <- vapply(got, function(l) DBI::dbGetQuery(con, paste("SELECT", l, "AS v"))$v, 0)
+  expect_identical(unname(back), x)
+})
+
 test_that("date_trunc() in a zone follows the wall clock across DST (#58)", {
   # Nothing depends on the session's zone.
   withr::local_timezone("Pacific/Chatham")

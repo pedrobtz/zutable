@@ -48,12 +48,14 @@ jobs:
       # Windows on R-devel and nothing else in CI does (the containers are
       # Linux). And Ubuntu on R 4.2, the `Depends` floor (design D64, #74):
       # it builds altrep.c's branch for R before 4.5, which no other leg
-      # does. 24.04, which still carries old R builds. Runs in the full
-      # profile only.
+      # does. 24.04, which still carries old R builds. And Windows arm64,
+      # which r-universe builds: only there is long double a plain double,
+      # so R's sprintf() loses digits (#137). Runs in the full profile only.
       runners: >-
         [{"os": "macos-latest", "r": "release"},
          {"os": "windows-latest", "r": "release"},
          {"os": "windows-latest", "r": "devel"},
+         {"os": "windows-11-arm", "r": "release"},
          {"os": "ubuntu-latest", "r": "release"},
          {"os": "ubuntu-latest", "r": "oldrel-1"},
          {"os": "ubuntu-24.04", "r": "4.2"}]

@@ -115,6 +115,14 @@ test_that("a timestamp's text carries the second its microseconds round to (#51)
   ks <- c(0, 1, 1700000001, -86400 * 400, -1)
   x <- as.vector(outer(c(-0.5e-6, -0.4e-6, 0.5e-6, -0.6e-6, 0.4e-6), ks, `+`))
   us <- us_oracle(x)
+  # The oracle's answers, from Python's exact fractions of the same doubles:
+  # -0.5e-6 is -4.99999999999999977e-7, so it rounds to 0, not -1 (#137).
+  expect_identical(us, c(
+    0, 0, 0, -1, 0, 1e6, 1e6, 1000001, 999999, 1e6,
+    1700000001000000, 1700000001000000, 1700000001000000, 1700000000999999,
+    1700000001000000, -34560000000000, -34560000000000, -34560000000000,
+    -34560000000001, -34560000000000, -1000001, -1e6, -1e6, -1000001, -1e6
+  ))
   want <- us_text(us)
   z <- zutable(t = .POSIXct(x, "UTC"))
   got <- z[select = .(a = cast(t, string))]$a
