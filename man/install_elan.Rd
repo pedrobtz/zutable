@@ -53,6 +53,7 @@ macOS and Linux on x86_64 and ARM64, and Windows on x86_64.
 }
 
 \examples{
+# Not run: it downloads and installs elan and Lean.
 \dontrun{
 install_elan()
 uninstall_elan()

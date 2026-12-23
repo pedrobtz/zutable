@@ -267,6 +267,8 @@ or raises an error in the second query where the first gives a result.
 }
 
 \examples{
+# Not run: check() needs a Lean toolchain (see install_elan()), fetches
+# zuproof's Lean package on its first run, and takes minutes.
 \dontrun{
 library(zutable)
 by_desk <- function(positions) {
