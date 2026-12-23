@@ -145,13 +145,14 @@ yet.
 ## Continuous integration
 
 Calls the shared r-actions workflows `r-cmd-check.yml` (profile `auto`,
-plus in the full profile a Windows R-devel row, an Ubuntu R 4.2 row for
-the `Depends` floor (D64), `nosuggests` and `nold`; weekly on Mondays
-02:41 UTC), `native-checks.yaml` (sanitizers with ASan, valgrind, lto,
-rchk, analyzers, cran-special; valgrind reads `tools/valgrind.supp`,
-which suppresses only findings whose top frame is in DuckDB, the test
-oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step
-4000 on pull requests since 2026-12-22, step 100 daily and on dispatch),
+plus in the full profile a Windows R-devel row, a Windows arm64 row
+(only there is long double a double, \#137), an Ubuntu R 4.2 row for the
+`Depends` floor (D64), `nosuggests` and `nold`; weekly on Mondays 02:41
+UTC), `native-checks.yaml` (sanitizers with ASan, valgrind, lto, rchk,
+analyzers, cran-special; valgrind reads `tools/valgrind.supp`, which
+suppresses only findings whose top frame is in DuckDB, the test oracle,
+and has 180 minutes for a cold cache), `gctorture.yaml` (step 4000 on
+pull requests since 2026-12-22, step 100 daily and on dispatch),
 `alloc-failure.yaml` (weekly, through `tools/alloc-exercise.R`, which
 must reach every native routine; its floor is R with zutable attached,
 and crashes whose top frame is base R’s regex or
