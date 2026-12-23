@@ -1714,12 +1714,18 @@ lean_call <- function(e, ctx, st) {
       )
     }
     lean_entry(st, m)
-    return(sprintf(
+    text <- sprintf(
       "(%s ZuProof.Zt.DateUnit.%s %s)",
       m$lean,
       unit$value,
       sub(args[[2L]])
-    ))
+    )
+    # The first day of a year, quarter, month or week can come before the
+    # earliest date zutable holds (design D38); a day is the date itself.
+    if (!identical(unit$value, "day")) {
+      lean_check(st, ctx, paste("ZuProof.Zt.dateFail", text))
+    }
+    return(text)
   }
   if (fn %in% c("upper", "lower") && any(vapply(args, lean_non_ascii, NA))) {
     zuproof_abort(
@@ -1755,6 +1761,9 @@ lean_call <- function(e, ctx, st) {
   lean_entry(st, m)
   if (m$lean %in% vocab_int32_checked) {
     lean_check(st, ctx, paste("ZuProof.Zt.int32Fail", text))
+  }
+  if (m$lean %in% vocab_date_checked) {
+    lean_check(st, ctx, paste("ZuProof.Zt.dateFail", text))
   }
   lean_ascribe(text, e, st)
 }

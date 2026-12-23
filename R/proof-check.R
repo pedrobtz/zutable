@@ -237,6 +237,8 @@
 #'   [same_total()] to compare two queries.
 #' @export
 #' @examples
+#' # Not run: check() needs a Lean toolchain (see install_elan()), fetches
+#' # zuproof's Lean package on its first run, and takes minutes.
 #' \dontrun{
 #' library(zutable)
 #' by_desk <- function(positions) {
@@ -1221,7 +1223,7 @@ check_project <- function(lib = NULL) {
 # first, and the pin moved to that commit in a later commit of the same
 # pull request, which a merge (not a squash) keeps on the default branch.
 zuproof_lean_git <- "https://github.com/pedrobtz/zuproof"
-zuproof_lean_rev <- "00188a2acd15372a389db4f02e1750ff634eae38"
+zuproof_lean_rev <- "f69dae74d8a80c3c56b6dd7110e115733893aeb2"
 
 lean_lakefile <- function(lib = NULL) {
   path <- getOption("zuproof.lean_path")

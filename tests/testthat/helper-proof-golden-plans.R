@@ -18,7 +18,11 @@ golden_plans <- list(
     sum_count_all = function(x) x[, .(s = sum(v), n = count())],
     count_by_f = function(x) x[, .(n = count()), by = f],
     sum_by_v = function(x) x[, .(s = sum(v)), by = v],
-    filter_sum_count_by_g = function(x) x[f, .(s = sum(v), n = count()), by = g]
+    filter_sum_count_by_g = function(x) {
+      x[f, .(s = sum(v), n = count()), by = g]
+    },
+    # A constant summed over each group's rows, n times 1 (zutable#126).
+    sum_constant_by_g = function(x) x[, .(s = sum(1L), n = count()), by = g]
   ),
   vocab = list(
     add = function(x) x[, .(r = i + j)],
@@ -101,6 +105,12 @@ golden_plans <- list(
         dd = date_trunc("day", d)
       )]
     },
+    # One unit each, at the earliest date whose truncation zutable holds
+    # (#36).
+    date_trunc_year = function(x) x[, .(r = date_trunc("year", d))],
+    date_trunc_quarter = function(x) x[, .(r = date_trunc("quarter", d))],
+    date_trunc_month = function(x) x[, .(r = date_trunc("month", d))],
+    date_trunc_week = function(x) x[, .(r = date_trunc("week", d))],
     cast_bool = function(x) {
       x[, .(
         rb = cast(b, bool),

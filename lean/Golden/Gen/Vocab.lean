@@ -329,7 +329,7 @@ def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
 /-- The query as zutable runs it: no result where a check of one of its
 steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
-  let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.int32Fail (ZuProof.Zt.dateDiff r.d r.e)]) t1
+  let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.dateFail (ZuProof.Zt.dateAdd r.d r.i), ZuProof.Zt.dateFail (ZuProof.Zt.intAddDate r.i r.d), ZuProof.Zt.dateFail (ZuProof.Zt.dateSub r.d r.i), ZuProof.Zt.int32Fail (ZuProof.Zt.dateDiff r.d r.e)]) t1
   let t2 := step2 t1
   pure t2
 
@@ -2286,10 +2286,267 @@ def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
 /-- The query as zutable runs it: no result where a check of one of its
 steps fails, as zutable raises a value error there. -/
 def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
+  let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.year r.d), ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.quarter r.d), ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.month r.d), ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.week r.d)]) t1
   let t2 := step2 t1
   pure t2
 
 end date_trunc
+
+namespace date_trunc_year
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row1 where
+  columns := [
+    { name := "b", ty := .bool, nullable := true },
+    { name := "c", ty := .bool, nullable := true },
+    { name := "i", ty := .int32, nullable := true },
+    { name := "j", ty := .int32, nullable := true },
+    { name := "s", ty := .string, nullable := true },
+    { name := "t", ty := .string, nullable := true },
+    { name := "d", ty := .date, nullable := true },
+    { name := "e", ty := .date, nullable := true }]
+  cells r := [.bool r.b, .bool r.c, .int32 r.i, .int32 r.j, .string r.s, .string r.t, .date r.d, .date r.e]
+  ofCells
+    | [.bool c1, .bool c2, .int32 c3, .int32 c4, .string c5, .string c6, .date c7, .date c8] => some (Row1.mk c1 c2 c3 c4 c5 c6 c7 c8)
+    | _ => none
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  r : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row2 where
+  columns := [
+    { name := "r", ty := .date, nullable := true }]
+  cells r := [.date r.r]
+  ofCells
+    | [.date c1] => some (Row2.mk c1)
+    | _ => none
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      r := (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.year r.d)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+/-- The query as zutable runs it: no result where a check of one of its
+steps fails, as zutable raises a value error there. -/
+def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
+  let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.year r.d)]) t1
+  let t2 := step2 t1
+  pure t2
+
+end date_trunc_year
+
+namespace date_trunc_quarter
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row1 where
+  columns := [
+    { name := "b", ty := .bool, nullable := true },
+    { name := "c", ty := .bool, nullable := true },
+    { name := "i", ty := .int32, nullable := true },
+    { name := "j", ty := .int32, nullable := true },
+    { name := "s", ty := .string, nullable := true },
+    { name := "t", ty := .string, nullable := true },
+    { name := "d", ty := .date, nullable := true },
+    { name := "e", ty := .date, nullable := true }]
+  cells r := [.bool r.b, .bool r.c, .int32 r.i, .int32 r.j, .string r.s, .string r.t, .date r.d, .date r.e]
+  ofCells
+    | [.bool c1, .bool c2, .int32 c3, .int32 c4, .string c5, .string c6, .date c7, .date c8] => some (Row1.mk c1 c2 c3 c4 c5 c6 c7 c8)
+    | _ => none
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  r : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row2 where
+  columns := [
+    { name := "r", ty := .date, nullable := true }]
+  cells r := [.date r.r]
+  ofCells
+    | [.date c1] => some (Row2.mk c1)
+    | _ => none
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      r := (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.quarter r.d)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+/-- The query as zutable runs it: no result where a check of one of its
+steps fails, as zutable raises a value error there. -/
+def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
+  let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.quarter r.d)]) t1
+  let t2 := step2 t1
+  pure t2
+
+end date_trunc_quarter
+
+namespace date_trunc_month
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row1 where
+  columns := [
+    { name := "b", ty := .bool, nullable := true },
+    { name := "c", ty := .bool, nullable := true },
+    { name := "i", ty := .int32, nullable := true },
+    { name := "j", ty := .int32, nullable := true },
+    { name := "s", ty := .string, nullable := true },
+    { name := "t", ty := .string, nullable := true },
+    { name := "d", ty := .date, nullable := true },
+    { name := "e", ty := .date, nullable := true }]
+  cells r := [.bool r.b, .bool r.c, .int32 r.i, .int32 r.j, .string r.s, .string r.t, .date r.d, .date r.e]
+  ofCells
+    | [.bool c1, .bool c2, .int32 c3, .int32 c4, .string c5, .string c6, .date c7, .date c8] => some (Row1.mk c1 c2 c3 c4 c5 c6 c7 c8)
+    | _ => none
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  r : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row2 where
+  columns := [
+    { name := "r", ty := .date, nullable := true }]
+  cells r := [.date r.r]
+  ofCells
+    | [.date c1] => some (Row2.mk c1)
+    | _ => none
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      r := (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.month r.d)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+/-- The query as zutable runs it: no result where a check of one of its
+steps fails, as zutable raises a value error there. -/
+def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
+  let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.month r.d)]) t1
+  let t2 := step2 t1
+  pure t2
+
+end date_trunc_month
+
+namespace date_trunc_week
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  b : Option Bool
+  c : Option Bool
+  i : Option Int
+  j : Option Int
+  s : Option String
+  t : Option String
+  d : Option ZuProof.Date
+  e : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row1 where
+  columns := [
+    { name := "b", ty := .bool, nullable := true },
+    { name := "c", ty := .bool, nullable := true },
+    { name := "i", ty := .int32, nullable := true },
+    { name := "j", ty := .int32, nullable := true },
+    { name := "s", ty := .string, nullable := true },
+    { name := "t", ty := .string, nullable := true },
+    { name := "d", ty := .date, nullable := true },
+    { name := "e", ty := .date, nullable := true }]
+  cells r := [.bool r.b, .bool r.c, .int32 r.i, .int32 r.j, .string r.s, .string r.t, .date r.d, .date r.e]
+  ofCells
+    | [.bool c1, .bool c2, .int32 c3, .int32 c4, .string c5, .string c6, .date c7, .date c8] => some (Row1.mk c1 c2 c3 c4 c5 c6 c7 c8)
+    | _ => none
+
+/-- Node 2: a row of a `select`. -/
+structure Row2 where
+  mk ::
+  r : Option ZuProof.Date
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row2 where
+  columns := [
+    { name := "r", ty := .date, nullable := true }]
+  cells r := [.date r.r]
+  ofCells
+    | [.date c1] => some (Row2.mk c1)
+    | _ => none
+
+/-- Node 2: `select`, one row per input row. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.project (fun (r : Row1) => ({
+      r := (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.week r.d)
+    } : Row2)) t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+/-- The query as zutable runs it: no result where a check of one of its
+steps fails, as zutable raises a value error there. -/
+def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
+  let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.week r.d)]) t1
+  let t2 := step2 t1
+  pure t2
+
+end date_trunc_week
 
 namespace cast_bool
 
@@ -4198,6 +4455,14 @@ def plans : List Golden.TPlan := [
       { entry := "day", args := "date", lean := ``ZuProof.Zt.day }] date_parts.run,
   Golden.TPlan.of "date_trunc" "x[, .(y = date_trunc(\"year\", d), q = date_trunc(\"quarter\", d), m = date_trunc(\"month\", d), w = date_trunc(\"week\", d), dd = date_trunc(\"day\", d))]" [
       { entry := "date_trunc", args := "string, date", lean := ``ZuProof.Zt.dateTrunc }] date_trunc.run,
+  Golden.TPlan.of "date_trunc_year" "x[, .(r = date_trunc(\"year\", d))]" [
+      { entry := "date_trunc", args := "string, date", lean := ``ZuProof.Zt.dateTrunc }] date_trunc_year.run,
+  Golden.TPlan.of "date_trunc_quarter" "x[, .(r = date_trunc(\"quarter\", d))]" [
+      { entry := "date_trunc", args := "string, date", lean := ``ZuProof.Zt.dateTrunc }] date_trunc_quarter.run,
+  Golden.TPlan.of "date_trunc_month" "x[, .(r = date_trunc(\"month\", d))]" [
+      { entry := "date_trunc", args := "string, date", lean := ``ZuProof.Zt.dateTrunc }] date_trunc_month.run,
+  Golden.TPlan.of "date_trunc_week" "x[, .(r = date_trunc(\"week\", d))]" [
+      { entry := "date_trunc", args := "string, date", lean := ``ZuProof.Zt.dateTrunc }] date_trunc_week.run,
   Golden.TPlan.of "cast_bool" "x[, .(rb = cast(b, bool), ri = cast(b, int32), rf = cast(b, float64), rs = cast(b, string))]" [
       { entry := "cast", args := "*", lean := ``ZuProof.Zt.cast }] cast_bool.run,
   Golden.TPlan.of "cast_int32" "x[, .(ri = cast(i, int32), rb = cast(i, bool), rf = cast(i, float64), rs = cast(i, string))]" [

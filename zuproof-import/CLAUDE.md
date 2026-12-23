@@ -66,15 +66,18 @@ requests; the model and claims one decided D29 to D33: `sum()` and
 `mean()` opaque on `Float` and tested in `zutable`, one axiom per `r()`
 call (per group key in an aggregate), tier 2 after an exact proof, bare
 names as columns and `..x` read at `claim()`, and `upper()`/`lower()`
-beyond ASCII opaque. The roadmap in `.agents/roadmap.md` takes it to
+beyond ASCII opaque. The last review pull request (D38, #36) gives
+`date` `zutable`'s range, ±(2^31 − 2) days, with `Zt.dateFail` on date
+arithmetic and `date_trunc()`, and drops the known disagreements
+`zutable` 0.1.0 fixed. The roadmap in `.agents/roadmap.md` takes it to
 v0.1.0.
 
 ## Versions and dependents
 
 The current version's parent issue is
 [#1](https://github.com/pedrobtz/zuproof/issues/1) for `v0.1.0`. Sibling
-packages that depend on this one: none. It depends on `zutable`, which is on
-neither CRAN nor r-universe yet (`Remotes:`), so v0.1.0 goes to
+packages that depend on this one: none. It depends on `zutable` 0.1.0,
+which is on r-universe but not CRAN (`Remotes:`), so v0.1.0 goes to
 r-universe only, keeping `Remotes:`; CRAN waits for `zutable`. Its plan
 accessor,
 `zutable::zt_plan()` (request L0 in the design's §8, `zutable` D65,
@@ -379,7 +382,9 @@ DuckDB calls it first: the `nosuggests` leg runs no tests (#47).
 maintainer's choice (design §7), and only there. `helper-golden-known.R`
 lists the disagreements filed in `zutable`: the comparisons leave them out,
 and each has a test that skips naming its issue and fails once it is fixed,
-so remove the entry with the fix. `helper-vocab.R` reads the
+so remove the entry with the fix. It is empty since `zutable` 0.1.0;
+`test-helper-golden-known.R` tests the mechanism on fixture entries
+(`local_golden_known()`). `helper-vocab.R` reads the
 `?vocabulary` page. The suite runs
 shuffled everywhere (`tests/testthat.R` sets `shuffle = TRUE` and prints the
 seed), so a test never relies on another's leftovers, and a function defined

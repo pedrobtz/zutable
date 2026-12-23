@@ -743,7 +743,7 @@ lean_rat <- function(x) {
 # One value, not NA, of zutable type `type`, as a Lean term of the model's
 # type: `int32` as an integer, `float64` from its bits (exact, -0, NaN and
 # the infinities included) or, on the exact reading, as a rational
-# (lean_rat()), `date` as its days since 1970-01-01.
+# (lean_rat()), `date` as its days since 1970-01-01, within zutable's range.
 lean_value <- function(x, type, reading = "float") {
   switch(
     type,
@@ -786,6 +786,14 @@ lean_value <- function(x, type, reading = "float") {
         zuproof_abort(
           "unsupported",
           "a date constant is not a whole number of days",
+          value = x
+        )
+      }
+      if (abs(d) > 2147483646) {
+        # zutable's dates (its D66, design D38).
+        zuproof_abort(
+          "plan",
+          "a date constant is not within 2147483646 days of 1970-01-01",
           value = x
         )
       }

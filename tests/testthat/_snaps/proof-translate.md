@@ -531,6 +531,7 @@
       /-- The query as zutable runs it: no result where a check of one of its
       steps fails, as zutable raises a value error there. -/
       def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
+        let _ <- ZuProof.guard (fun (r : Row1) => ZuProof.firstFail [ZuProof.Zt.dateFail (ZuProof.Zt.dateTrunc ZuProof.Zt.DateUnit.quarter r.d)]) t1
         let t2 := step2 t1
         pure t2
       

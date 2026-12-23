@@ -136,6 +136,21 @@ def strs (name : String) (vals : List String) : String × Table X :=
 def de (name : String) (d e : Int) : String × Table X :=
   (name, [{ na with d := some ⟨d⟩, e := some ⟨e⟩, i := some 0 }])
 
+/-- One-row inputs, `d` and `e` the same date and `i` set, for
+`date ± int32` near `zutable`'s date range (its D66). -/
+def di (name : String) (d i : Int) : String × Table X :=
+  (name, [{ na with d := some ⟨d⟩, e := some ⟨d⟩, i := some i }])
+
+/-- One-row inputs, `d` set. -/
+def dd (name : String) (d : Int) : String × Table X :=
+  (name, [{ na with d := some ⟨d⟩ }])
+
+/-- The first and last dates `zutable` holds. -/
+def dateLimits : List (String × Table X) := [dd "min" dateMin, dd "max" dateMax]
+
+/-- The empty table and one row of `NA`s. -/
+def emptyAndNa : List (String × Table X) := [("empty", []), ("single_na", [na])]
+
 /-! ## The inputs of each plan -/
 
 /-- The inputs of the plan named `plan`: the general ones, and for a plan
@@ -157,7 +172,20 @@ def inputsFor (plan : String) : List (String × Table X) :=
   | "date_arith" => general ++ [de "max_minus_1" 1073741823 (-1073741823),
       de "max" 1073741824 (-1073741823), de "max_plus_1" 1073741824 (-1073741824),
       de "min_plus_1" (-1073741823) 1073741823, de "min" (-1073741823) 1073741824,
-      de "min_minus_1" (-1073741824) 1073741824]
+      de "min_minus_1" (-1073741824) 1073741824,
+      di "date_max_minus_1" (dateMax - 2) 1, di "date_max" (dateMax - 1) 1,
+      di "date_max_plus_1" dateMax 1, di "date_min_plus_1" (dateMin + 2) 1,
+      di "date_min" (dateMin + 1) 1, di "date_min_minus_1" dateMin 1]
+  | "date_parts" | "date_trunc" | "cast_date" => general ++ dateLimits
+  -- The first day of the earliest whole year, quarter, month and week
+  -- `zutable` holds (`dateMin` is a Thursday, -5877641-06-25), and the
+  -- day before, which truncates to before `dateMin`.
+  | "date_trunc_year" => emptyAndNa ++ [dd "min" (Zt.daysFromCivil (-5877640) 1 1),
+      dd "min_minus_1" (Zt.daysFromCivil (-5877640) 1 1 - 1)]
+  | "date_trunc_quarter" | "date_trunc_month" => emptyAndNa ++
+      [dd "min" (Zt.daysFromCivil (-5877641) 7 1),
+        dd "min_minus_1" (Zt.daysFromCivil (-5877641) 7 1 - 1)]
+  | "date_trunc_week" => emptyAndNa ++ [dd "min" (dateMin + 4), dd "min_minus_1" (dateMin + 3)]
   | "round" => general ++ [ij "max" 2147483645 (-1), ij "max_plus_1" 2147483646 (-1),
       ij "min" (-2147483645) (-1), ij "min_minus_1" (-2147483646) (-1)]
   | "neg" => general ++ [ij "max" 2147483647 0, ij "min" (-2147483647) 0]

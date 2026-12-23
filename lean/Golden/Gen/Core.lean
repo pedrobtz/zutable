@@ -660,6 +660,113 @@ noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
 
 end filter_sum_count_by_g
 
+namespace sum_constant_by_g
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  g : Option String
+  v : Option Int
+  f : Option Bool
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row1 where
+  columns := [
+    { name := "g", ty := .string, nullable := true },
+    { name := "v", ty := .int32, nullable := true },
+    { name := "f", ty := .bool, nullable := true }]
+  cells r := [.string r.g, .int32 r.v, .bool r.f]
+  ofCells
+    | [.string c1, .int32 c2, .bool c3] => some (Row1.mk c1 c2 c3)
+    | _ => none
+
+/-- Node 2: a row of a `select` with aggregates, one per group. -/
+structure Row2 where
+  mk ::
+  g : Option String
+  s : Option Float
+  n : Option Int
+  deriving Repr, BEq
+
+instance : ZuProof.Row Row2 where
+  columns := [
+    { name := "g", ty := .string, nullable := true },
+    { name := "s", ty := .float64, nullable := true },
+    { name := "n", ty := .int32, nullable := false }]
+  cells r := [.string r.g, .float64 r.s, .int32 r.n]
+  ofCells
+    | [.string c1, .float64 c2, .int32 c3] => some (Row2.mk c1 c2 c3)
+    | _ => none
+
+/-- Node 2: `select` with aggregates, `by`: one row per group. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.aggregate
+    (fun (r : Row1) => r.g)
+    (fun (k : (Option String)) (grp : List Row1) => ({
+      g := k,
+      s := ((ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => (some 1 : Option Int))) : Option Float),
+      n := (ZuProof.Zt.count grp)
+    } : Row2))
+    t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+/-- The query as zutable runs it: no result where a check of one of its
+steps fails, as zutable raises a value error there. -/
+def run (t1 : ZuProof.Table Row1) : Except ZuProof.Failure (ZuProof.Table Row2) := do
+  let t2 := step2 t1
+  pure t2
+
+-- The exact reading (design D13, D16): the query over Rat, float64 read
+-- as exact rationals, with no rounding, NaN or infinities.
+namespace Exact
+noncomputable section
+
+/-- Node 1: a row of the input `x`. -/
+structure Row1 where
+  mk ::
+  g : Option String
+  v : Option Int
+  f : Option Bool
+  deriving Repr, BEq
+
+/-- Node 2: a row of a `select` with aggregates, one per group. -/
+structure Row2 where
+  mk ::
+  g : Option String
+  s : Option Rat
+  n : Option Int
+  deriving Repr, BEq
+
+/-- Node 2: `select` with aggregates, `by`: one row per group. -/
+@[zuproof] def step2 (t : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  ZuProof.aggregate
+    (fun (r : Row1) => r.g)
+    (fun (k : (Option String)) (grp : List Row1) => ({
+      g := k,
+      s := ((ZuProof.Zt.sumInt32 (grp.map fun (r : Row1) => (some 1 : Option Int))) : Option Rat),
+      n := (ZuProof.Zt.count grp)
+    } : Row2))
+    t
+
+/-- The query's exact result: its steps in order. -/
+def query (t1 : ZuProof.Table Row1) : ZuProof.Table Row2 :=
+  let t2 := step2 t1
+  t2
+
+end
+
+end Exact
+
+/-- A row of `Row1` read exactly: each float64 through float64_exact. -/
+noncomputable def exactRow1 (r : Row1) : Exact.Row1 :=
+  Exact.Row1.mk r.g r.v r.f
+
+end sum_constant_by_g
+
 /-- The plans, as lean/GenGolden.lean runs them. -/
 def plans : List Golden.TPlan := [
   Golden.TPlan.of "filter_f" "x[where = f]" [] filter_f.run,
@@ -670,6 +777,7 @@ def plans : List Golden.TPlan := [
   Golden.TPlan.of "sum_count_all" "x[, .(s = sum(v), n = count())]" [] sum_count_all.run,
   Golden.TPlan.of "count_by_f" "x[, .(n = count()), by = f]" [] count_by_f.run,
   Golden.TPlan.of "sum_by_v" "x[, .(s = sum(v)), by = v]" [] sum_by_v.run,
-  Golden.TPlan.of "filter_sum_count_by_g" "x[f, .(s = sum(v), n = count()), by = g]" [] filter_sum_count_by_g.run]
+  Golden.TPlan.of "filter_sum_count_by_g" "x[f, .(s = sum(v), n = count()), by = g]" [] filter_sum_count_by_g.run,
+  Golden.TPlan.of "sum_constant_by_g" "x[, .(s = sum(1L), n = count()), by = g]" [] sum_constant_by_g.run]
 
 end Golden.Gen.Core

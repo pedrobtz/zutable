@@ -285,6 +285,7 @@ lake_run <- function(tc, dir, args, timeout = 0) {
 #'   `uninstall_elan()`: whether there was one to remove, invisibly.
 #' @export
 #' @examples
+#' # Not run: it downloads and installs elan and Lean.
 #' \dontrun{
 #' install_elan()
 #' uninstall_elan()
