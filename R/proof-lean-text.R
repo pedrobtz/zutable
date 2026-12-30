@@ -574,6 +574,16 @@ lean_code_points <- function(x) {
   ) {
     return(NULL)
   }
+  # Text that is UTF-8 already, marked or native, is checked as it is:
+  # enc2utf8() in R before 4.3.0 rewrites each invalid byte as "<ff>",
+  # which is valid, so a check after it accepted "\xff\xfe" (zutable#148).
+  if (
+    (identical(enc, "UTF-8") ||
+      (identical(enc, "unknown") && isTRUE(l10n[["UTF-8"]]))) &&
+      !validUTF8(x)
+  ) {
+    return(NULL)
+  }
   x <- enc2utf8(x)
   if (!validUTF8(x)) {
     return(NULL)
