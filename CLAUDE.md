@@ -152,10 +152,11 @@ kernel differentials and the million-row tests do less, and the DuckDB
 conformance tests (but the double parser's) are skipped
 (`tests/testthat/helper-0-torture.R`): the whole suite outgrew the
 240-minute job by Stage 11, again by Stage 13, and at Stage 18; at
-Stage 20 the job's limit rose to 360 minutes, GitHub's maximum. `platforms.yaml` runs
-`tools/ci/platform.sh` on each OS: `check-headers`, the C tests with the
-fuzz target's 20,000-input smoke and the replay of the committed corpus
-(`tools/fuzz/corpus/`), the fuzz reach over the kernel headers on macOS
+Stage 20 the job's limit rose to 360 minutes, GitHub's maximum.
+`platforms.yaml` runs `tools/ci/platform.sh` on each OS: `check-headers`,
+the C tests with the fuzz target's 20,000-input smoke and the replay of
+the committed corpus (`tools/fuzz/corpus/`), the fuzz reach over the
+kernel headers on macOS
 (`tools/fuzz/reach.sh`, floor 70%), and the consumer fixture
 (`tools/ci/consumer.sh`, which builds `tools/zutabletest` against the
 installed header and runs it with zutable gone from the library).
@@ -164,6 +165,22 @@ installed header and runs it with zutable gone from the library).
 from the committed corpus, with `reach-floor: 97` (over the harness's
 oracle; the kernel's reach is `reach.sh`'s). Stages marked `full`
 in the roadmap: 3, 6, 10, 11, 12, 18, 19, 20.
+
+**Every job a pull request runs finishes inside ten minutes, `full-ci`
+included** (the maintainer's rule since zukomp#235), and has a 15-minute
+`timeout-minutes` there, so a slow one fails rather than hangs. The long
+budgets are the schedule's and a dispatch's. On a pull request, `full-ci`
+or not, gctorture runs at step 4000 under an 8-minute test budget,
+valgrind is skipped (123 minutes on PR #135; `valgrind.yml` takes no test
+subset, pedrobtz/r-actions#75 and #179) and ASan runs in clang's container
+alone. `full-ci` still adds the full R CMD check legs, the ASan container,
+cran-special and the other full-profile extras. The weekly schedule and a
+dispatch run valgrind, both ASan containers and gctorture at step 100, and
+a red scheduled run files an issue (`valgrind`, `sanitizers`,
+`gctorture`, `fuzz`). So a release commit, or a pull request that changes
+`PROTECT`s, finalizers or external pointers, gets a dispatched full run on
+its branch before merge (`gh workflow run native-checks.yaml --ref
+<branch>`, likewise `gctorture.yaml`).
 
 Tests run shuffled everywhere: `tests/testthat.R` and
 `tools/ci-run-tests.R` print their seed, and `ZUTABLE_TEST_SEED` replays
@@ -180,4 +197,3 @@ in `vergesort.inc`, ska sort (Boost 1.0, skarupke/ska_sort at `2c14d4b`) in
 `skasort.inc`. `tools/ci/fetch-originals.sh` fetches the originals at those
 commits, checking SHA-256, for `tests/c/ports`; a port changes only with
 that test. fluxsort, crumsort and swenson/sort are not vendored (D41).
-

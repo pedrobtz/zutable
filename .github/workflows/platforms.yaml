@@ -36,3 +36,6 @@ jobs:
       # zufast's headers, which the kernel's include.
       r-dependencies: true
       os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      # 3.6 minutes at most on PR #135; 15 on a pull request, to fail rather
+      # than hang.
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 30 }}

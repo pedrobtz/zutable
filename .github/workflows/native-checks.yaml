@@ -22,6 +22,16 @@ concurrency:
 # either way and run on every push. gctorture has its own caller,
 # gctorture.yaml, with step 100 on a schedule. Each job is skipped without a
 # runner under the CI labels (ci.md, Labels).
+#
+# Every job a pull request runs finishes inside ten minutes, `full-ci`
+# included, and has a 15-minute limit there, so a slow one fails rather
+# than hangs (zukomp#235). The long budgets are the schedule's and a
+# dispatch's, and a dispatch is how a release commit or a change to
+# `PROTECT`s gets them: `gh workflow run native-checks.yaml --ref <branch>`.
+# On `full-ci` PR #135 valgrind took 123 minutes and the gcc ASan
+# container 9.0; so on a pull request valgrind waits for the schedule and
+# a dispatch (valgrind.yml can take no test subset, pedrobtz/r-actions#75
+# and #179), and ASan runs in clang's container alone.
 jobs:
   sanitizers:
     if: >-
@@ -39,8 +49,13 @@ jobs:
       # 90, not the default 60 (2026-11-17): r-universe serves duckdb only as
       # source under bin/linux, so a cold package cache (a new container
       # image) builds it under UBSan, which took gcc past 60 minutes on #35.
-      # A warm cache restores it in seconds.
-      timeout-minutes: 90
+      # A warm cache restores it in seconds. 15 on a pull request: the
+      # longest leg took 9.8 minutes on PR #135 with the cache warm, and the
+      # weekly schedule keeps it so.
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 90 }}
+      # One ASan container on a pull request, clang's; gcc's too on the
+      # schedule and a dispatch.
+      asan-containers: ${{ github.event_name == 'pull_request' && '["clang-asan"]' || '["clang-asan", "gcc-asan"]' }}
 
   valgrind:
     if: >-
@@ -51,7 +66,11 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:valgrind'))
     uses: pedrobtz/r-actions/.github/workflows/valgrind.yml@v1
     with:
-      profile: auto
+      # quick, which skips the job, on every pull request, `full-ci`
+      # included: the suite under valgrind took 123 minutes on PR #135 and
+      # no input can shorten it (pedrobtz/r-actions#75, #179). Full on the
+      # weekly schedule and a dispatch.
+      profile: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
       # Findings inside DuckDB, the test oracle, only; see the file.
       suppressions: tools/valgrind.supp
       # 180, not the default 60 (Stage 18): a cold cache spends 20 minutes
@@ -67,6 +86,8 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:lto'))
     uses: pedrobtz/r-actions/.github/workflows/lto.yml@v1
+    with:
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 30 }}
 
   rchk:
     if: >-
@@ -76,6 +97,8 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:rchk'))
     uses: pedrobtz/r-actions/.github/workflows/rchk.yml@v1
+    with:
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
 
   analyzers:
     if: >-
@@ -85,6 +108,8 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:analyzers'))
     uses: pedrobtz/r-actions/.github/workflows/analyzers.yml@v1
+    with:
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 45 }}
 
   cran-special:
     if: >-
@@ -95,4 +120,30 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:cran-special'))
     uses: pedrobtz/r-actions/.github/workflows/cran-special.yml@v1
     with:
+      # rcnst, the longest, took 7.1 minutes on PR #135 under `full-ci`.
       profile: auto
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 30 }}
+
+  # valgrind and the gcc ASan container run on the schedule and a dispatch
+  # alone now, so a red scheduled run files an issue, as gctorture's does:
+  # one per job, labelled by its name, opened on failure (a timeout
+  # included), commented on while it stays red and closed when it is green.
+  valgrind-report:
+    needs: valgrind
+    if: ${{ always() && github.event_name == 'schedule' && needs.valgrind.result != 'skipped' }}
+    permissions:
+      issues: write
+    uses: pedrobtz/r-actions/.github/workflows/report.yml@v1
+    with:
+      name: valgrind
+      result: ${{ needs.valgrind.result }}
+
+  sanitizers-report:
+    needs: sanitizers
+    if: ${{ always() && github.event_name == 'schedule' && needs.sanitizers.result != 'skipped' }}
+    permissions:
+      issues: write
+    uses: pedrobtz/r-actions/.github/workflows/report.yml@v1
+    with:
+      name: sanitizers
+      result: ${{ needs.sanitizers.result }}

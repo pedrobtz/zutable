@@ -16,6 +16,9 @@ jobs:
   coverage:
     uses: pedrobtz/r-actions/.github/workflows/coverage.yml@v1
     with:
+      # 7.7 minutes for the native job on PR #135; 15 on a pull request, to
+      # fail rather than hang.
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
       badge-branch: gh-pages
       badge-path: badges/coverage.svg
       # Just under the 90.8% of main's run of 2026-11-21 (#92), so a change
