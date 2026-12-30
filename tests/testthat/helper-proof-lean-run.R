@@ -19,7 +19,7 @@ lean_built <- function() {
   dir
 }
 
-# Runs lake with `args` in `dir`, as check() runs it (lake_run(): the
+# Runs lake with `args` in `dir`, as proof_check() runs it (lake_run(): the
 # toolchain zuproof's lookup finds): list(status, output), stdout and
 # stderr.
 lean_lake <- function(dir, args) {

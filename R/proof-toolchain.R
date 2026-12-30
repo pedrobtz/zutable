@@ -1,7 +1,7 @@
-# The Lean toolchain (design §5.8, D14): where check() finds `lake`, how it
+# The Lean toolchain (design §5.8, D14): where proof_check() finds `lake`, how it
 # runs it, and the elan that install_elan() manages.
 
-# The Lean release the Lake projects check() writes ask for: the one
+# The Lean release the Lake projects proof_check() writes ask for: the one
 # lean/lean-toolchain pins (test-toolchain.R compares them).
 lean_toolchain_pin <- "leanprover/lean4:v4.36.0"
 
@@ -35,10 +35,12 @@ elan_release <- list(
 is_windows <- function() identical(.Platform$OS.type, "windows")
 
 # zuproof's cache: the elan install_elan() manages, Lake's cache and the
-# Lake project check() writes.
-zuproof_cache <- function() tools::R_user_dir("zuproof", "cache")
+# Lake project proof_check() writes.
+zt_proof_cache <- function() {
+  file.path(tools::R_user_dir("zutable", "cache"), "proof")
+}
 
-elan_dir <- function() file.path(zuproof_cache(), "elan")
+elan_dir <- function() file.path(zt_proof_cache(), "elan")
 
 # `lake` in the bin directory of an elan home, or NULL.
 elan_lake <- function(home) {
@@ -58,15 +60,15 @@ user_home <- function() {
   Sys.getenv(if (is_windows()) "USERPROFILE" else "HOME")
 }
 
-# The toolchain check() uses, in the order of design D14, or NULL: a list of
+# The toolchain proof_check() uses, in the order of design D14, or NULL: a list of
 # `lake` (its path), `elan_home` (the elan home `lake` runs under, NA for a
 # `lake` found on the PATH, which runs as the user's shell would run it) and
 # `source`, which of the five places it came from.
 lean_toolchain <- function() {
-  opt <- getOption("zuproof.elan_home")
+  opt <- getOption("zutable.elan_home")
   homes <- list(
-    zuproof.elan_home = if (is.character(opt)) opt,
-    ZUPROOF_ELAN_HOME = Sys.getenv("ZUPROOF_ELAN_HOME"),
+    zutable.elan_home = if (is.character(opt)) opt,
+    ZUTABLE_ELAN_HOME = Sys.getenv("ZUTABLE_ELAN_HOME"),
     ELAN_HOME = Sys.getenv("ELAN_HOME")
   )
   for (source in names(homes)) {
@@ -100,14 +102,14 @@ lean_toolchain <- function() {
 lean_toolchain_or_stop <- function(call = NULL) {
   tc <- lean_toolchain()
   if (is.null(tc)) {
-    zuproof_abort(
+    zt_proof_abort(
       "toolchain",
       paste(
-        "check() needs a Lean toolchain, and found none: no `lake` in the",
-        "option zuproof.elan_home, $ZUPROOF_ELAN_HOME, $ELAN_HOME, on the",
+        "proof_check() needs a Lean toolchain, and found none: no `lake` in the",
+        "option zutable.elan_home, $ZUTABLE_ELAN_HOME, $ELAN_HOME, on the",
         "PATH, in ~/.elan, or from install_elan(). Install elan from",
-        "https://lean-lang.org, or run zuproof::install_elan(), which",
-        "installs it under tools::R_user_dir(\"zuproof\", \"cache\").",
+        "https://lean-lang.org, or run zutable::install_elan(), which",
+        "installs it under `proof` in tools::R_user_dir(\"zutable\", \"cache\").",
         "lean_source() needs no toolchain."
       ),
       .call = call
@@ -169,7 +171,7 @@ run_command <- function(
 ) {
   old <- setwd(dir)
   on.exit(setwd(old), add = TRUE)
-  out <- tempfile("zuproof-run-", fileext = ".txt")
+  out <- tempfile("zutable-proof-run-", fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   limit <- if (is.finite(timeout)) timeout else 0
   start <- proc.time()[["elapsed"]]
@@ -193,7 +195,7 @@ run_command <- function(
 # Reads the file `path` a command's output went to, as UTF-8 lines, none
 # when there is no file. When the file cannot be opened it tries again
 # for up to `wait` seconds, then warns and gives no lines: an output it
-# cannot read is no reason for check() to stop.
+# cannot read is no reason for proof_check() to stop.
 #
 # On Windows the file can stay locked a moment after system2() returns
 # from a stop at the limit. R opens it for the command with no sharing
@@ -241,7 +243,7 @@ output_open <- function(path) file(path, "r")
 # runs in `dir`: elan picks the Lean release from the lean-toolchain file of
 # the working directory.
 lake_run <- function(tc, dir, args, timeout = 0) {
-  vars <- c(LAKE_CACHE_DIR = file.path(zuproof_cache(), "lake"))
+  vars <- c(LAKE_CACHE_DIR = file.path(zt_proof_cache(), "lake"))
   if (!is.na(tc$elan_home)) {
     vars[["ELAN_HOME"]] <- tc$elan_home
   }
@@ -251,20 +253,20 @@ lake_run <- function(tc, dir, args, timeout = 0) {
 
 #' Install and remove the Lean toolchain zuproof manages
 #'
-#' [check()] needs `lake`, Lean's build tool, which elan, Lean's toolchain
+#' [proof_check()] needs `lake`, Lean's build tool, which elan, Lean's toolchain
 #' manager, installs. `install_elan()` installs elan and the Lean release
-#' zuproof's model needs into zuproof's cache directory,
-#' `tools::R_user_dir("zuproof", "cache")`, and nowhere else: it does not
+#' the Lean model needs into zuproof's cache directory,
+#' `proof` under `tools::R_user_dir("zutable", "cache")`, and nowhere else: it does not
 #' touch your shell profile or `PATH`. `uninstall_elan()` removes it again.
 #'
 #' Nothing in zuproof installs a toolchain unless you call
 #' `install_elan()`. Without one, [lean_source()] still works.
 #'
-#' @section Where check() finds Lean:
-#' [check()] uses the first `lake` it finds, in this order:
+#' @section Where proof_check() finds Lean:
+#' [proof_check()] uses the first `lake` it finds, in this order:
 #'
-#' 1. the `bin` directory of the option `zuproof.elan_home`, or of the
-#'    environment variable `ZUPROOF_ELAN_HOME`;
+#' 1. the `bin` directory of the option `zutable.elan_home`, or of the
+#'    environment variable `ZUTABLE_ELAN_HOME`;
 #' 2. the `bin` directory of `ELAN_HOME`, elan's own setting;
 #' 3. `lake` on the `PATH`;
 #' 4. `~/.elan/bin`, where elan installs by default and which a GUI session
@@ -293,7 +295,7 @@ lake_run <- function(tc, dir, args, timeout = 0) {
 install_elan <- function(force = FALSE) {
   call <- sys.call()
   if (!is.logical(force) || length(force) != 1L || is.na(force)) {
-    zuproof_abort("type", "`force` is TRUE or FALSE", .call = call)
+    zt_proof_abort("type", "`force` is TRUE or FALSE", .call = call)
   }
   dir <- elan_dir()
   if (!force && !is.null(elan_lake(dir))) {
@@ -316,7 +318,7 @@ uninstall_elan <- function() {
   dir <- elan_dir()
   found <- dir.exists(dir)
   unlink(dir, recursive = TRUE, force = TRUE)
-  cache <- zuproof_cache()
+  cache <- zt_proof_cache()
   if (
     dir.exists(cache) &&
       !length(list.files(cache, all.files = TRUE, no.. = TRUE))
@@ -351,12 +353,12 @@ elan_asset <- function(
   a <- elan_release$assets
   row <- which(a$os == os & a$arch == arch)
   if (length(row) != 1L) {
-    zuproof_abort(
+    zt_proof_abort(
       "install",
       sprintf(
         paste(
           "elan %s has no release for %s on %s; install elan from",
-          "https://lean-lang.org and check() finds it"
+          "https://lean-lang.org and proof_check() finds it"
         ),
         elan_release$version,
         sysname,
@@ -374,7 +376,7 @@ elan_asset <- function(
 sha256_file <- function(path, call = NULL) {
   f <- get0("sha256sum", envir = asNamespace("tools"), inherits = FALSE)
   if (!is.function(f)) {
-    zuproof_abort(
+    zt_proof_abort(
       "install",
       "install_elan() checks the download with tools::sha256sum(), new in R 4.5.0",
       reason = "sha256",
@@ -413,7 +415,7 @@ elan_install <- function(
     error = function(e) conditionMessage(e)
   )
   if (!identical(status, 0L) || !file.exists(dest)) {
-    zuproof_abort(
+    zt_proof_abort(
       "install",
       sprintf(
         "could not download %s: %s",
@@ -426,11 +428,11 @@ elan_install <- function(
   }
   got <- sha256_file(dest, call)
   if (!identical(got, sha256)) {
-    zuproof_abort(
+    zt_proof_abort(
       "install",
       sprintf(
         paste(
-          "the download of %s is not the file zuproof expects: its SHA-256",
+          "the download of %s is not the file zutable expects: its SHA-256",
           "is %s, not %s; nothing was installed"
         ),
         url,
@@ -449,7 +451,7 @@ elan_install <- function(
   }
   init <- file.path(stage, if (is_windows()) "elan-init.exe" else "elan-init")
   if (!file.exists(init)) {
-    zuproof_abort(
+    zt_proof_abort(
       "install",
       sprintf("%s holds no elan-init", file),
       reason = "archive",
@@ -465,7 +467,7 @@ elan_install <- function(
   )
   if (!identical(res$status, 0L) || is.null(elan_lake(dir))) {
     unlink(dir, recursive = TRUE, force = TRUE)
-    zuproof_abort(
+    zt_proof_abort(
       "install",
       paste(
         c(

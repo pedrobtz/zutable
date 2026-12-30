@@ -1,4 +1,4 @@
-# A directory of the user's Lean modules, as check(lean = ) takes it
+# A directory of the user's Lean modules, as proof_check(lean = ) takes it
 # (design D17), for test-lean-as.R: the definitions its lean_as() calls name,
 # in a module `Fixture`, under a path with a space and, in a UTF-8 session,
 # a letter beyond ASCII. Removed when the calling test ends.
@@ -67,7 +67,7 @@ dir_fingerprint <- function(dir) {
 # The inputs the differential test gives a function of the argument types
 # `types` (design D21), as R reads them from Lean: the differential of a
 # lean_as() translation of Fixture.firstOf (Fixture.same for one
-# argument), run in check()'s project with the user directory `dir`.
+# argument), run in proof_check()'s project with the user directory `dir`.
 diff_inputs_fixture <- function(dir, types) {
   lib <- user_lean(dir)
   rec <- list(

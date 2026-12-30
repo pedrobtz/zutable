@@ -7,12 +7,12 @@
 # request may take, and lean.yaml runs the same Lean tests on Linux on
 # every pull request. set -e names the step that failed.
 #
-# check() runs `lake` as a subprocess (roadmap Stage 4, design §5.8, D14),
+# proof_check() runs `lake` as a subprocess (roadmap Stage 4, design §5.8, D14),
 # and paths and process handling differ on macOS and Windows. On each OS:
 # install zutable, install elan with install_elan() (the real download,
 # checked against the SHA-256 the package records, into zuproof's cache
 # and nowhere else), then run the Lean tests from R with that toolchain,
-# a missing one made a failure. The tests build lean/, run check() in a
+# a missing one made a failure. The tests build lean/, run proof_check() in a
 # cache directory with a space and letters beyond ASCII, and run the
 # translator's Lean tests. Full profile only.
 set -euo pipefail
@@ -30,7 +30,7 @@ init_log="${tmp//\\//}/elan-init.log"
 rm -f "$init_log"
 # Rscript crashed on Windows given an -e expression spanning lines (it
 # hands the expression to a shell), so each is one line, with no `|`.
-if ! ZUPROOF_INIT_LOG="$init_log" Rscript -e 'tryCatch(zutable::install_elan(), zuproof_install_error = function(e) { writeBin(charToRaw(paste(c(sprintf("status: %s", format(e$status)), e$output), collapse = "\n")), Sys.getenv("ZUPROOF_INIT_LOG")); stop(e) })'; then
+if ! ZUTABLE_INIT_LOG="$init_log" Rscript -e 'tryCatch(zutable::install_elan(), zutable_proof_install_error = function(e) { writeBin(charToRaw(paste(c(sprintf("status: %s", format(e$status)), e$output), collapse = "\n")), Sys.getenv("ZUTABLE_INIT_LOG")); stop(e) })'; then
   if [ -f "$init_log" ]; then
     echo "elan-init printed:"
     cat -v "$init_log" | awk '!seen[$0]++'
@@ -46,5 +46,5 @@ test ! -e "$HOME/.elan"
 echo "::endgroup::"
 
 echo "::group::The Lean tests, from R"
-ZUPROOF_ELAN_HOME="$elan_home" ZUPROOF_LEAN_REQUIRED=true Rscript tools/ci/lean-tests.R
+ZUTABLE_ELAN_HOME="$elan_home" ZUTABLE_LEAN_REQUIRED=true Rscript tools/ci/lean-tests.R
 echo "::endgroup::"

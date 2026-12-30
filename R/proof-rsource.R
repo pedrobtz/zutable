@@ -16,15 +16,15 @@ rsource_calls <- c(
 )
 
 # The value of R source `text` (one expression), or an error of class
-# zuproof_lean_error.
+# zutable_proof_lean_error.
 rsource_read <- function(text) {
   exprs <- tryCatch(
     parse(text = enc2utf8(text), keep.source = FALSE, encoding = "UTF-8"),
     error = function(e) {
-      zuproof_abort(
+      zt_proof_abort(
         "lean",
         paste(
-          "Lean printed a table zuproof cannot parse:",
+          "Lean printed a table zutable cannot parse:",
           conditionMessage(e)
         ),
         output = text
@@ -32,7 +32,7 @@ rsource_read <- function(text) {
     }
   )
   if (length(exprs) != 1L) {
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       "Lean printed a table that is not one R expression",
       output = text
@@ -43,10 +43,10 @@ rsource_read <- function(text) {
 
 rsource_value <- function(e, text) {
   bad <- function(what) {
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       sprintf(
-        "Lean printed a table holding %s, which zuproof does not read",
+        "Lean printed a table holding %s, which zutable does not read",
         what
       ),
       output = text
@@ -101,7 +101,7 @@ rsource_value <- function(e, text) {
 # columns, by name, with zutable's R types.
 rsource_table <- function(spec, row, text) {
   bad <- function(msg) {
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       paste("Lean printed a table that does not fit the query's input:", msg),
       output = text

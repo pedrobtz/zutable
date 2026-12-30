@@ -1,19 +1,19 @@
-# Where check() finds Lean, and how it runs it (design §5.8, D14).
+# Where proof_check() finds Lean, and how it runs it (design §5.8, D14).
 
-test_that("check() without a toolchain stops with a classed error; lean_source() works", {
+test_that("proof_check() without a toolchain stops with a classed error; lean_source() works", {
   withr::defer(claims_clear())
   local_no_toolchain()
   q <- function(x) x[v > 0L, .(n = count())]
   s <- zutable::schema(v = int32)
-  claim(q, "one row", all(n >= 0L))
+  proof_claim(q, "one row", all(n >= 0L))
   expect_null(lean_toolchain())
-  expect_error(check(q, s), class = "zuproof_toolchain_error")
-  expect_snapshot(check(q, s), error = TRUE)
+  expect_error(proof_check(q, s), class = "zutable_proof_toolchain_error")
+  expect_snapshot(proof_check(q, s), error = TRUE)
   src <- lean_source(q, s)
-  expect_s3_class(src, "zuproof_lean_source")
+  expect_s3_class(src, "zutable_proof_lean_source")
   expect_match(src, "def query", fixed = TRUE)
   # Nothing was written into the cache.
-  expect_false(dir.exists(zuproof_cache()))
+  expect_false(dir.exists(zt_proof_cache()))
 })
 
 test_that("the lookup takes each place of D14 when the ones before it are absent", {
@@ -26,13 +26,13 @@ test_that("the lookup takes each place of D14 when the ones before it are absent
     elan_env = fake_lake(home("elan env")),
     path = fake_lake(home("path")),
     user = fake_lake(file.path(home("user"), ".elan")),
-    cache = fake_lake(file.path(home("cache"), "R", "zuproof", "elan"))
+    cache = fake_lake(file.path(home("cache"), "R", "zutable", "proof", "elan"))
   )
   # On the PATH, lake is looked up by name; Windows wants lake.exe there.
   path_found <- !is_windows()
-  withr::local_options(zuproof.elan_home = home("option"))
+  withr::local_options(zutable.elan_home = home("option"))
   withr::local_envvar(
-    ZUPROOF_ELAN_HOME = home("zuproof env"),
+    ZUTABLE_ELAN_HOME = home("zuproof env"),
     ELAN_HOME = home("elan env"),
     PATH = dirname(lakes$path),
     HOME = home("user"),
@@ -45,15 +45,15 @@ test_that("the lookup takes each place of D14 when the ones before it are absent
   }
   expect_identical(
     found(),
-    c(source = "zuproof.elan_home", lake = normalizePath(lakes$option))
+    c(source = "zutable.elan_home", lake = normalizePath(lakes$option))
   )
   expect_identical(lean_toolchain()$elan_home, home("option"))
-  withr::local_options(zuproof.elan_home = NULL)
+  withr::local_options(zutable.elan_home = NULL)
   expect_identical(
     found(),
-    c(source = "ZUPROOF_ELAN_HOME", lake = normalizePath(lakes$zuproof_env))
+    c(source = "ZUTABLE_ELAN_HOME", lake = normalizePath(lakes$zuproof_env))
   )
-  withr::local_envvar(ZUPROOF_ELAN_HOME = NA)
+  withr::local_envvar(ZUTABLE_ELAN_HOME = NA)
   expect_identical(
     found(),
     c(source = "ELAN_HOME", lake = normalizePath(lakes$elan_env))
@@ -84,35 +84,35 @@ test_that("the lookup takes each place of D14 when the ones before it are absent
 test_that("an elan home without lake, or an empty setting, is passed over", {
   local_no_toolchain()
   empty <- withr::local_tempdir()
-  withr::local_options(zuproof.elan_home = empty)
-  withr::local_envvar(ZUPROOF_ELAN_HOME = "", ELAN_HOME = empty)
+  withr::local_options(zutable.elan_home = empty)
+  withr::local_envvar(ZUTABLE_ELAN_HOME = "", ELAN_HOME = empty)
   expect_null(lean_toolchain())
-  withr::local_options(zuproof.elan_home = c("a", "b"))
+  withr::local_options(zutable.elan_home = c("a", "b"))
   expect_null(lean_toolchain())
-  withr::local_options(zuproof.elan_home = NA_character_)
+  withr::local_options(zutable.elan_home = NA_character_)
   expect_null(lean_toolchain())
 })
 
-test_that("the Lean release check() asks for is the one lean/ pins", {
+test_that("the Lean release proof_check() asks for is the one lean/ pins", {
   pin <- readLines(root_file("lean", "lean-toolchain"))
   expect_identical(pin, lean_toolchain_pin)
 })
 
 test_that("local_envvars() sets and unsets until its caller returns", {
-  withr::local_envvar(ZUPROOF_TEST_A = "old", ZUPROOF_TEST_B = NA)
+  withr::local_envvar(ZUTABLE_TEST_A = "old", ZUTABLE_TEST_B = NA)
   f <- function() {
-    local_envvars(c(ZUPROOF_TEST_A = "new", ZUPROOF_TEST_B = "set"))
-    Sys.getenv(c("ZUPROOF_TEST_A", "ZUPROOF_TEST_B"))
+    local_envvars(c(ZUTABLE_TEST_A = "new", ZUTABLE_TEST_B = "set"))
+    Sys.getenv(c("ZUTABLE_TEST_A", "ZUTABLE_TEST_B"))
   }
   expect_identical(unname(f()), c("new", "set"))
-  expect_identical(Sys.getenv("ZUPROOF_TEST_A"), "old")
-  expect_identical(Sys.getenv("ZUPROOF_TEST_B", unset = NA), NA_character_)
+  expect_identical(Sys.getenv("ZUTABLE_TEST_A"), "old")
+  expect_identical(Sys.getenv("ZUTABLE_TEST_B", unset = NA), NA_character_)
   g <- function() {
-    local_envvars(c(ZUPROOF_TEST_A = NA))
+    local_envvars(c(ZUTABLE_TEST_A = NA))
     stop("unwound")
   }
   expect_error(g(), "unwound")
-  expect_identical(Sys.getenv("ZUPROOF_TEST_A"), "old")
+  expect_identical(Sys.getenv("ZUTABLE_TEST_A"), "old")
 })
 
 test_that("lake_run() gives lake its arguments, directory and variables as they are", {
@@ -152,7 +152,7 @@ test_that("lake_run() gives lake its arguments, directory and variables as they 
       sub("^LAKE_CACHE_DIR:", "", grep("^LAKE_CACHE_DIR:", out, value = TRUE)),
       mustWork = FALSE
     ),
-    normalizePath(file.path(zuproof_cache(), "lake"), mustWork = FALSE)
+    normalizePath(file.path(zt_proof_cache(), "lake"), mustWork = FALSE)
   )
   # Restored after.
   expect_identical(Sys.getenv("ELAN_HOME"), "before")
@@ -172,19 +172,19 @@ test_that("lean_module() is short, case-safe and the same for the same name", {
 })
 
 test_that("the lakefile requires ZuProof from a local copy or the pinned revision", {
-  withr::local_options(zuproof.lean_path = NULL)
-  withr::local_envvar(ZUPROOF_LEAN_PATH = NA)
+  withr::local_options(zutable.lean_path = NULL)
+  withr::local_envvar(ZUTABLE_LEAN_PATH = NA)
   git <- lean_lakefile()
   # A commit, not a branch or a tag, which can move (design §5.8).
-  expect_match(zuproof_lean_rev, "^[0-9a-f]{40}$")
-  expect_match(git, sprintf("git = \"%s\"", zuproof_lean_git), fixed = TRUE)
-  expect_match(git, sprintf("rev = \"%s\"", zuproof_lean_rev), fixed = TRUE)
+  expect_match(zt_proof_lean_rev, "^[0-9a-f]{40}$")
+  expect_match(git, sprintf("git = \"%s\"", zt_proof_lean_git), fixed = TRUE)
+  expect_match(git, sprintf("rev = \"%s\"", zt_proof_lean_rev), fixed = TRUE)
   expect_match(git, "subDir = \"lean\"", fixed = TRUE)
   # Windows allows no double quote in a file name.
   dir <- withr::local_tempdir(
     pattern = if (is_windows()) "a b c" else "a \"b\" c"
   )
-  withr::local_envvar(ZUPROOF_LEAN_PATH = dir)
+  withr::local_envvar(ZUTABLE_LEAN_PATH = dir)
   local <- lean_lakefile()
   expect_match(
     local,
@@ -192,7 +192,7 @@ test_that("the lakefile requires ZuProof from a local copy or the pinned revisio
     fixed = TRUE
   )
   expect_false(grepl("git =", local, fixed = TRUE))
-  withr::local_options(zuproof.lean_path = file.path(dir, "x"))
+  withr::local_options(zutable.lean_path = file.path(dir, "x"))
   expect_match(lean_lakefile(), "/x\"", fixed = TRUE)
 })
 
@@ -224,7 +224,7 @@ test_that("the pinned commit's lean/ is the lean/ beside this R code", {
   if (!identical(inside, "true")) {
     testthat::skip("the package root is not a git work tree")
   }
-  found <- run_git("cat-file", "-e", paste0(zuproof_lean_rev, "^{commit}"))
+  found <- run_git("cat-file", "-e", paste0(zt_proof_lean_rev, "^{commit}"))
   if (!is.null(attr(found, "status"))) {
     # A shallow clone (actions/checkout's default) may not have it; a full
     # one, lean.yaml's, must.
@@ -233,28 +233,28 @@ test_that("the pinned commit's lean/ is the lean/ beside this R code", {
     }
     testthat::fail(sprintf(
       "the pinned commit %s is not in the repository",
-      zuproof_lean_rev
+      zt_proof_lean_rev
     ))
     return(invisible())
   }
-  diff <- run_git("diff", "--stat", zuproof_lean_rev, "--", "lean")
+  diff <- run_git("diff", "--stat", zt_proof_lean_rev, "--", "lean")
   expect_identical(attr(diff, "status"), NULL)
   expect_identical(diff, character())
 })
 
-test_that("check()'s lakefile resolves to the pinned commit (Lean, network)", {
+test_that("proof_check()'s lakefile resolves to the pinned commit (Lean, network)", {
   skip_if_no_lean()
   testthat::skip_on_cran()
   tc <- lean_toolchain()
-  withr::local_options(zuproof.lean_path = NULL)
+  withr::local_options(zutable.lean_path = NULL)
   withr::local_envvar(
-    ZUPROOF_LEAN_PATH = NA,
+    ZUTABLE_LEAN_PATH = NA,
     R_USER_CACHE_DIR = withr::local_tempdir()
   )
   project <- check_project()
   expect_match(
     paste(readLines(file.path(project, "lakefile.toml")), collapse = "\n"),
-    sprintf("rev = \"%s\"", zuproof_lean_rev),
+    sprintf("rev = \"%s\"", zt_proof_lean_rev),
     fixed = TRUE
   )
   out <- lake_run(tc, project, c("update", "--keep-toolchain"))
@@ -264,7 +264,7 @@ test_that("check()'s lakefile resolves to the pinned commit (Lean, network)", {
     encoding = "UTF-8"
   )
   expect_true(any(grepl(
-    sprintf("\"rev\": \"%s\"", zuproof_lean_rev),
+    sprintf("\"rev\": \"%s\"", zt_proof_lean_rev),
     manifest,
     fixed = TRUE
   )))
@@ -273,16 +273,16 @@ test_that("check()'s lakefile resolves to the pinned commit (Lean, network)", {
   ))
 })
 
-test_that("check() runs in a cache directory with a space and letters beyond ASCII (Lean)", {
+test_that("proof_check() runs in a cache directory with a space and letters beyond ASCII (Lean)", {
   utf8_session()
   local_check_env()
   q <- function(x) x[v > 0L, .(v)]
-  claim(q, "v positive", all(v > 0L))
-  r <- check(q, zutable::schema(v = int32), seed = 1L)
+  proof_claim(q, "v positive", all(v > 0L))
+  r <- proof_check(q, zutable::schema(v = int32), seed = 1L)
   expect_identical(unname(r$status), "proven")
   expect_identical(
     normalizePath(r$project),
-    normalizePath(file.path(check_cache_root(), "R", "zuproof", "project"))
+    normalizePath(file.path(check_cache_root(), "R", "zutable", "proof", "project"))
   )
   expect_match(r$project, " ", fixed = TRUE)
   expect_match(r$project, "\u00e9", fixed = TRUE)
@@ -331,7 +331,7 @@ test_that("lake_run() stops lake at the time limit, its children with it (#22)",
   res <- lake_run(tc, dir, c("0", marker("own"), "124"), timeout = 3)
   expect_identical(res$status, 124L)
   expect_false(res$timed_out)
-  # No limit: Inf, as check() gives the dependencies' build, and 0.
+  # No limit: Inf, as proof_check() gives the dependencies' build, and 0.
   for (none in list(Inf, 0)) {
     res <- lake_run(tc, dir, c("1", marker("none"), "0"), timeout = none)
     expect_identical(res$status, 0L)
@@ -382,17 +382,17 @@ test_that("run_command() waits for an output file it cannot open yet, then reads
   expect_identical(output_read(out), "café")
 })
 
-test_that("check() stops a proof at the limit, then tests the claim (#22)", {
+test_that("proof_check() stops a proof at the limit, then tests the claim (#22)", {
   skip_on_os("windows") # scripted_lake() is a shell script
   withr::defer(claims_clear())
   # The stand-in comes first in the lookup (D14); the PATH stays, for its
   # shell's sleep.
   dir <- withr::local_tempdir()
   withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
-  withr::local_options(zuproof.elan_home = dir)
+  withr::local_options(zutable.elan_home = dir)
   s <- zutable::schema(v = int32)
   q <- function(x) x[v > 0L, .(v)]
-  claim(q, "v positive", all(v > 0L))
+  proof_claim(q, "v positive", all(v > 0L))
   # The dependencies' build runs past the limit and is not stopped; the
   # proof is.
   scripted_lake(
@@ -404,7 +404,7 @@ test_that("check() stops a proof at the limit, then tests the claim (#22)", {
       "lean */Test1.lean" = list(output = "#zuproof tested 1")
     )
   )
-  r <- check(q, s, seed = 1L, timeout = 2)
+  r <- proof_check(q, s, seed = 1L, timeout = 2)
   expect_identical(r$timeout, 2)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "tested")
@@ -432,7 +432,7 @@ test_that("check() stops a proof at the limit, then tests the claim (#22)", {
       "lean */Test1.lean" = list(sleep = 20)
     )
   )
-  r <- check(q, s, seed = 1L, timeout = 2)
+  r <- proof_check(q, s, seed = 1L, timeout = 2)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "unknown")
   expect_identical(cl$stopped, "test")
@@ -442,17 +442,17 @@ test_that("check() stops a proof at the limit, then tests the claim (#22)", {
   expect_false(any(grepl("no proof", out, fixed = TRUE)))
 })
 
-test_that("check() stops with a Lean error when the claims' build or the differential test runs out of time (#22)", {
+test_that("proof_check() stops with a Lean error when the claims' build or the differential test runs out of time (#22)", {
   skip_on_os("windows") # scripted_lake() is a shell script
   withr::defer(claims_clear())
   # The stand-in comes first in the lookup (D14); the PATH stays, for its
   # shell's sleep.
   dir <- withr::local_tempdir()
   withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
-  withr::local_options(zuproof.elan_home = dir)
+  withr::local_options(zutable.elan_home = dir)
   s <- zutable::schema(v = int32)
   q <- function(x) x[v > 0L, .(v)]
-  claim(q, "v positive", all(v > 0L))
+  proof_claim(q, "v positive", all(v > 0L))
   scripted_lake(
     dir,
     list(
@@ -461,8 +461,8 @@ test_that("check() stops with a Lean error when the claims' build or the differe
     )
   )
   cnd <- expect_error(
-    check(q, s, seed = 1L, timeout = 2),
-    class = "zuproof_lean_error"
+    proof_check(q, s, seed = 1L, timeout = 2),
+    class = "zutable_proof_lean_error"
   )
   expect_identical(cnd$timeout, 2)
   expect_identical(cnd$status, 124L)
@@ -470,7 +470,7 @@ test_that("check() stops with a Lean error when the claims' build or the differe
   # A translation's differential test, before any proof.
   inc <- function(v) v + 1L
   t <- function(x) x[, .(w = r(inc(v), int32))]
-  claim(t, "w positive", all(w > 0L))
+  proof_claim(t, "w positive", all(w > 0L))
   scripted_lake(
     dir,
     list(
@@ -479,18 +479,18 @@ test_that("check() stops with a Lean error when the claims' build or the differe
     )
   )
   cnd <- expect_error(
-    check(t, s, seed = 1L, timeout = 2),
-    class = "zuproof_lean_error"
+    proof_check(t, s, seed = 1L, timeout = 2),
+    class = "zutable_proof_lean_error"
   )
   expect_identical(cnd$timeout, 2)
   # The dependencies failing to build is a Lean error too, and nothing
   # after it runs.
   scripted_lake(dir, list("build ZuProof zuproof_kernel" = list(status = 1L)))
-  cnd <- expect_error(check(q, s, seed = 1L), class = "zuproof_lean_error")
+  cnd <- expect_error(proof_check(q, s, seed = 1L), class = "zutable_proof_lean_error")
   expect_identical(cnd$status, 1L)
 })
 
-test_that("check() stops a Lean proof at the limit, and Lean runs again after it (Lean, #22)", {
+test_that("proof_check() stops a Lean proof at the limit, and Lean runs again after it (Lean, #22)", {
   local_check_env()
   s <- zutable::schema(g = string, v = int32, z = float64)
   # On the exact reading of this pair the script's grind runs for minutes
@@ -500,9 +500,9 @@ test_that("check() stops a Lean proof at the limit, and Lean runs again after it
   shifted <- function(x) {
     x[, .(g, w = z + z, n = ((v + 2147483647L) - 2147483647L) + 1L)]
   }
-  same(doubled, shifted)
+  proof_same(doubled, shifted)
   start <- proc.time()[["elapsed"]]
-  r <- check(doubled, s, seed = 20261211L, timeout = 5)
+  r <- proof_check(doubled, s, seed = 20261211L, timeout = 5)
   took <- proc.time()[["elapsed"]] - start
   steps <- vapply(r$log, function(l) l$args[[2L]], "")
   expect_identical(

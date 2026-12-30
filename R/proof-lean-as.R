@@ -1,5 +1,5 @@
 # User translations of R functions (design §5.6, D7, D17, D21): lean_as()
-# and its registry, by the R function's name, until check() reads them.
+# and its registry, by the R function's name, until proof_check() reads them.
 
 lean_as_registry <- new.env(parent = emptyenv())
 
@@ -10,25 +10,25 @@ lean_as_inputs <- 10000L
 #'
 #' A query's `r()` node calls R code that `zutable`'s vocabulary does not
 #' cover. `lean_as()` says that the R function `f` computes the Lean
-#' definition `name`, which [check()] reads from the directory of Lean
+#' definition `name`, which [proof_check()] reads from the directory of Lean
 #' modules it is given as `lean`. A claim about the query can then be
 #' proven with that definition in place of `f`.
 #'
 #' The proof rests on the translation, so it is an axiom in Lean,
 #' `<query>.R.<f>_eq`, and the report lists it beside each proof that uses
-#' it. Before any proof, [check()] tests it: Lean evaluates the definition
+#' it. Before any proof, [proof_check()] tests it: Lean evaluates the definition
 #' on 10000 inputs, an edge grid (`NA`, `NaN`, both infinities, both zeros,
 #' `±1`, the `int32` limits, subnormals, the empty string and text beyond
 #' ASCII, crossed between the arguments) and then random bit patterns, and
 #' `f` runs on the same inputs through `zutable`'s own `r()`, once in order
 #' and once reversed, to catch a function that is not row-wise. The outputs
 #' are compared bit for bit: every `NaN` equals every other, `NA` is not
-#' `NaN`, and `-0` is not `0`. A difference stops [check()] with an error
-#' of class `zuproof_translation_error`, which names the first input that
+#' `NaN`, and `-0` is not `0`. A difference stops [proof_check()] with an error
+#' of class `zutable_proof_translation_error`, which names the first input that
 #' differs and both outputs.
 #'
 #' @section How an r() node is read:
-#' [check()] and [lean_source()] read an `r()` node `r(g(a1, a2), type)`
+#' [proof_check()] and [lean_source()] read an `r()` node `r(g(a1, a2), type)`
 #' in one of three ways (design §5.6):
 #'
 #' 1. **Opaque.** By default, the node is an axiom: a function of the
@@ -49,9 +49,9 @@ lean_as_inputs <- 10000L
 #'
 #' @section The Lean definition:
 #' It takes one `Option` per argument and gives an `Option` (`none` is
-#' `NA`), of the Lean types of zuproof's model: `Int` for `int32`, `String`,
+#' `NA`), of the Lean types of the Lean model: `Int` for `int32`, `String`,
 #' `Bool`, `ZuProof.Date`, and for `float64` a type `phi` the definition is
-#' generic over, as `{phi : Type} [ZuProof.F64 phi]`: [check()] uses it at
+#' generic over, as `{phi : Type} [ZuProof.F64 phi]`: [proof_check()] uses it at
 #' `Float`, what R computes, and at `Rat`, the exact reading its proofs of
 #' `float64` values use.
 #'
@@ -65,7 +65,7 @@ lean_as_inputs <- 10000L
 #'   `float64`, `string` and `date`.
 #' @return The recorded translation, invisibly. A second `lean_as()` for
 #'   the same function name replaces the first.
-#' @seealso [check()], whose `lean` argument is the directory with the
+#' @seealso [proof_check()], whose `lean` argument is the directory with the
 #'   definition.
 #' @export
 #' @examples
@@ -75,14 +75,14 @@ lean_as <- function(f, name, type) {
   call <- sys.call()
   fn <- lean_as_fn_name(substitute(f), call)
   if (!is.function(f)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       sprintf("`f` is a function; `%s` is not one", fn),
       .call = call
     )
   }
   if (!lean_as_name_ok(name)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       paste(
         "`name` is a Lean definition's full name: one string of ASCII",
@@ -100,16 +100,16 @@ lean_as <- function(f, name, type) {
       args = sig$args,
       result = sig$result
     ),
-    class = "zuproof_lean_as"
+    class = "zutable_proof_lean_as"
   )
   assign(fn, rec, envir = lean_as_registry)
   invisible(rec)
 }
 
 #' @export
-print.zuproof_lean_as <- function(x, ...) {
+print.zutable_proof_lean_as <- function(x, ...) {
   cat(sprintf(
-    "<zuproof translation> R's `%s` is the Lean definition %s, %s(%s)\n",
+    "<zutable proof translation> R's `%s` is the Lean definition %s, %s(%s)\n",
     x$fn,
     x$definition,
     x$result,
@@ -129,7 +129,7 @@ lean_as_fn_name <- function(expr, call) {
     expr <- expr[[3L]]
   }
   if (!is.symbol(expr)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       paste(
         "`f` is a function passed by its name, as in lean_as(loss, ...):",
@@ -160,7 +160,7 @@ lean_as_name_ok <- function(x) {
 lean_as_signature <- function(expr, call) {
   types <- names(lean_types)
   refuse <- function() {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       sprintf(
         paste(

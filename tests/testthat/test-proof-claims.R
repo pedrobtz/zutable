@@ -1,17 +1,17 @@
 # Claims (design §5.4, D15), their tiers (§5.5) and the report (§5.7).
-# The tests marked Lean run check() and need a toolchain; the others do
+# The tests marked Lean run proof_check() and need a toolchain; the others do
 # not.
 
 # Recording ---------------------------------------------------------------
 
-test_that("claim() and assume() record by the query's name, a repeat replaces", {
+test_that("proof_claim() and proof_assume() record by the query's name, a repeat replaces", {
   withr::defer(claims_clear())
   q <- function(x) x[, .(n = count()), by = g]
-  claim(q, "one row per g", !anyDuplicated(g))
-  claim(q, "n positive", all(n > 0L))
-  claim(q, "one row per g", all_unique(g))
-  assume(q, all(!is.na(g)))
-  assume(q, all(!is.na(g)))
+  proof_claim(q, "one row per g", !anyDuplicated(g))
+  proof_claim(q, "n positive", all(n > 0L))
+  proof_claim(q, "one row per g", all_unique(g))
+  proof_assume(q, all(!is.na(g)))
+  proof_assume(q, all(!is.na(g)))
   got <- claims_of("q")
   expect_identical(
     vapply(got$claims, `[[`, "", "description"),
@@ -25,21 +25,21 @@ test_that("claim() and assume() record by the query's name, a repeat replaces", 
     list(claims = list(), assumptions = list())
   )
   # pkg::name is recorded under name.
-  cl <- claim(base::identity, "x", all(TRUE))
+  cl <- proof_claim(base::identity, "x", all(TRUE))
   expect_identical(cl$query, "identity")
   expect_output(print(cl), "claim about `identity`")
 })
 
-test_that("claim() and assume() refuse what is not a query, description or claim", {
+test_that("proof_claim() and proof_assume() refuse what is not a query, description or claim", {
   withr::defer(claims_clear())
   q <- function(x) x[v > 0L]
-  expect_error(claim(function(x) x, "d", all(v)), class = "zuproof_type_error")
-  expect_error(claim(q[[1]], "d", all(v)), class = "zuproof_type_error")
+  expect_error(proof_claim(function(x) x, "d", all(v)), class = "zutable_proof_type_error")
+  expect_error(proof_claim(q[[1]], "d", all(v)), class = "zutable_proof_type_error")
   sum2 <- sum
-  expect_error(claim(sum2, "d", all(v)), class = "zuproof_type_error")
+  expect_error(proof_claim(sum2, "d", all(v)), class = "zutable_proof_type_error")
   notq <- 1
-  expect_error(claim(notq, "d", all(v)), class = "zuproof_type_error")
-  expect_error(assume(notq, all(v)), class = "zuproof_type_error")
+  expect_error(proof_claim(notq, "d", all(v)), class = "zutable_proof_type_error")
+  expect_error(proof_assume(notq, all(v)), class = "zutable_proof_type_error")
   for (d in list(
     NA_character_,
     character(),
@@ -49,12 +49,12 @@ test_that("claim() and assume() refuse what is not a query, description or claim
     NULL,
     list("a")
   )) {
-    expect_error(claim(q, d, all(v > 0L)), class = "zuproof_type_error")
+    expect_error(proof_claim(q, d, all(v > 0L)), class = "zutable_proof_type_error")
   }
   expect_identical(ls(claims_registry), character())
 })
 
-test_that("assume() refuses a query of two tables when it is called (#43)", {
+test_that("proof_assume() refuses a query of two tables when it is called (#43)", {
   withr::defer(claims_clear())
   local_no_toolchain()
   pair <- function(x, y) zutable::join(x, y, on = .(g == h))
@@ -62,21 +62,21 @@ test_that("assume() refuses a query of two tables when it is called (#43)", {
     x = zutable::schema(g = string, v = int32),
     y = zutable::schema(h = string, k = int32)
   )
-  claim(pair, "v positive", all(v > 0L))
+  proof_claim(pair, "v positive", all(v > 0L))
   cnd <- expect_error(
-    assume(pair, all(v > 0L)),
-    class = "zuproof_unsupported_error"
+    proof_assume(pair, all(v > 0L)),
+    class = "zutable_proof_unsupported_error"
   )
   expect_identical(cnd$kind, "assume")
-  # Nothing recorded: check() goes on to look for Lean, the claim intact.
+  # Nothing recorded: proof_check() goes on to look for Lean, the claim intact.
   expect_identical(claims_of("pair")$assumptions, list())
   expect_length(claims_of("pair")$claims, 1L)
-  expect_error(check(pair, s), class = "zuproof_toolchain_error")
+  expect_error(proof_check(pair, s), class = "zutable_proof_toolchain_error")
   # A query of one table, and of none, are what they were.
   one <- function(x) x[, .(v)]
-  expect_silent(assume(one, all(v > 0L)))
+  expect_silent(proof_assume(one, all(v > 0L)))
   none <- function() NULL
-  expect_error(assume(none, all(v > 0L)), class = "zuproof_unsupported_error")
+  expect_error(proof_assume(none, all(v > 0L)), class = "zutable_proof_unsupported_error")
 })
 
 test_that("only the claim forms of D15 are accepted", {
@@ -99,7 +99,7 @@ test_that("only the claim forms of D15 are accepted", {
     any(count() > 1L),
     !anyDuplicated(max(v)),
     all_unique(g, mean(v)),
-    same(q, q),
+    proof_same(q, q),
     NA,
     TRUE,
     # Vocabulary only (D15): no r().
@@ -109,13 +109,13 @@ test_that("only the claim forms of D15 are accepted", {
   )
   for (e in refused) {
     expect_error(
-      eval(call("claim", quote(q), "d", e)),
-      class = "zuproof_claim_error",
+      eval(call("proof_claim", quote(q), "d", e)),
+      class = "zutable_proof_claim_error",
       label = deparse(e)
     )
     expect_error(
-      eval(call("assume", quote(q), e)),
-      class = "zuproof_claim_error",
+      eval(call("proof_assume", quote(q), e)),
+      class = "zutable_proof_claim_error",
       label = deparse(e)
     )
   }
@@ -129,7 +129,7 @@ test_that("only the claim forms of D15 are accepted", {
     all_unique(g)
   )
   for (e in accepted) {
-    expect_no_error(eval(call("claim", quote(q), deparse(e), e)))
+    expect_no_error(eval(call("proof_claim", quote(q), deparse(e), e)))
   }
 })
 
@@ -139,8 +139,8 @@ test_that("zutable types a claim's arguments: a condition is bool, a float64 key
   plan <- zutable::zt_plan(q, s)
   tr <- lean_translate(plan, "q")
   lean <- function(cl) claims_lean(q, s, plan, tr, list(cl), list())
-  expect_error(lean(test_claim(all(v))), class = "zuproof_claim_error")
-  expect_error(lean(test_claim(any(g))), class = "zuproof_claim_error")
+  expect_error(lean(test_claim(all(v))), class = "zutable_proof_claim_error")
+  expect_error(lean(test_claim(any(g))), class = "zutable_proof_claim_error")
   # A float64 key is compared as zutable groups it (Stage 5a): on Float by
   # Zt.key64 (NaN with NaN, -0 with 0), on the exact reading as a Rat.
   l <- lean(test_claim(!anyDuplicated(w)))$claims[[1L]]
@@ -153,7 +153,7 @@ test_that("zutable types a claim's arguments: a condition is bool, a float64 key
   # A claim over sqrt() has no exact reading, and says why.
   l <- lean(test_claim(all(is.na(w) | sqrt(w) >= 0)))$claims[[1L]]
   expect_null(l$exact)
-  expect_s3_class(l$exact_refusal, "zuproof_unsupported_error")
+  expect_s3_class(l$exact_refusal, "zutable_proof_unsupported_error")
   expect_identical(l$exact_refusal$fn, "sqrt")
   # A column the result does not have is refused (zuproof#61), whatever the
   # environment holds: here one where `f` is a variable.
@@ -161,22 +161,22 @@ test_that("zutable types a claim's arguments: a condition is bool, a float64 key
   fresh$f <- TRUE
   expect_error(
     lean(claim_new("q", "f holds", quote(all(f)), fresh, NULL)),
-    class = "zuproof_claim_error"
+    class = "zutable_proof_claim_error"
   )
   # An aggregate past the syntactic check is refused on the plan: zutable
   # plans it as an aggregate step.
   cl <- test_claim(all(v > 0L))
   cl$args <- list(quote(max(v) > 0L))
-  expect_error(lean(cl), class = "zuproof_claim_error")
+  expect_error(lean(cl), class = "zutable_proof_claim_error")
   # An assumption is typed on the input.
   expect_error(
     claims_lean(q, s, plan, tr, list(), list(test_claim(all(w > 0L)))),
-    class = "zuproof_claim_error"
+    class = "zutable_proof_claim_error"
   )
   expect_no_error(claims_lean(q, s, plan, tr, list(), list(test_claim(all(f)))))
 })
 
-test_that("a bare name is a column; a variable of the session is ..x, read at claim() (#61)", {
+test_that("a bare name is a column; a variable of the session is ..x, read at proof_claim() (#61)", {
   withr::defer(claims_clear())
   s <- zutable::schema(v = int32, g = bool)
   qf <- function(x) x[, .(v, w = v / 2L)]
@@ -206,15 +206,15 @@ test_that("a bare name is a column; a variable of the session is ..x, read at cl
   for (e in refused) {
     cnd <- expect_error(
       lean(e),
-      class = "zuproof_claim_error",
+      class = "zutable_proof_claim_error",
       label = deparse(e)
     )
     expect_identical(cnd$claim, claim_text(e))
   }
   # An assumption's names are the input's columns: g is one, w is not.
   expect_no_error(lean(quote(all(g)), TRUE))
-  expect_error(lean(quote(all(w > 0)), TRUE), class = "zuproof_claim_error")
-  expect_error(lean(quote(all(f)), TRUE), class = "zuproof_claim_error")
+  expect_error(lean(quote(all(w > 0)), TRUE), class = "zutable_proof_claim_error")
+  expect_error(lean(quote(all(f)), TRUE), class = "zutable_proof_claim_error")
   # Inf and NaN are numbers, and cast()'s type is no variable.
   expect_no_error(lean(quote(all(is.na(w) | cast(v, float64) < Inf))))
   expect_no_error(lean(quote(any(w != NaN))))
@@ -228,12 +228,12 @@ test_that("a bare name is a column; a variable of the session is ..x, read at cl
   # A ..x with no variable x is refused when it is recorded.
   expect_error(
     claim_new("qf", "d", quote(all(v > ..nope)), env, NULL),
-    class = "zuproof_claim_error"
+    class = "zutable_proof_claim_error"
   )
-  # Through claim() and assume(): the caller's variable, then.
+  # Through proof_claim() and proof_assume(): the caller's variable, then.
   lim <- 5L
-  claim(qf, "above lim", all(is.na(v) | v > ..lim))
-  assume(qf, all(is.na(v) | v < ..lim * 10L))
+  proof_claim(qf, "above lim", all(is.na(v) | v > ..lim))
+  proof_assume(qf, all(is.na(v) | v < ..lim * 10L))
   lim <- 6L
   got <- claims_of("qf")
   expect_identical(got$claims[[1L]]$values, list(..lim = 5L))
@@ -333,13 +333,13 @@ test_that("sum() and mean() of numbers are not modelled: tier 2 runs in R (#35)"
   ))
 })
 
-test_that("check() refuses a query not passed by name, and bad tests, seed or timeout", {
+test_that("proof_check() refuses a query not passed by name, and bad tests, seed or timeout", {
   withr::defer(claims_clear())
   local_no_toolchain()
   q <- function(x) x[v > 0L]
   s <- zutable::schema(v = int32)
-  expect_error(check(function(x) x[v > 0L], s), class = "zuproof_type_error")
-  expect_error(check(q, 1), class = "zuproof_type_error")
+  expect_error(proof_check(function(x) x[v > 0L], s), class = "zutable_proof_type_error")
+  expect_error(proof_check(q, 1), class = "zutable_proof_type_error")
   bad <- list(
     NA,
     NA_integer_,
@@ -357,37 +357,37 @@ test_that("check() refuses a query not passed by name, and bad tests, seed or ti
     list(1)
   )
   for (b in bad) {
-    expect_error(check(q, s, tests = b), class = "zuproof_type_error")
+    expect_error(proof_check(q, s, tests = b), class = "zutable_proof_type_error")
   }
   for (b in Filter(function(x) !identical(x, 0), bad)) {
-    expect_error(check(q, s, seed = b), class = "zuproof_type_error")
+    expect_error(proof_check(q, s, seed = b), class = "zutable_proof_type_error")
   }
   # A time limit is whole seconds from 1, or Inf for none (zuproof#22).
   for (b in c(Filter(function(x) !identical(x, Inf), bad), list(-Inf, NULL))) {
-    expect_error(check(q, s, timeout = b), class = "zuproof_type_error")
+    expect_error(proof_check(q, s, timeout = b), class = "zutable_proof_type_error")
   }
   for (ok in list(1, 1L, .Machine$integer.max, Inf)) {
-    expect_error(check(q, s, timeout = ok), class = "zuproof_toolchain_error")
+    expect_error(proof_check(q, s, timeout = ok), class = "zutable_proof_toolchain_error")
   }
   # The limits themselves pass the checks, and stop at the toolchain.
-  expect_error(check(q, s, tests = 1), class = "zuproof_toolchain_error")
+  expect_error(proof_check(q, s, tests = 1), class = "zutable_proof_toolchain_error")
   expect_error(
-    check(q, s, tests = .Machine$integer.max, seed = .Machine$integer.max),
-    class = "zuproof_toolchain_error"
+    proof_check(q, s, tests = .Machine$integer.max, seed = .Machine$integer.max),
+    class = "zutable_proof_toolchain_error"
   )
-  expect_error(check(q, s, seed = 0), class = "zuproof_toolchain_error")
+  expect_error(proof_check(q, s, seed = 0), class = "zutable_proof_toolchain_error")
 })
 
 test_that("check_whole() straddles its limits", {
   max <- .Machine$integer.max
   expect_identical(check_whole(1, "n", 1, NULL), 1L)
-  expect_error(check_whole(0, "n", 1, NULL), class = "zuproof_type_error")
+  expect_error(check_whole(0, "n", 1, NULL), class = "zutable_proof_type_error")
   expect_identical(check_whole(2L, "n", 1, NULL), 2L)
   expect_identical(check_whole(0, "n", 0, NULL), 0L)
-  expect_error(check_whole(-1, "n", 0, NULL), class = "zuproof_type_error")
+  expect_error(check_whole(-1, "n", 0, NULL), class = "zutable_proof_type_error")
   expect_identical(check_whole(max - 1, "n", 1, NULL), max - 1L)
   expect_identical(check_whole(max, "n", 1, NULL), max)
-  expect_error(check_whole(max + 1, "n", 1, NULL), class = "zuproof_type_error")
+  expect_error(check_whole(max + 1, "n", 1, NULL), class = "zutable_proof_type_error")
 })
 
 # The Lean text -------------------------------------------------------------
@@ -530,7 +530,7 @@ test_that("rsource_read() refuses anything ZuProof.RSource does not write", {
     "list("
   )
   for (text in refused) {
-    expect_error(rsource_read(text), class = "zuproof_lean_error", label = text)
+    expect_error(rsource_read(text), class = "zutable_proof_lean_error", label = text)
   }
   expect_identical(rsource_read("c(-Inf, NaN, -0x1p+3)"), c(-Inf, NaN, -8))
   expect_identical(
@@ -576,54 +576,54 @@ test_that("check_read_test() reads Plausible's report and the counterexample", {
   # not say what zuproof asked.
   expect_error(
     check_read_test("#zuproof tested 31", 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   expect_error(
     check_read_test("error: oops", 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   out <- plausible_output(table)
   expect_error(
     check_read_test(out[out != "#zuproof end"], 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   other <- sub("\"v\" = \"int32\"", "\"v\" = \"string\"", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(other), 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   renamed <- gsub("\"v\"", "\"w\"", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(renamed), 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   short <- sub("NA_integer_, -2L", "NA_integer_", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(short), 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   # The types right, the columns named otherwise or of another R type.
   named <- sub("\"v\" = c(NA", "\"w\" = c(NA", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(named), 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   typed <- sub("NA_integer_, -2L", "\"a\", \"b\"", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(typed), 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   dated <- sub("NA_integer_, -2L", "NA_real_, -2", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(dated), 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   # An NA in a NOT NULL column: not an input of the schema, which zutable
   # would refuse outside the replay's handler (zuproof#40).
   na <- sub("c(TRUE, FALSE)", "c(TRUE, NA)", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(na), 3L, tr),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
 })
 
@@ -695,7 +695,7 @@ test_that("a table Lean prints is refused where a column has the other class tha
       3L,
       tr
     ),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
   expect_error(
     check_read_test(
@@ -703,7 +703,7 @@ test_that("a table Lean prints is refused where a column has the other class tha
       3L,
       tr
     ),
-    class = "zuproof_lean_error"
+    class = "zutable_proof_lean_error"
   )
 })
 
@@ -735,8 +735,8 @@ test_that("tier 2 in R and the replay count a failing r() as no result, and keep
   stops <- list(tab(c(1L, NA)), tab(c(2L, 3L)), tab(NA_integer_))
   got <- check_tier2_r(q_stop, s, NULL, cl, list(), stops)
   expect_identical(got$status, "tested")
-  expect_s3_class(got$r_error, "zuproof_r_error")
-  expect_s3_class(got$r_error, "zuproof_error")
+  expect_s3_class(got$r_error, "zutable_proof_r_error")
+  expect_s3_class(got$r_error, "zutable_proof_error")
   expect_s3_class(got$r_error$parent, "simpleError")
   expect_identical(conditionMessage(got$r_error$parent), "boom")
   expect_identical(got$r_error$input, stops[[1L]])
@@ -761,7 +761,7 @@ test_that("the report prints each claim's status, and a tested claim never as pr
   ce <- data.frame(g = "a", v = NA_integer_, stringsAsFactors = FALSE)
   own <- c("propext", "Classical.choice", "Quot.sound")
   sqrt_refused <- tryCatch(
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       paste(
         "node 2 calls `sqrt`, which has no exact reading: its value needs",
@@ -771,7 +771,7 @@ test_that("the report prints each claim's status, and a tested claim never as pr
       fn = "sqrt",
       node = 2L
     ),
-    zuproof_unsupported_error = identity
+    zutable_proof_unsupported_error = identity
   )
   report <- structure(
     list(
@@ -845,7 +845,7 @@ test_that("the report prints each claim's status, and a tested claim never as pr
       seed = 1L,
       tests = 100L
     ),
-    class = "zuproof_report"
+    class = "zutable_proof_report"
   )
   expect_snapshot(print(report))
   out <- utils::capture.output(print(report))
@@ -938,7 +938,7 @@ test_that("the report prints tier 2 after a proof on the exact reading, and a cl
       seed = 1L,
       tests = 100L
     ),
-    class = "zuproof_report"
+    class = "zutable_proof_report"
   )
   out <- utils::capture.output(print(report))
   at <- grep("^  at least x", out)
@@ -957,7 +957,7 @@ test_that("the report prints tier 2 after a proof on the exact reading, and a cl
   expect_match(out[[at]], "proven$")
   expect_match(out[[at + 1L]], "^    axioms: ZuProof.float64_exact")
   expect_identical(out[[at + 2L]], "    counterexample:")
-  expect_match(out[[at + 5L]], "zuproof.s model and zutable disagree")
+  expect_match(out[[at + 5L]], "the Lean model and zutable disagree")
 })
 
 # In Lean ---------------------------------------------------------------------
@@ -966,16 +966,16 @@ test_that("known-true claims are proven by the automatic script (Lean)", {
   local_check_env()
   s <- zutable::schema(g = string, v = int32, f = not_null(bool))
   by_g <- function(x) x[f, .(s = sum(v), n = count()), by = g]
-  claim(by_g, "one row per g", !anyDuplicated(g))
-  claim(by_g, "every group has a row", all(n >= 1L))
-  claim(by_g, "one row per g, as all_unique()", all_unique(g))
+  proof_claim(by_g, "one row per g", !anyDuplicated(g))
+  proof_claim(by_g, "every group has a row", all(n >= 1L))
+  proof_claim(by_g, "one row per g, as all_unique()", all_unique(g))
   pos <- function(x) x[v > 0L, .(v, g)]
-  claim(pos, "v is positive", all(v > 0L))
+  proof_claim(pos, "v is positive", all(v > 0L))
   total <- function(x) x[, .(n = count(), m = count())]
-  claim(total, "some row counts the table", any(n >= 0L))
-  claim(total, "n is m", all(n == m))
+  proof_claim(total, "some row counts the table", any(n >= 0L))
+  proof_claim(total, "n is m", all(n == m))
   for (q in c("by_g", "pos", "total")) {
-    r <- eval(call("check", as.name(q), s, seed = 1L))
+    r <- eval(call("proof_check", as.name(q), s, seed = 1L))
     expect_identical(
       unname(r$status),
       rep("proven", length(r$status)),
@@ -1018,12 +1018,12 @@ test_that("a known-false claim's counterexample, run through zutable, violates i
   local_check_env()
   s <- zutable::schema(g = string, v = int32, f = not_null(bool))
   by_g <- function(x) x[f, .(s = sum(v), n = count()), by = g]
-  claim(by_g, "every group has two rows", all(n >= 2L))
-  claim(by_g, "no group is b", all(g != "b"))
-  claim(by_g, "some group is a", any(g == "a"))
-  claim(by_g, "a group's count is unique", !anyDuplicated(n))
-  assume(by_g, all(!is.na(g)))
-  r <- check(by_g, s, seed = 20261211L)
+  proof_claim(by_g, "every group has two rows", all(n >= 2L))
+  proof_claim(by_g, "no group is b", all(g != "b"))
+  proof_claim(by_g, "some group is a", any(g == "a"))
+  proof_claim(by_g, "a group's count is unique", !anyDuplicated(n))
+  proof_assume(by_g, all(!is.na(g)))
+  r <- proof_check(by_g, s, seed = 20261211L)
   expect_identical(unname(r$status), rep("false", 4L))
   for (cl in r$claims) {
     ce <- cl$counterexample
@@ -1056,11 +1056,11 @@ test_that("claims the script cannot close are tested, never proven (Lean)", {
   # True, but each needs a lemma the script does not have: a group of a
   # projected table is not empty; a square is positive.
   regroup <- function(x) x[, .(w = v)][, .(n = count()), by = w]
-  claim(regroup, "every group has a row", all(n >= 1L))
+  proof_claim(regroup, "every group has a row", all(n >= 1L))
   square <- function(x) x[v > 0L, .(w = v * v)]
-  claim(square, "a square is positive", all(w > 0L))
+  proof_claim(square, "a square is positive", all(w > 0L))
   for (q in c("regroup", "square")) {
-    r <- eval(call("check", as.name(q), s, tests = 50L, seed = 7L))
+    r <- eval(call("proof_check", as.name(q), s, tests = 50L, seed = 7L))
     expect_identical(unname(r$status), "tested", label = q)
     expect_identical(
       vapply(r$log, function(l) l$args[[1L]], ""),
@@ -1078,10 +1078,10 @@ test_that("assumptions no random table meets leave a claim unknown (Lean)", {
   local_check_env()
   s <- zutable::schema(g = string, v = int32, f = bool)
   maxes <- function(x) x[, .(v = max(v)), by = g]
-  claim(maxes, "one row per g and v", all_unique(g, v))
+  proof_claim(maxes, "one row per g and v", all_unique(g, v))
   # The generators never draw 100, and an empty table has no row with it.
-  assume(maxes, any(v == 100L))
-  r <- check(maxes, s, tests = 20L, seed = 3L)
+  proof_assume(maxes, any(v == 100L))
+  r <- proof_check(maxes, s, tests = 20L, seed = 3L)
   expect_identical(unname(r$status), "unknown")
 })
 
@@ -1204,20 +1204,20 @@ test_that("a claim over sqrt() is refused on that claim, tested, and the others 
   local_check_env()
   s <- zutable::schema(g = string, x = float64)
   squares <- function(t) t[!is.na(g), .(g, x, r = x * x)]
-  claim(
+  proof_claim(
     squares,
     "a square's root is not negative",
     all(is.na(r) | sqrt(r) >= 0)
   )
-  claim(squares, "g is never NA", all(!is.na(g)))
-  claim(squares, "x is x", all(is.na(x) | x == x))
+  proof_claim(squares, "g is never NA", all(!is.na(g)))
+  proof_claim(squares, "x is x", all(is.na(x) | x == x))
   # sqrt() in the query: no claim about it has an exact reading.
   roots <- function(t) t[, .(g, s = sqrt(x))]
-  claim(roots, "s is s", all(is.na(s) | s == s))
-  r <- check(squares, s, tests = 30L, seed = 5L)
+  proof_claim(roots, "s is s", all(is.na(s) | s == s))
+  r <- proof_check(squares, s, tests = 30L, seed = 5L)
   expect_identical(unname(r$status), c("tested", "proven", "proven"))
   cnd <- r$claims[[1L]]$refused
-  expect_s3_class(cnd, "zuproof_unsupported_error")
+  expect_s3_class(cnd, "zutable_proof_unsupported_error")
   expect_identical(cnd$fn, "sqrt")
   expect_identical(r$claims[[2L]]$reading, "float")
   expect_identical(r$claims[[3L]]$reading, "exact")
@@ -1240,7 +1240,7 @@ test_that("a claim over sqrt() is refused on that claim, tested, and the others 
   out <- utils::capture.output(print(r))
   at <- grep("a square's root", out, fixed = TRUE)
   expect_match(out[[at + 1L]], "^    no proof: .*`sqrt`")
-  r <- check(roots, s, tests = 30L, seed = 5L)
+  r <- proof_check(roots, s, tests = 30L, seed = 5L)
   expect_identical(unname(r$status), "tested")
   expect_identical(r$claims[[1L]]$refused$fn, "sqrt")
 })
@@ -1251,8 +1251,8 @@ test_that("a float64 claim false only on NaN or an infinity is found false, and 
   # sqrt(x * 0) is 0 (or -0) for every finite x, NaN for NaN and the
   # infinities; the exact reading would need sqrt(), so tier 2 decides.
   zeroes <- function(t) t[, .(x, z = sqrt(x * 0))]
-  claim(zeroes, "sqrt(x * 0) is 0", all(is.na(z) | z == 0))
-  r <- check(zeroes, s, tests = 100L, seed = 11L)
+  proof_claim(zeroes, "sqrt(x * 0) is 0", all(is.na(z) | z == 0))
+  r <- proof_check(zeroes, s, tests = 100L, seed = 11L)
   expect_identical(unname(r$status), "false")
   ce <- r$claims[[1L]]$counterexample
   expect_true(any(is.nan(ce$x) | is.infinite(ce$x)))
@@ -1269,26 +1269,26 @@ test_that("claims after distinct, order, limit and join() are proven (Lean)", {
   # A sort keeps every row, a limit and distinct some of them, a join
   # pairs rows of its inputs (the lemmas of ZuProof/Lemmas.lean).
   top <- function(x) x[v > 0L, .(g, v), order = v, limit = 3]
-  claim(top, "v is positive", all(v > 0L))
+  proof_claim(top, "v is positive", all(v > 0L))
   dropped <- function(x) x[!is.na(g), .(g), order = desc(v)]
-  claim(dropped, "g is never NA", all(!is.na(g)))
+  proof_claim(dropped, "g is never NA", all(!is.na(g)))
   keys <- function(x) x[, .(g), distinct = TRUE]
-  claim(keys, "one row per g", !anyDuplicated(g))
+  proof_claim(keys, "one row per g", !anyDuplicated(g))
   pairs <- function(x) x[v > 0L, .(g, v), distinct = TRUE]
-  claim(pairs, "one row per g and v", all_unique(g, v))
-  claim(pairs, "v is positive", all(v > 0L))
+  proof_claim(pairs, "one row per g and v", all_unique(g, v))
+  proof_claim(pairs, "v is positive", all(v > 0L))
   matched <- function(x, y) {
     zutable::join(x, y, on = .(g == h), how = "semi", na_equal = FALSE)
   }
-  claim(matched, "a matched key is never NA", all(!is.na(g)))
+  proof_claim(matched, "a matched key is never NA", all(!is.na(g)))
   both <- function(x, y) zutable::join(x[v > 0L], y[k > 0L], on = .(g == h))
-  claim(both, "v and k are positive", all(v > 0L & k > 0L))
+  proof_claim(both, "v and k are positive", all(v > 0L & k > 0L))
   ys <- function(x, y) {
     zutable::join(x, y[k > 0L], on = .(g == h), how = "right")
   }
-  claim(ys, "k is positive", all(k > 0L))
+  proof_claim(ys, "k is positive", all(k > 0L))
   for (q in c("top", "dropped", "keys", "pairs")) {
-    r <- eval(call("check", as.name(q), s, seed = 1L))
+    r <- eval(call("proof_check", as.name(q), s, seed = 1L))
     expect_identical(
       unname(r$status),
       rep("proven", length(r$status)),
@@ -1296,7 +1296,7 @@ test_that("claims after distinct, order, limit and join() are proven (Lean)", {
     )
   }
   for (q in c("matched", "both", "ys")) {
-    r <- eval(call("check", as.name(q), list(x = s, y = y), seed = 1L))
+    r <- eval(call("proof_check", as.name(q), list(x = s, y = y), seed = 1L))
     expect_identical(unname(r$status), "proven", label = q)
   }
 })
@@ -1307,8 +1307,8 @@ test_that("a false claim after a join replays through zutable on both tables (Le
   y <- zutable::schema(h = string, k = int32)
   # na_equal = TRUE by default: a missing key matches a missing key.
   inner <- function(x, y) zutable::join(x, y, on = .(g == h))
-  claim(inner, "a matched key is never NA", all(!is.na(g)))
-  r <- check(inner, list(x = s, y = y), seed = 20261211L)
+  proof_claim(inner, "a matched key is never NA", all(!is.na(g)))
+  r <- proof_check(inner, list(x = s, y = y), seed = 20261211L)
   expect_identical(unname(r$status), "false")
   ce <- r$claims[[1L]]$counterexample
   expect_named(ce, c("x", "y"))

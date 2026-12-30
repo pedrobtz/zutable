@@ -99,8 +99,9 @@ Rscript tools/lake-timing.R   # cold and warm lake build of one query
 
 A change to the model, the translator or a golden plan is followed by
 `tools/golden.sh`, and the regenerated files are committed with it;
-`lean.yaml` fails when they differ. The R tests find Lean as `check()`
-does (proof D14), `~/.elan` included, so they need nothing on the `PATH`.
+`lean.yaml` fails when they differ. The R tests find Lean as
+`proof_check()` does (proof D14), `~/.elan` included, so they need
+nothing on the `PATH`.
 
 ## Architecture
 
@@ -157,13 +158,14 @@ These are fixed by the design before any code exists:
 - **The kernel header compiles as C11 without R under `ZT_STANDALONE`**,
   and as C++17 (design-kernel §4, §8); nothing in `src/` is an algorithm.
 - **Errors are base-R conditions** under `zutable_error`; no `cli` or
-  `rlang`. The proof code's are `zuproof_*` until #142 makes them
-  `zutable_proof_*` under `zutable_error` (design §21).
+  `rlang`. The proof code's are `zutable_proof_<kind>_error` under
+  `zutable_proof_error` and `zutable_error` (design §21), and `zt_try()`
+  takes none of them for the executor's own failure.
 - **`lean/` stays out of the tarball** (`^lean$`), and nothing in
   `R CMD check` needs Lean or the network: Lean tests call
-  `skip_if_no_lean()`, `check()`'s examples are `\dontrun{}`.
-- **`zuproof_lean_rev`** (`R/proof-check.R`), the commit whose `ZuProof`
-  `check()` fetches, has the same `lean/` as the checkout
+  `skip_if_no_lean()`, `proof_check()`'s examples are `\dontrun{}`.
+- **`zt_proof_lean_rev`** (`R/proof-check.R`), the commit whose `ZuProof`
+  `proof_check()` fetches, has the same `lean/` as the checkout
   (`test-proof-toolchain.R` checks it in `lean.yaml`). A pull request that
   changes `lean/` commits that change first, then moves the pin to that
   commit in a later commit; merged with a merge commit, never squashed.

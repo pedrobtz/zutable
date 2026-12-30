@@ -520,11 +520,11 @@ lean_roots <- c(
 )
 
 # Refuses `name` as a query's name when its namespace would be one Lean
-# already has (lean_roots), with a `zuproof_unsupported_error` of kind
+# already has (lean_roots), with a `zutable_proof_unsupported_error` of kind
 # "name".
 lean_check_query_name <- function(name, call = NULL) {
   if (name %in% lean_roots) {
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       sprintf(
         paste(
@@ -603,7 +603,7 @@ lean_ident <- function(x, what) {
       any(cp < 0x20 | (cp >= 0x7f & cp < 0xa0)) ||
       any(cp == 0xab | cp == 0xbb)
   ) {
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       sprintf(
         "%s %s cannot be a Lean name: it is empty, not valid text, or holds a control character or a guillemet",
@@ -644,7 +644,7 @@ lean_fields <- function(names) {
 lean_string <- function(x) {
   cp <- lean_code_points(x)
   if (is.null(cp)) {
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       "a string constant is not valid text (UTF-8, latin1 or the native encoding)",
       value = x
@@ -707,7 +707,7 @@ lean_rat <- function(x) {
     } else {
       "-Inf"
     }
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       sprintf(
         paste(
@@ -763,7 +763,7 @@ lean_value <- function(x, type, reading = "float") {
       if (
         !is.numeric(x) || !is.finite(x) || x != trunc(x) || abs(x) > 2147483647
       ) {
-        zuproof_abort(
+        zt_proof_abort(
           "plan",
           "an int32 constant is not a whole number within +-2147483647",
           value = x
@@ -773,7 +773,7 @@ lean_value <- function(x, type, reading = "float") {
     },
     float64 = {
       if (!is.numeric(x)) {
-        zuproof_abort("plan", "a float64 constant is not a number", value = x)
+        zt_proof_abort("plan", "a float64 constant is not a number", value = x)
       }
       if (identical(reading, "exact")) {
         return(lean_rat(x))
@@ -782,20 +782,20 @@ lean_value <- function(x, type, reading = "float") {
     },
     string = {
       if (!is.character(x)) {
-        zuproof_abort("plan", "a string constant is not a string", value = x)
+        zt_proof_abort("plan", "a string constant is not a string", value = x)
       }
       lean_string(x)
     },
     bool = {
       if (!is.logical(x)) {
-        zuproof_abort("plan", "a bool constant is not TRUE or FALSE", value = x)
+        zt_proof_abort("plan", "a bool constant is not TRUE or FALSE", value = x)
       }
       if (x) "true" else "false"
     },
     date = {
       d <- unclass(x)
       if (!is.numeric(d) || !is.finite(d) || d != trunc(d)) {
-        zuproof_abort(
+        zt_proof_abort(
           "unsupported",
           "a date constant is not a whole number of days",
           value = x
@@ -803,7 +803,7 @@ lean_value <- function(x, type, reading = "float") {
       }
       if (abs(d) > 2147483646) {
         # zutable's dates (its D66, design D38).
-        zuproof_abort(
+        zt_proof_abort(
           "plan",
           "a date constant is not within 2147483646 days of 1970-01-01",
           value = x
@@ -811,9 +811,9 @@ lean_value <- function(x, type, reading = "float") {
       }
       paste0("(ZuProof.Date.mk ", lean_whole(d), ")")
     },
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
-      sprintf("a constant of type %s is not in zuproof's model", type),
+      sprintf("a constant of type %s is not in the Lean model", type),
       type = type
     )
   )

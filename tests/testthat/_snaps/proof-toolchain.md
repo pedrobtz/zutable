@@ -1,8 +1,8 @@
-# check() without a toolchain stops with a classed error; lean_source() works
+# proof_check() without a toolchain stops with a classed error; lean_source() works
 
     Code
-      check(q, s)
+      proof_check(q, s)
     Condition
-      Error in `check()`:
-      ! check() needs a Lean toolchain, and found none: no `lake` in the option zuproof.elan_home, $ZUPROOF_ELAN_HOME, $ELAN_HOME, on the PATH, in ~/.elan, or from install_elan(). Install elan from https://lean-lang.org, or run zuproof::install_elan(), which installs it under tools::R_user_dir("zuproof", "cache"). lean_source() needs no toolchain.
+      Error in `proof_check()`:
+      ! proof_check() needs a Lean toolchain, and found none: no `lake` in the option zutable.elan_home, $ZUTABLE_ELAN_HOME, $ELAN_HOME, on the PATH, in ~/.elan, or from install_elan(). Install elan from https://lean-lang.org, or run zutable::install_elan(), which installs it under `proof` in tools::R_user_dir("zutable", "cache"). lean_source() needs no toolchain.
 

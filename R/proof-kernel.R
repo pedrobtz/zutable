@@ -1,9 +1,9 @@
-# What Lean's kernel says about a proof (design §5.7, D34 to D37). check()
+# What Lean's kernel says about a proof (design §5.7, D34 to D37). proof_check()
 # takes every verdict on a proof from zuproof_kernel, the executable of
 # zuproof's Lean package (lean/ZuProof/Kernel.lean), and none from a
 # message a Lean file prints: a file of the user's can redefine any
 # command, `#print axioms` included (zuproof#38). zuproof_kernel imports the
-# modules check() built, running none of their code, and answers in lines
+# modules proof_check() built, running none of their code, and answers in lines
 # of its own, which name every Lean name in hex: nothing it prints is text
 # a user wrote.
 
@@ -78,10 +78,10 @@ kernel_statuses <- list(
 # names; keys, their kernel_key()s; message, why the kernel refused, as
 # text). Read strictly: the lines that start `#zuproof` are answers, in
 # their grammar, one `end` per request, in order, with a status its kind
-# has, and `done` last; any other is a `zuproof_lean_error`.
+# has, and `done` last; any other is a `zutable_proof_lean_error`.
 kernel_read <- function(output, tags, kinds) {
   fail <- function(why) {
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       paste(
         c(
@@ -115,7 +115,7 @@ kernel_read <- function(output, tags, kinds) {
       next
     }
     if (length(w) < 3L || w[[1L]] != "#zuproof" || t > length(tags)) {
-      fail("holds a line zuproof cannot read")
+      fail("holds a line zutable cannot read")
     }
     if (!identical(w[[3L]], tags[[t]])) {
       fail(sprintf("answers out of order, at request %s", tags[[t]]))
@@ -124,24 +124,24 @@ kernel_read <- function(output, tags, kinds) {
     if (w[[2L]] == "axiom" && length(w) == 5L) {
       shown <- kernel_unhex(w[[5L]])
       if (!grepl(key_re, w[[4L]]) || is.na(shown)) {
-        fail(sprintf("names an axiom zuproof cannot read, for %s", tag))
+        fail(sprintf("names an axiom zutable cannot read, for %s", tag))
       }
       answers[[tag]]$keys <- c(answers[[tag]]$keys, w[[4L]])
       answers[[tag]]$axioms <- c(answers[[tag]]$axioms, shown)
     } else if (w[[2L]] == "message" && length(w) == 4L) {
       text <- kernel_unhex(w[[4L]])
       if (is.na(text) || !is.null(answers[[tag]]$message)) {
-        fail(sprintf("has a message zuproof cannot read, for %s", tag))
+        fail(sprintf("has a message zutable cannot read, for %s", tag))
       }
       answers[[tag]]$message <- text
     } else if (w[[2L]] == "end" && length(w) == 4L) {
       if (!w[[4L]] %in% kernel_statuses[[kinds[[t]]]]) {
-        fail(sprintf("ends %s with a status zuproof does not know", tag))
+        fail(sprintf("ends %s with a status zutable does not know", tag))
       }
       answers[[tag]]$status <- w[[4L]]
       t <- t + 1L
     } else {
-      fail("holds a line zuproof cannot read")
+      fail("holds a line zutable cannot read")
     }
   }
   if (!done) {
@@ -153,7 +153,7 @@ kernel_read <- function(output, tags, kinds) {
 # The keys of the axioms a proof about the query of translation `tr` may
 # rest on and be proven (D37, zuproof#59): Lean's own, which classical proofs use;
 # `ZuProof.float64_exact`, the exact reading's; and the query's own, which
-# check() declares: per level-1 r() node, its axiom on each reading, per
+# proof_check() declares: per level-1 r() node, its axiom on each reading, per
 # lean_as() node, that R's function is its definition (D18, D30). The
 # report lists the last two beside the proof.
 kernel_allowed <- function(tr) {
