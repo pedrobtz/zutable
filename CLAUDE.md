@@ -189,6 +189,23 @@ an hour weekly and on dispatch, seeded from the committed corpus, with
 `reach.sh`’s). Stages marked `full` in the roadmap: 3, 6, 10, 11, 12,
 18, 19, 20.
 
+**Every job a pull request runs finishes inside ten minutes, `full-ci`
+included** (the maintainer’s rule since zukomp#235), and has a 15-minute
+`timeout-minutes` there, so a slow one fails rather than hangs. The long
+budgets are the schedule’s and a dispatch’s. On a pull request,
+`full-ci` or not, gctorture runs at step 4000 under an 8-minute test
+budget, valgrind is skipped (123 minutes on PR \#135; `valgrind.yml`
+takes no test subset, pedrobtz/r-actions#75 and \#179) and ASan runs in
+clang’s container alone. `full-ci` still adds the full R CMD check legs,
+the ASan container, cran-special and the other full-profile extras. The
+weekly schedule and a dispatch run valgrind, both ASan containers and
+gctorture at step 100, and a red scheduled run files an issue
+(`valgrind`, `sanitizers`, `gctorture`, `fuzz`). So a release commit, or
+a pull request that changes `PROTECT`s, finalizers or external pointers,
+gets a dispatched full run on its branch before merge
+(`gh workflow run native-checks.yaml --ref <branch>`, likewise
+`gctorture.yaml`).
+
 Tests run shuffled everywhere: `tests/testthat.R` and
 `tools/ci-run-tests.R` print their seed, and `ZUTABLE_TEST_SEED` replays
 an order.
