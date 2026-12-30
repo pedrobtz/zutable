@@ -16,8 +16,8 @@ pkgload::load_all(".", quiet = TRUE, export_all = TRUE, helpers = FALSE)
 library(zutable)
 
 helpers <- new.env()
-sys.source("tests/testthat/helper-golden.R", helpers)
-sys.source("tests/testthat/helper-golden-plans.R", helpers)
+sys.source("tests/testthat/helper-proof-golden.R", helpers)
+sys.source("tests/testthat/helper-proof-golden-plans.R", helpers)
 
 # The input of each set's plans: the columns of Golden.Core.X,
 # Golden.Vocab.X and Golden.Float64.X, in order; Golden.Steps.X and, for

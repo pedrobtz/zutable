@@ -10,7 +10,7 @@ root_file <- function(...) {
 
 # The package's Rd files as text, named by file: man/ of the package root
 # where the tests run from the source, else the Rd database of the
-# installed package (R CMD check's), deparsed from its parsed Rd (#44):
+# installed package (R CMD check's), deparsed from its parsed Rd (zuproof#44):
 # its text as the package's encoding, UTF-8, has it, where the session's
 # would read the bytes otherwise.
 rd_texts <- function() {
@@ -28,7 +28,7 @@ rd_texts <- function() {
       basename(files)
     ))
   }
-  db <- tools::Rd_db("zuproof")
+  db <- tools::Rd_db("zutable")
   vapply(
     db,
     function(rd) {

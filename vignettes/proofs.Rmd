@@ -1,9 +1,9 @@
 ---
-title: "Get started with zuproof"
+title: "Proofs of queries"
 description: "State properties of a zutable query in R and have Lean check them."
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Get started with zuproof}
+  %\VignetteIndexEntry{Proofs of queries}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -16,7 +16,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
 ```{r setup}
-library(zuproof)
+library(zutable)
 ```
 
 A query that aggregates risk is usually trusted because it gave the right
