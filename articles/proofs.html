@@ -72,7 +72,7 @@
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://pedrobtz.github.io/zutable/">zutable</a></span><span class="op">)</span></span></code></pre></div>
 <p>A query that aggregates risk is usually trusted because it gave the
-right answer on the data someone tried. zuproof checks it for every
+right answer on the data someone tried. zutable checks it for every
 input table instead: it translates the query’s <code>zutable</code> plan
 into Lean and checks the properties you claim there. Every section uses
 this one query, the loss of each desk under a stress scenario:</p>
@@ -94,16 +94,16 @@ this one query, the loss of each desk under a stress scenario:</p>
 forms: <code>all(p)</code>, <code>any(p)</code>,
 <code>!anyDuplicated(k)</code> and <code>all_unique(k1, k2)</code>. It
 means what <code><a href="https://rdrr.io/r/base/Logic.html" class="external-link">isTRUE()</a></code> of it means on the result.
-<code><a href="../reference/claim.html">claim()</a></code> records it, and needs no toolchain:</p>
+<code><a href="../reference/proof_claim.html">proof_claim()</a></code> records it, and needs no toolchain:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/claim.html">claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"loss is never negative"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">loss</span><span class="op">)</span> <span class="op">|</span> <span class="va">loss</span> <span class="op">&gt;=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/claim.html">claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"one row per desk"</span>, <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">anyDuplicated</a></span><span class="op">(</span><span class="va">desk</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/claim.html">claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"some desk is reported"</span>, <span class="fu"><a href="https://rdrr.io/r/base/any.html" class="external-link">any</a></span><span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">desk</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p><code><a href="../reference/check.html">check()</a></code> builds the plan from the schema alone, without
-data, and reports how far each claim got: proven, tested on random
-tables, or false, with the input that shows it.</p>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_claim.html">proof_claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"loss is never negative"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">loss</span><span class="op">)</span> <span class="op">|</span> <span class="va">loss</span> <span class="op">&gt;=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/proof_claim.html">proof_claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"one row per desk"</span>, <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">anyDuplicated</a></span><span class="op">(</span><span class="va">desk</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/proof_claim.html">proof_claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"some desk is reported"</span>, <span class="fu"><a href="https://rdrr.io/r/base/any.html" class="external-link">any</a></span><span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">desk</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="../reference/proof_check.html">proof_check()</a></code> builds the plan from the schema alone,
+without data, and reports how far each claim got: proven, tested on
+random tables, or false, with the input that shows it.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/check.html">check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_check.html">proof_check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span><span class="op">)</span></span>
 <span><span class="co">#&gt; loss_by_desk</span></span>
 <span><span class="co">#&gt;   loss is never negative   proven</span></span>
 <span><span class="co">#&gt;     axioms: ZuProof.float64_exact (float64 read as exact rationals: no rounding, NaN or infinities)</span></span>
@@ -113,13 +113,14 @@ tables, or false, with the input that shows it.</p>
 <span><span class="co">#&gt;   some desk is reported    false, tested in zutable; R's sum() and mean() not modelled</span></span>
 <span><span class="co">#&gt;     counterexample:</span></span>
 <span><span class="co">#&gt;       no rows (columns desk, pnl_base, pnl_stress)</span></span></code></pre></div>
-<p>The third claim fails on an empty table. <code><a href="../reference/check.html">check()</a></code> runs
-the counterexample through <code>zutable</code> before reporting it, so
-a false claim is false on real data too. A claim Lean cannot prove, but
-finds no counterexample to, is reported as <code>tested</code>, never as
-proven. <code><a href="../reference/claim.html">assume()</a></code> states what the input guarantees, such as
-<code>assume(loss_by_desk, all(!is.na(desk)))</code>, and every claim
-takes it as a hypothesis.</p>
+<p>The third claim fails on an empty table. <code><a href="../reference/proof_check.html">proof_check()</a></code>
+runs the counterexample through <code>zutable</code> before reporting
+it, so a false claim is false on real data too. A claim Lean cannot
+prove, but finds no counterexample to, is reported as
+<code>tested</code>, never as proven. <code><a href="../reference/proof_claim.html">proof_assume()</a></code> states
+what the input guarantees, such as
+<code>proof_assume(loss_by_desk, all(!is.na(desk)))</code>, and every
+claim takes it as a hypothesis.</p>
 <p>Each proof lists the axioms it rests on beyond Lean’s own. A property
 of <code>float64</code> values, such as the first, is proven on the
 exact formula, over rationals, and the axiom that reads a
@@ -131,23 +132,24 @@ adds a <code><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum
 the platform has one, so Lean leaves its value unknown, and the random
 tables of a query with one run through <code>zutable</code> itself, as
 the report notes.</p>
-<p><code><a href="../reference/check.html">check()</a></code> needs a Lean toolchain. It finds one installed
-with elan, or <code><a href="../reference/install_elan.html">install_elan()</a></code> installs one into zuproof’s
-own cache directory, and <code><a href="../reference/install_elan.html">uninstall_elan()</a></code> removes it.</p>
+<p><code><a href="../reference/proof_check.html">proof_check()</a></code> needs a Lean toolchain. It finds one
+installed with elan, or <code><a href="../reference/install_elan.html">install_elan()</a></code> installs one into
+zutable’s own cache directory, and <code><a href="../reference/install_elan.html">uninstall_elan()</a></code> removes
+it.</p>
 </div>
 <div class="section level2">
 <h2 id="lean-without-a-toolchain">Lean without a toolchain<a class="anchor" aria-label="anchor" href="#lean-without-a-toolchain"></a>
 </h2>
-<p>The toolchain is optional. <code><a href="../reference/check.html">check()</a></code> needs it;
+<p>The toolchain is optional. <code><a href="../reference/proof_check.html">proof_check()</a></code> needs it;
 <code><a href="../reference/lean_source.html">lean_source()</a></code> doesn’t: it prints the Lean definition
-<code><a href="../reference/check.html">check()</a></code> would compile, one row structure per step’s result
-and one model function per plan step. <code>query</code> is the result
-the claims are about; <code>run</code> adds the checks that stop
+<code><a href="../reference/proof_check.html">proof_check()</a></code> would compile, one row structure per step’s
+result and one model function per plan step. <code>query</code> is the
+result the claims are about; <code>run</code> adds the checks that stop
 <code>zutable</code> with an error, none here. The namespace
 <code>Exact</code> is the same query over exact rationals.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/lean_source.html">lean_source</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="va">positions</span><span class="op">)</span></span>
-<span><span class="co">#&gt; -- Generated by zuproof from the zutable plan of `loss_by_desk`. Do not edit.</span></span>
+<span><span class="co">#&gt; -- Generated by zutable from the plan of `loss_by_desk`. Do not edit.</span></span>
 <span><span class="co">#&gt; import ZuProof</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; set_option linter.unusedVariables false</span></span>
@@ -272,17 +274,17 @@ the claims are about; <code>run</code> adds the checks that stop
 is one: <code>where</code> keeps a row only when
 <code>desk != "XVA"</code> is <code>TRUE</code>, and for an
 <code>NA</code> desk it is <code>NA</code>, so no group has an
-<code>NA</code> desk. <code><a href="../reference/check.html">check()</a></code> tests it on random tables and
-reports it as tested.</p>
+<code>NA</code> desk. <code><a href="../reference/proof_check.html">proof_check()</a></code> tests it on random
+tables and reports it as tested.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/claim.html">claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"no desk is NA"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">desk</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_claim.html">proof_claim</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="st">"no desk is NA"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">desk</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/check.html">check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_check.html">proof_check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span><span class="op">)</span></span>
 <span><span class="co">#&gt; loss_by_desk</span></span>
 <span><span class="co">#&gt;   ... the claims above, then</span></span>
 <span><span class="co">#&gt;   no desk is NA            tested in zutable; R's sum() and mean() not modelled: no counterexample in 100 random tables</span></span></code></pre></div>
 <p>You, or a colleague who writes Lean, can prove it by hand.
-<code><a href="../reference/check.html">check()</a></code> states each claim in Lean as
+<code><a href="../reference/proof_check.html">proof_check()</a></code> states each claim in Lean as
 <code>Claim.«description»</code>, in a namespace named after the query,
 and a proof by hand is the theorem <code>Proof.«description»</code> in
 the file <code>Proofs/loss_by_desk.lean</code> of a directory of Lean
@@ -301,23 +303,23 @@ theorem Proof.«no desk is NA» : Claim.«no desk is NA» := by
   | some d =&gt; simp [ZuProof.Zt.not, ZuProof.Zt.isNa]
 
 end loss_by_desk</code></pre>
-<p>Given the directory as <code>lean</code>, <code><a href="../reference/check.html">check()</a></code> has
-Lean check the proof against the claim’s statement, and writes nothing
-there:</p>
+<p>Given the directory as <code>lean</code>, <code><a href="../reference/proof_check.html">proof_check()</a></code>
+has Lean check the proof against the claim’s statement, and writes
+nothing there:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/check.html">check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span>, lean <span class="op">=</span> <span class="st">"lean"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_check.html">proof_check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span>, lean <span class="op">=</span> <span class="st">"lean"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; loss_by_desk</span></span>
 <span><span class="co">#&gt;   ... the claims above, then</span></span>
 <span><span class="co">#&gt;   no desk is NA            proven by hand</span></span>
 <span><span class="co">#&gt;     axioms: none beyond Lean's own</span></span></code></pre></div>
-<p>The statements are written anew by every <code><a href="../reference/check.html">check()</a></code>, and
-the proofs never. When the query changes, the statement can change with
-it, and a proof written for the old query may no longer prove it. The
-report then says the proof is broken, with what Lean said, and tests the
-claim instead. Here the <code>where</code> gained a second condition,
-<code>desk != "XVA" &amp; desk != "FX"</code>:</p>
+<p>The statements are written anew by every <code><a href="../reference/proof_check.html">proof_check()</a></code>,
+and the proofs never. When the query changes, the statement can change
+with it, and a proof written for the old query may no longer prove it.
+The report then says the proof is broken, with what Lean said, and tests
+the claim instead. Here the <code>where</code> gained a second
+condition, <code>desk != "XVA" &amp; desk != "FX"</code>:</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/check.html">check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span>, lean <span class="op">=</span> <span class="st">"lean"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_check.html">proof_check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span>, lean <span class="op">=</span> <span class="st">"lean"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; loss_by_desk</span></span>
 <span><span class="co">#&gt;   no desk is NA   broken</span></span>
 <span><span class="co">#&gt;     hand proof: Proofs/loss_by_desk.lean does not build:</span></span>
@@ -334,10 +336,11 @@ among its axioms.</p>
 <h2 id="two-queries-one-answer">Two queries, one answer<a class="anchor" aria-label="anchor" href="#two-queries-one-answer"></a>
 </h2>
 <p>A rewritten query has to give the same rows as the one it replaces,
-and not only on a sample of historical data. <code><a href="../reference/same.html">same()</a></code> states
-that as a single theorem over every input, and <code><a href="../reference/same.html">same_total()</a></code>
-states that a column’s total is the same. Both are claims about the
-first query, which <code><a href="../reference/check.html">check()</a></code> checks with the others.</p>
+and not only on a sample of historical data. <code><a href="../reference/proof_same.html">proof_same()</a></code>
+states that as a single theorem over every input, and
+<code><a href="../reference/proof_same.html">proof_same_total()</a></code> states that a column’s total is the
+same. Both are claims about the first query, which
+<code><a href="../reference/proof_check.html">proof_check()</a></code> checks with the others.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">loss_by_desk_v2</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">positions</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">kept</span> <span class="op">&lt;-</span> <span class="va">positions</span><span class="op">[</span><span class="va">desk</span> <span class="op">!=</span> <span class="st">"XVA"</span><span class="op">]</span></span>
@@ -345,10 +348,10 @@ first query, which <code><a href="../reference/check.html">check()</a></code> ch
 <span>       by <span class="op">=</span> <span class="va">desk</span><span class="op">]</span></span>
 <span><span class="op">}</span></span>
 <span></span>
-<span><span class="fu"><a href="../reference/same.html">same</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="va">loss_by_desk_v2</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/same.html">same_total</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="va">loss_by_desk_v2</span>, <span class="va">loss</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/proof_same.html">proof_same</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="va">loss_by_desk_v2</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/proof_same.html">proof_same_total</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, <span class="va">loss_by_desk_v2</span>, <span class="va">loss</span><span class="op">)</span></span></code></pre></div>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/check.html">check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_check.html">proof_check</a></span><span class="op">(</span><span class="va">loss_by_desk</span>, schema <span class="op">=</span> <span class="va">positions</span><span class="op">)</span></span>
 <span><span class="co">#&gt; loss_by_desk</span></span>
 <span><span class="co">#&gt;   ... the claims above, then</span></span>
 <span><span class="co">#&gt;   same rows as loss_by_desk_v2            proven</span></span>
@@ -367,10 +370,11 @@ is tested on random tables, and a counterexample is one on which
 <p>Lean knows nothing about an R function outside <code>zutable</code>’s
 vocabulary until you tell it. <code><a href="../reference/lean_as.html">lean_as()</a></code> claims that the R
 function computes a Lean definition, which you write in a directory of
-Lean modules and pass to <code><a href="../reference/check.html">check()</a></code> as <code>lean</code>.
-Before any proof, <code><a href="../reference/check.html">check()</a></code> runs both on 10000 inputs and
-stops if they differ. The claim then becomes a Lean axiom, and the
-report lists it, so you can see what each proof depends on.</p>
+Lean modules and pass to <code><a href="../reference/proof_check.html">proof_check()</a></code> as
+<code>lean</code>. Before any proof, <code><a href="../reference/proof_check.html">proof_check()</a></code> runs
+both on 10000 inputs and stops if they differ. The claim then becomes a
+Lean axiom, and the report lists it, so you can see what each proof
+depends on.</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">loss</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">base</span>, <span class="va">stress</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">stress</span> <span class="op">-</span> <span class="va">base</span> <span class="op">&gt;</span> <span class="fl">0</span>, <span class="va">stress</span> <span class="op">-</span> <span class="va">base</span>, <span class="fl">0</span><span class="op">)</span></span>
 <span><span class="va">loss_by_desk_r</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">positions</span><span class="op">)</span> <span class="op">{</span></span>
@@ -380,9 +384,9 @@ report lists it, so you can see what each proof depends on.</p>
 <span><span class="op">}</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/lean_as.html">lean_as</a></span><span class="op">(</span><span class="va">loss</span>, <span class="st">"Risk.loss"</span>, type <span class="op">=</span> <span class="fu">float64</span><span class="op">(</span><span class="va">float64</span>, <span class="va">float64</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/claim.html">claim</a></span><span class="op">(</span><span class="va">loss_by_desk_r</span>, <span class="st">"loss is never negative"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">loss</span><span class="op">)</span> <span class="op">|</span> <span class="va">loss</span> <span class="op">&gt;=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/proof_claim.html">proof_claim</a></span><span class="op">(</span><span class="va">loss_by_desk_r</span>, <span class="st">"loss is never negative"</span>, <span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">loss</span><span class="op">)</span> <span class="op">|</span> <span class="va">loss</span> <span class="op">&gt;=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/check.html">check</a></span><span class="op">(</span><span class="va">loss_by_desk_r</span>, schema <span class="op">=</span> <span class="va">positions</span>, lean <span class="op">=</span> <span class="st">"lean"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/proof_check.html">proof_check</a></span><span class="op">(</span><span class="va">loss_by_desk_r</span>, schema <span class="op">=</span> <span class="va">positions</span>, lean <span class="op">=</span> <span class="st">"lean"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; loss_by_desk_r</span></span>
 <span><span class="co">#&gt;   loss is never negative   proven</span></span>
 <span><span class="co">#&gt;     axioms: loss_by_desk_r.R.loss_eq (R's loss is Risk.loss, tested on 10000 inputs), ...</span></span>
@@ -397,7 +401,7 @@ tested in <code>zutable</code> on random tables.</p>
 <div class="section level2">
 <h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>
 </h2>
-<p>Every function is documented in the <a href="https://pedrobtz.github.io/zuproof/reference/index.html" class="external-link">reference
+<p>Every function is documented in the <a href="https://pedrobtz.github.io/zutable/reference/index.html">reference
 index</a>.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

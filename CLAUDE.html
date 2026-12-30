@@ -73,7 +73,7 @@
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="kw">(</span><span class="bu">cd</span> lean <span class="kw">&amp;&amp;</span> <span class="ex">lake</span> test<span class="kw">)</span>        <span class="co"># the Lean tests alone</span></span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="ex">tools/golden.sh</span>               <span class="co"># regenerate lean/Golden/Gen/ and the goldens</span></span>
 <span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="ex">Rscript</span> tools/lake-timing.R   <span class="co"># cold and warm lake build of one query</span></span></code></pre></div>
-<p>A change to the model, the translator or a golden plan is followed by <code>tools/golden.sh</code>, and the regenerated files are committed with it; <code>lean.yaml</code> fails when they differ. The R tests find Lean as <code><a href="reference/check.html">check()</a></code> does (proof D14), <code>~/.elan</code> included, so they need nothing on the <code>PATH</code>.</p>
+<p>A change to the model, the translator or a golden plan is followed by <code>tools/golden.sh</code>, and the regenerated files are committed with it; <code>lean.yaml</code> fails when they differ. The R tests find Lean as <code><a href="reference/proof_check.html">proof_check()</a></code> does (proof D14), <code>~/.elan</code> included, so they need nothing on the <code>PATH</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="architecture">Architecture<a class="anchor" aria-label="anchor" href="#architecture"></a></h2>
@@ -96,11 +96,11 @@
 <li>
 <strong>The kernel header compiles as C11 without R under <code>ZT_STANDALONE</code></strong>, and as C++17 (design-kernel §4, §8); nothing in <code>src/</code> is an algorithm.</li>
 <li>
-<strong>Errors are base-R conditions</strong> under <code>zutable_error</code>; no <code>cli</code> or <code>rlang</code>. The proof code’s are <code>zuproof_*</code> until #142 makes them <code>zutable_proof_*</code> under <code>zutable_error</code> (design §21).</li>
+<strong>Errors are base-R conditions</strong> under <code>zutable_error</code>; no <code>cli</code> or <code>rlang</code>. The proof code’s are <code>zutable_proof_&lt;kind&gt;_error</code> under <code>zutable_proof_error</code> and <code>zutable_error</code> (design §21), and <code>zt_try()</code> takes none of them for the executor’s own failure.</li>
 <li>
-<strong><code>lean/</code> stays out of the tarball</strong> (<code>^lean$</code>), and nothing in <code>R CMD check</code> needs Lean or the network: Lean tests call <code>skip_if_no_lean()</code>, <code><a href="reference/check.html">check()</a></code>’s examples are <code>\dontrun{}</code>.</li>
+<strong><code>lean/</code> stays out of the tarball</strong> (<code>^lean$</code>), and nothing in <code>R CMD check</code> needs Lean or the network: Lean tests call <code>skip_if_no_lean()</code>, <code><a href="reference/proof_check.html">proof_check()</a></code>’s examples are <code>\dontrun{}</code>.</li>
 <li>
-<strong><code>zuproof_lean_rev</code></strong> (<code>R/proof-check.R</code>), the commit whose <code>ZuProof</code> <code><a href="reference/check.html">check()</a></code> fetches, has the same <code>lean/</code> as the checkout (<code>test-proof-toolchain.R</code> checks it in <code>lean.yaml</code>). A pull request that changes <code>lean/</code> commits that change first, then moves the pin to that commit in a later commit; merged with a merge commit, never squashed.</li>
+<strong><code>zt_proof_lean_rev</code></strong> (<code>R/proof-check.R</code>), the commit whose <code>ZuProof</code> <code><a href="reference/proof_check.html">proof_check()</a></code> fetches, has the same <code>lean/</code> as the checkout (<code>test-proof-toolchain.R</code> checks it in <code>lean.yaml</code>). A pull request that changes <code>lean/</code> commits that change first, then moves the pin to that commit in a later commit; merged with a merge commit, never squashed.</li>
 <li>
 <strong>The proof suite’s helpers carry <code>proof</code></strong> where a name could clash with this suite’s (<code>proof_duck_connect()</code>): helpers load in file order, and a namesake silently replaces the other.</li>
 </ul></div>

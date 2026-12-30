@@ -147,14 +147,14 @@ Translate a query into Lean 4 and check what is claimed of its result
 
 - [`lean_source()`](https://pedrobtz.github.io/zutable/reference/lean_source.md)
   : The Lean source of a query
-- [`claim()`](https://pedrobtz.github.io/zutable/reference/claim.md)
-  [`assume()`](https://pedrobtz.github.io/zutable/reference/claim.md) :
-  State a property of a query
-- [`same()`](https://pedrobtz.github.io/zutable/reference/same.md)
-  [`same_total()`](https://pedrobtz.github.io/zutable/reference/same.md)
+- [`proof_claim()`](https://pedrobtz.github.io/zutable/reference/proof_claim.md)
+  [`proof_assume()`](https://pedrobtz.github.io/zutable/reference/proof_claim.md)
+  : State a property of a query
+- [`proof_same()`](https://pedrobtz.github.io/zutable/reference/proof_same.md)
+  [`proof_same_total()`](https://pedrobtz.github.io/zutable/reference/proof_same.md)
   : State that two queries give the same result
-- [`check()`](https://pedrobtz.github.io/zutable/reference/check.md) :
-  Check the claims about a query in Lean
+- [`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+  : Check the claims about a query in Lean
 - [`lean_as()`](https://pedrobtz.github.io/zutable/reference/lean_as.md)
   : Say which Lean definition an R function computes
 - [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)

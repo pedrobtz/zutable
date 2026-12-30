@@ -6,10 +6,44 @@
 
 zuproof 0.1.0 merged into zutable
 ([\#141](https://github.com/pedrobtz/zutable/issues/141)), which now
-holds its translator, claims, checks and Lean library. Its functions
-keep their zuproof names for now; the `proof_` prefix comes with
-[\#142](https://github.com/pedrobtz/zutable/issues/142). The entries
-below are zuproof 0.1.0’s.
+holds its translator, claims, checks and Lean library. The entries under
+the headings below are zuproof 0.1.0’s, in its names; in zutable these
+are ([\#142](https://github.com/pedrobtz/zutable/issues/142)):
+
+- `claim()`, `assume()`, `check()`, `same()` and `same_total()` are
+  [`proof_claim()`](https://pedrobtz.github.io/zutable/reference/proof_claim.md),
+  [`proof_assume()`](https://pedrobtz.github.io/zutable/reference/proof_claim.md),
+  [`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md),
+  [`proof_same()`](https://pedrobtz.github.io/zutable/reference/proof_same.md)
+  and
+  [`proof_same_total()`](https://pedrobtz.github.io/zutable/reference/proof_same.md).
+  [`lean_source()`](https://pedrobtz.github.io/zutable/reference/lean_source.md),
+  [`lean_as()`](https://pedrobtz.github.io/zutable/reference/lean_as.md),
+  [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
+  and
+  [`uninstall_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
+  keep their names. The old names are gone, with no deprecation.
+- Errors are `zutable_proof_<kind>_error`, then `zutable_proof_error`
+  and `zutable_error`, where zuproof’s were `zuproof_<kind>_error` and
+  `zuproof_error`. The S3 classes are `zutable_proof_claim`,
+  `zutable_proof_report`, `zutable_proof_lean_source` and
+  `zutable_proof_lean_as`.
+- The options `zuproof.elan_home` and `zuproof.lean_path` are
+  `zutable.elan_home` and `zutable.lean_path`, and the environment
+  variables `ZUPROOF_ELAN_HOME`, `ZUPROOF_LEAN_PATH` and
+  `ZUPROOF_LEAN_REQUIRED` are `ZUTABLE_ELAN_HOME`, `ZUTABLE_LEAN_PATH`
+  and `ZUTABLE_LEAN_REQUIRED`.
+- The cache, where
+  [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
+  puts elan and
+  [`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+  builds its Lean projects, is `proof` under
+  `tools::R_user_dir("zutable", "cache")`. An elan that zuproof’s
+  [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
+  installed is not found there: install it again with
+  [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md),
+  and remove the old one, with zuproof’s projects, by deleting
+  `tools::R_user_dir("zuproof", "cache")`.
 
 zuproof translates a `zutable` query into Lean 4 and checks the
 properties you claim about its result there.
@@ -48,32 +82,25 @@ properties you claim about its result there.
   `lean_as(f, "Risk.loss", type = ...)` says that an R function computes
   a definition in your own Lean modules. Either translation is tested
   against R on 10000 inputs, edge cases first, before any proof; a
-  difference stops
-  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
-  with a `zuproof_translation_error`. Where an
-  [`r()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
+  difference stops `check()` with a `zuproof_translation_error`. Where
+  an [`r()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
   node’s R code raises an error, or returns a column of the wrong
-  length, `zutable` gives no result, and
-  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
-  counts that input as it counts a value error, keeping R’s first error
-  in the report instead of stopping.
+  length, `zutable` gives no result, and `check()` counts that input as
+  it counts a value error, keeping R’s first error in the report instead
+  of stopping.
 
 #### Claims
 
-- [`claim()`](https://pedrobtz.github.io/zutable/reference/claim.md)
-  states a property of a query’s result: `all(p)`, `any(p)`,
+- `claim()` states a property of a query’s result: `all(p)`, `any(p)`,
   `!anyDuplicated(k)` or `all_unique(k1, k2, ...)`, meaning
-  [`isTRUE()`](https://rdrr.io/r/base/Logic.html) of it.
-  [`assume()`](https://pedrobtz.github.io/zutable/reference/claim.md)
+  [`isTRUE()`](https://rdrr.io/r/base/Logic.html) of it. `assume()`
   states one of its input, which every claim takes as a hypothesis; it
   is for a query of one input table, and refuses one of several when
   called, with a `zuproof_unsupported_error`. Other forms are refused
   with a `zuproof_claim_error`.
 - A bare name in a claim is a column of the result (of the input, in
-  [`assume()`](https://pedrobtz.github.io/zutable/reference/claim.md)),
-  and any other is refused with a `zuproof_claim_error`. A variable of
-  your session is written `..x`, as in `zutable`:
-  [`claim()`](https://pedrobtz.github.io/zutable/reference/claim.md)
+  `assume()`), and any other is refused with a `zuproof_claim_error`. A
+  variable of your session is written `..x`, as in `zutable`: `claim()`
   reads it when called, and the report prints its value.
 - `same(q1, q2)` claims that `q2` gives a result wherever `q1` does,
   with the same rows in the same order, compared as
@@ -84,12 +111,11 @@ properties you claim about its result there.
 
 #### Checking
 
-- [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
-  writes a Lake project in zuproof’s cache directory and checks each
-  claim there: proven by an automatic tactic script, tested on random
-  tables with Plausible, or false, with the counterexample as a data
-  frame replayed through `zutable`. A tested claim is never reported as
-  proven.
+- `check()` writes a Lake project in zuproof’s cache directory and
+  checks each claim there: proven by an automatic tactic script, tested
+  on random tables with Plausible, or false, with the counterexample as
+  a data frame replayed through `zutable`. A tested claim is never
+  reported as proven.
 - The report lists the axioms each proof rests on, as Lean’s kernel
   collects them. A proof counts only on Lean’s own axioms,
   `ZuProof.float64_exact` and the query’s own: one that rests on
@@ -112,32 +138,27 @@ properties you claim about its result there.
   writing nothing there. A proof Lean no longer accepts, because the
   query or an assumption changed, is reported `broken`, and the claim is
   tested instead. Proofs by hand are for a query whose name is a plain
-  Lean identifier of at most 236 characters;
-  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
-  checks a query of a longer name too, without them.
-- Your Lean modules are input
-  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
-  does not trust. What a proof proves and the axioms it rests on come
-  from Lean’s kernel, through an executable of zuproof’s Lean package
-  that runs none of their code, never from a message a Lean file prints;
-  and before a proof that rests on your modules counts, Lean’s kernel
-  checks them again (`leanchecker`). The query and its claims import
-  your modules only for a
+  Lean identifier of at most 236 characters; `check()` checks a query of
+  a longer name too, without them.
+- Your Lean modules are input `check()` does not trust. What a proof
+  proves and the axioms it rests on come from Lean’s kernel, through an
+  executable of zuproof’s Lean package that runs none of their code,
+  never from a message a Lean file prints; and before a proof that rests
+  on your modules counts, Lean’s kernel checks them again
+  (`leanchecker`). The query and its claims import your modules only for
+  a
   [`lean_as()`](https://pedrobtz.github.io/zutable/reference/lean_as.md)
   node.
 - `check(timeout = )` limits each proof and each test, in seconds. A
   proof stopped there is not proven and the claim is tested; a test
   stopped there gives `unknown`.
-- The first
-  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
-  fetches `ZuProof`, zuproof’s Lean model, from zuproof’s GitHub
-  repository at the commit this version pins.
+- The first `check()` fetches `ZuProof`, zuproof’s Lean model, from
+  zuproof’s GitHub repository at the commit this version pins.
 
 #### Lean toolchain
 
-- A Lean toolchain is optional: without one,
-  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
-  stops with a `zuproof_toolchain_error` and
+- A Lean toolchain is optional: without one, `check()` stops with a
+  `zuproof_toolchain_error` and
   [`lean_source()`](https://pedrobtz.github.io/zutable/reference/lean_source.md)
   still works.
 - [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)

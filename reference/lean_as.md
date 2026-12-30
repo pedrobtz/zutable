@@ -4,9 +4,9 @@ A query's
 [`r()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md) node
 calls R code that `zutable`'s vocabulary does not cover. `lean_as()`
 says that the R function `f` computes the Lean definition `name`, which
-[`check()`](https://pedrobtz.github.io/zutable/reference/check.md) reads
-from the directory of Lean modules it is given as `lean`. A claim about
-the query can then be proven with that definition in place of `f`.
+[`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+reads from the directory of Lean modules it is given as `lean`. A claim
+about the query can then be proven with that definition in place of `f`.
 
 ## Usage
 
@@ -44,9 +44,9 @@ function name replaces the first.
 The proof rests on the translation, so it is an axiom in Lean,
 `<query>.R.<f>_eq`, and the report lists it beside each proof that uses
 it. Before any proof,
-[`check()`](https://pedrobtz.github.io/zutable/reference/check.md) tests
-it: Lean evaluates the definition on 10000 inputs, an edge grid (`NA`,
-`NaN`, both infinities, both zeros, `±1`, the `int32` limits,
+[`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+tests it: Lean evaluates the definition on 10000 inputs, an edge grid
+(`NA`, `NaN`, both infinities, both zeros, `±1`, the `int32` limits,
 subnormals, the empty string and text beyond ASCII, crossed between the
 arguments) and then random bit patterns, and `f` runs on the same inputs
 through `zutable`'s own
@@ -54,13 +54,14 @@ through `zutable`'s own
 once in order and once reversed, to catch a function that is not
 row-wise. The outputs are compared bit for bit: every `NaN` equals every
 other, `NA` is not `NaN`, and `-0` is not `0`. A difference stops
-[`check()`](https://pedrobtz.github.io/zutable/reference/check.md) with
-an error of class `zuproof_translation_error`, which names the first
-input that differs and both outputs.
+[`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+with an error of class `zutable_proof_translation_error`, which names
+the first input that differs and both outputs.
 
 ## How an r() node is read
 
-[`check()`](https://pedrobtz.github.io/zutable/reference/check.md) and
+[`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+and
 [`lean_source()`](https://pedrobtz.github.io/zutable/reference/lean_source.md)
 read an
 [`r()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md) node
@@ -89,16 +90,16 @@ read an
 ## The Lean definition
 
 It takes one `Option` per argument and gives an `Option` (`none` is
-`NA`), of the Lean types of zuproof's model: `Int` for `int32`,
-`String`, `Bool`, `ZuProof.Date`, and for `float64` a type `phi` the
-definition is generic over, as `{phi : Type} [ZuProof.F64 phi]`:
-[`check()`](https://pedrobtz.github.io/zutable/reference/check.md) uses
-it at `Float`, what R computes, and at `Rat`, the exact reading its
+`NA`), of the Lean types of the Lean model: `Int` for `int32`, `String`,
+`Bool`, `ZuProof.Date`, and for `float64` a type `phi` the definition is
+generic over, as `{phi : Type} [ZuProof.F64 phi]`:
+[`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+uses it at `Float`, what R computes, and at `Rat`, the exact reading its
 proofs of `float64` values use.
 
 ## See also
 
-[`check()`](https://pedrobtz.github.io/zutable/reference/check.md),
+[`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md),
 whose `lean` argument is the directory with the definition.
 
 ## Examples

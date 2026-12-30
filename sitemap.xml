@@ -11,8 +11,6 @@
 <url><loc>https://pedrobtz.github.io/zutable/authors.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/index.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/news/index.html</loc></url>
-<url><loc>https://pedrobtz.github.io/zutable/reference/check.html</loc></url>
-<url><loc>https://pedrobtz.github.io/zutable/reference/claim.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/conform.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/explain.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/grp.html</loc></url>
@@ -26,9 +24,11 @@
 <url><loc>https://pedrobtz.github.io/zutable/reference/lean_as.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/lean_source.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/na.html</loc></url>
+<url><loc>https://pedrobtz.github.io/zutable/reference/proof_check.html</loc></url>
+<url><loc>https://pedrobtz.github.io/zutable/reference/proof_claim.html</loc></url>
+<url><loc>https://pedrobtz.github.io/zutable/reference/proof_same.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/rbind.zutable.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/register_extension_type.html</loc></url>
-<url><loc>https://pedrobtz.github.io/zutable/reference/same.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/schema.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/vocabulary.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zutable/reference/zt_plan.html</loc></url>
