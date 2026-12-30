@@ -1,7 +1,7 @@
 #' Check the claims about a query in Lean
 #'
-#' `check()` translates the query `q` into Lean, as [lean_source()] does,
-#' states each claim recorded about it with [claim()] as a Lean theorem, and
+#' `proof_check()` translates the query `q` into Lean, as [lean_source()] does,
+#' states each claim recorded about it with [proof_claim()] as a Lean theorem, and
 #' reports how far each one got:
 #'
 #' * **proven**: zuproof's automatic script, a fixed sequence of Lean
@@ -15,11 +15,11 @@
 #'   random tester, found no counterexample among `tests` random tables
 #'   (tier 2). A tested claim is never reported as proven;
 #' * **false**: Plausible found an input table on which the claim fails.
-#'   The report shows it as a data frame, and `check()` runs it through
+#'   The report shows it as a data frame, and `proof_check()` runs it through
 #'   `zutable` to confirm that `zutable` also gives a result on which the
 #'   claim fails;
 #' * **unknown**: Plausible found too few random tables that meet the
-#'   claim's hypotheses (NOT NULL columns, [assume()]), or its test ran
+#'   claim's hypotheses (NOT NULL columns, [proof_assume()]), or its test ran
 #'   past the time limit;
 #' * **broken**: the claim has a proof by hand (see below) that no longer
 #'   proves its statement, and the random tables found no counterexample.
@@ -28,7 +28,7 @@
 #'
 #' @section Proofs by hand:
 #' A claim the script does not prove can be proven by hand, in Lean, in the
-#' directory of Lean modules given as `lean`. `check()` states each claim
+#' directory of Lean modules given as `lean`. `proof_check()` states each claim
 #' about `q` as `Claim.«description»`, in the Lean namespace named after
 #' `q`, a statement about every input table of the schema; a proof by hand
 #' is the theorem `Proof.«description»` in `Proofs/<q>.lean`, which
@@ -56,7 +56,7 @@
 #' characters, so that Lean's build files of `Proofs/<q>.lean` can be named
 #' after it, can have proofs by hand: `loss_by_desk`, not `loss.by.desk`.
 #' On Windows, where a whole path has at most 260 characters, a long name
-#' passes that limit sooner, and its proof is reported broken. `check()` writes nothing in
+#' passes that limit sooner, and its proof is reported broken. `proof_check()` writes nothing in
 #' `lean`: it writes the statements in its own project, and regenerates
 #' them on every check, never the proofs.
 #'
@@ -74,7 +74,7 @@
 #' after the query changed proves the new statement, and the claim is
 #' proven.
 #'
-#' Your Lean modules are input `check()` does not trust. It never reads a
+#' Your Lean modules are input `proof_check()` does not trust. It never reads a
 #' message they print: what a proof proves and the axioms it rests on come
 #' from Lean's kernel, through an executable of zuproof's Lean package that
 #' runs none of their code. The query and its claims import them only for
@@ -84,11 +84,11 @@
 #' rights.
 #'
 #' @section What runs where:
-#' `check()` writes a Lake project, Lean's build system, into
-#' `tools::R_user_dir("zuproof", "cache")`, with the query, the claims and
+#' `proof_check()` writes a Lake project, Lean's build system, into
+#' `proof` under `tools::R_user_dir("zutable", "cache")`, with the query, the claims and
 #' one file per proof attempt and per test, and runs `lake` there. The
-#' project depends on zuproof's Lean model, `ZuProof`, and on Plausible,
-#' which the first `check()` downloads and builds, with the executable
+#' project depends on the Lean model, `ZuProof`, and on Plausible,
+#' which the first `proof_check()` downloads and builds, with the executable
 #' that asks Lean's kernel about each proof: a minute or so, once. Later
 #' checks build only what changed.
 #'
@@ -98,17 +98,17 @@
 #' says "stopped after `timeout` s", and the claim is tested; a test
 #' stopped there leaves the claim unknown, with the same reason. Building the query and its claims, and the differential test of
 #' its `r()` translations, have the same limit, and running past it stops
-#' `check()` with an error of class `zuproof_lean_error`. The first build,
+#' `proof_check()` with an error of class `zutable_proof_lean_error`. The first build,
 #' of the model and Plausible, has none.
 #'
 #' It needs a Lean toolchain: see [install_elan()] for where it looks, and
 #' for how to install one. Without one it stops with an error of class
-#' `zuproof_toolchain_error`; [lean_source()] needs none.
+#' `zutable_proof_toolchain_error`; [lean_source()] needs none.
 #'
-#' The first `check()` fetches `ZuProof`, zuproof's Lean model, from
+#' The first `proof_check()` fetches `ZuProof`, the Lean model, from
 #' zuproof's GitHub repository, at the commit this version of zuproof pins,
 #' and with it Plausible, so it needs the network once. The option
-#' `zuproof.lean_path` (or the environment variable `ZUPROOF_LEAN_PATH`),
+#' `zutable.lean_path` (or the environment variable `ZUTABLE_LEAN_PATH`),
 #' the `lean` directory of a copy of zuproof's repository, makes the project
 #' use that copy of `ZuProof` instead.
 #'
@@ -149,7 +149,7 @@
 #' A query's `r()` nodes are read as [lean_as()] describes. A translated
 #' node (a [lean_as()] definition, or a body of `zutable`'s vocabulary) is
 #' tested on 10000 inputs before any proof, and a difference stops
-#' `check()` with an error of class `zuproof_translation_error`; the report
+#' `proof_check()` with an error of class `zutable_proof_translation_error`; the report
 #' lists the node's axiom beside each proof that uses it. A node that is
 #' not translated is an axiom of its whole columns, one per call, and
 #' inside an aggregate a function of the group's key too: two calls of the
@@ -174,7 +174,7 @@
 #'   records it.
 #' @param lean The directory of your Lean modules, which define what
 #'   [lean_as()] names and hold your proofs by hand, or `NULL`: a path.
-#'   `check()` adds it to its Lake project as a library, writing nothing
+#'   `proof_check()` adds it to its Lake project as a library, writing nothing
 #'   there; the build output stays in the project. A query with a
 #'   [lean_as()] node imports every module in it but those under
 #'   `Proofs/`, the proofs by hand; any other imports none. Each module's
@@ -185,7 +185,7 @@
 #'   `GenGolden`.
 #' @param timeout The time limit of each run of Lean, in seconds: a whole
 #'   number from 1, or `Inf` for none.
-#' @return A report, of class `zuproof_report`, which prints the claims and
+#' @return A report, of class `zutable_proof_report`, which prints the claims and
 #'   their status: a list of `query`, the query's name; `status`, each
 #'   claim's status named by its description; `claims`, per claim its
 #'   `description`, `claim`, `status`, the Lean `statement`; for a proven
@@ -194,7 +194,7 @@
 #'   proven on the exact reading `tier2`, what the random tables found
 #'   (with `counterexample` and `replay` where they found one, then `false`
 #'   when `zutable` confirms it); for a claim that reads variables of the
-#'   session as `..x`, `values`, theirs when [claim()] was called; for a claim
+#'   session as `..x`, `values`, theirs when [proof_claim()] was called; for a claim
 #'   with no exact reading, `refused`, the condition saying why; for a
 #'   claim whose proof by the script rests on an axiom a proof may not,
 #'   `unaccepted`, those axioms; for a
@@ -212,11 +212,11 @@
 #'   `counterexample` (a data frame, or a list of them named by input for a
 #'   query of several inputs) and `replay`: `violated`, whether `zutable`'s
 #'   result on it violates the claim, and `error`, the message of the error
-#'   `zutable` raised instead of a result, if any (for [same()], also
+#'   `zutable` raised instead of a result, if any (for [proof_same()], also
 #'   `raised`, the query it raised in); `note`, how the claim was tested
 #'   (in `zutable`) or proven ("proven on the exact reading only"); for a
 #'   claim tested in `zutable`, `r_error`, the first error R code raised on
-#'   a random table, of class `zuproof_r_error`, with the condition as its
+#'   a random table, of class `zutable_proof_r_error`, with the condition as its
 #'   `parent` and the table as its `input`; `assumptions`; `seed`; `tests`;
 #'   `timeout`; `translations`, per
 #'   `r()` node its `text`, `level` (1, not modelled; 2, [lean_as()]; 3,
@@ -227,28 +227,28 @@
 #'   was `stopped` at the time limit, and Lean's `output`; and `project`,
 #'   the Lake project's directory.
 #' @section Two queries:
-#' A [same()] or [same_total()] claim about `q` compares it with a second
+#' A [proof_same()] or [proof_same_total()] claim about `q` compares it with a second
 #' query, translated beside it on the same input tables. Its proof, tests
 #' and counterexample are those of a claim, the counterexample run through
 #' `zutable` with both queries: on it, `zutable` gives them different rows,
 #' or raises an error in the second query where the first gives a result.
 #'
-#' @seealso [claim()] and [assume()] to state what to check, [same()] and
-#'   [same_total()] to compare two queries.
+#' @seealso [proof_claim()] and [proof_assume()] to state what to check, [proof_same()] and
+#'   [proof_same_total()] to compare two queries.
 #' @export
 #' @examples
-#' # Not run: check() needs a Lean toolchain (see install_elan()), fetches
+#' # Not run: proof_check() needs a Lean toolchain (see install_elan()), fetches
 #' # zuproof's Lean package on its first run, and takes minutes.
 #' \dontrun{
 #' library(zutable)
 #' by_desk <- function(positions) {
 #'   positions[pnl > 0L, .(total = sum(pnl), n = count()), by = desk]
 #' }
-#' claim(by_desk, "one row per desk", !anyDuplicated(desk))
-#' claim(by_desk, "every desk has a position", all(n >= 1L))
-#' check(by_desk, schema(desk = string, pnl = int32))
+#' proof_claim(by_desk, "one row per desk", !anyDuplicated(desk))
+#' proof_claim(by_desk, "every desk has a position", all(n >= 1L))
+#' proof_check(by_desk, schema(desk = string, pnl = int32))
 #' }
-check <- function(
+proof_check <- function(
   q,
   schema,
   tests = 100L,
@@ -305,18 +305,18 @@ check <- function(
     )
     res
   }
-  # What the project requires first, with no limit: the first check()
+  # What the project requires first, with no limit: the first proof_check()
   # fetches and compiles ZuProof and Plausible, which takes minutes, once
   # (D26), and zuproof_kernel, Lean's kernel on the proofs (D35).
   deps <- lake(c("build", "ZuProof", "zuproof_kernel"), limit = Inf)
   if (!identical(deps$status, 0L)) {
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       paste(
         c(
           paste(
-            "Lean could not build zuproof's Lean model, ZuProof, its",
-            "kernel checker and Plausible, which check()'s project requires:"
+            "Lean could not build the Lean model, ZuProof, its",
+            "kernel checker and Plausible, which proof_check()'s project requires:"
           ),
           utils::tail(deps$output, 40L)
         ),
@@ -362,20 +362,20 @@ check <- function(
     )
   }
   if (!identical(built$status, 0L)) {
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       paste(
         c(
           if (is.null(lib)) {
             c(
               "Lean could not build the query and its claims; this is a bug",
-              "in zuproof's translation, please report it:"
+              "in zutable's translation, please report it:"
             )
           } else {
             c(
               "Lean could not build the query and its claims with the modules",
               "of `lean`; check that they build, and if they do, this is a bug",
-              "in zuproof's translation, please report it:"
+              "in zutable's translation, please report it:"
             )
           },
           utils::tail(built$output, 40L)
@@ -390,7 +390,7 @@ check <- function(
   # Lean's kernel on the proofs (D35): zuproof_kernel imports the modules
   # `imports` (each a vector of name components), running none of their
   # code, and answers `requests`, of kinds `kinds`, tagged `tags`, which
-  # check() writes to `file` in the query's directory. check() reads its
+  # proof_check() writes to `file` in the query's directory. proof_check() reads its
   # answer alone, never a message a Lean file prints (zuproof#38). NULL when it
   # runs past the time limit (D26).
   kernel <- function(file, imports, kinds, tags, requests, what) {
@@ -401,7 +401,7 @@ check <- function(
       return(NULL)
     }
     if (!identical(res$status, 0L)) {
-      zuproof_abort(
+      zt_proof_abort(
         "lean",
         paste(
           c(
@@ -631,7 +631,7 @@ check <- function(
       }
       a <- ans[[sprintf("a%d", i)]]
       if (!identical(a$status, "ok")) {
-        zuproof_abort(
+        zt_proof_abort(
           "lean",
           sprintf(
             "Lean's kernel does not have the theorem %s.%s, which Lean built",
@@ -651,7 +651,7 @@ check <- function(
       }
     }
   }
-  # A proof counts on the axioms check() accepts alone (D37, zuproof#59): Lean's
+  # A proof counts on the axioms proof_check() accepts alone (D37, zuproof#59): Lean's
   # own, the exact reading's and the query's (kernel_allowed()).
   for (i in seq_len(n)) {
     hd <- hands[[i]]
@@ -723,7 +723,7 @@ check <- function(
         call
       )
     }
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       paste(
         c(
@@ -804,7 +804,7 @@ check <- function(
         }
         exact <- TRUE
       } else {
-        # The script's proof rests on an axiom check() does not accept
+        # The script's proof rests on an axiom proof_check() does not accept
         # (zuproof#59): not proven, and tested.
         out$unaccepted <- t1$unaccepted
       }
@@ -827,7 +827,7 @@ check <- function(
           check_timeout_error(drawn, timeout, "drawing the random tables", call)
         }
         if (!identical(drawn$status, 0L)) {
-          zuproof_abort(
+          zt_proof_abort(
             "lean",
             paste(
               c(
@@ -919,14 +919,14 @@ check <- function(
       toolchain = tc,
       log = log
     ),
-    class = "zuproof_report"
+    class = "zutable_proof_report"
   )
 }
 
 # The Lean pieces of the claims recorded about the query `q`, named
-# `name`, on inputs of `schema`, as check() writes them: list(plan, tr, its
+# `name`, on inputs of `schema`, as proof_check() writes them: list(plan, tr, its
 # translation, entry, its claims and assumptions, sides, the two queries of
-# each same() and same_total() claim, check_sides(), and claims,
+# each proof_same() and proof_same_total() claim, check_sides(), and claims,
 # claims_lean()).
 check_claims_lean <- function(q, name, schema, call = NULL) {
   plan <- lean_plan(q, schema, call)
@@ -961,7 +961,7 @@ check_claims_lean <- function(q, name, schema, call = NULL) {
   list(plan = plan, tr = tr, entry = entry, sides = sides, claims = claims)
 }
 
-# check(timeout = ): whole seconds from 1, or Inf for no limit, as a
+# proof_check(timeout = ): whole seconds from 1, or Inf for no limit, as a
 # double (D26).
 check_timeout <- function(x, call) {
   ok <- is.numeric(x) &&
@@ -971,7 +971,7 @@ check_timeout <- function(x, call) {
     (identical(as.numeric(x), Inf) ||
       (is.finite(x) && x == trunc(x) && x >= 1 && x <= .Machine$integer.max))
   if (!ok) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       sprintf(
         "`timeout` is whole seconds from 1 to %d, or Inf for no limit",
@@ -985,16 +985,16 @@ check_timeout <- function(x, call) {
 
 # The run `res` of a step every claim needs (the claims' build, the
 # differential test, the random tables) was stopped at the time limit
-# `timeout`, while `what`: a `zuproof_lean_error` with field `timeout`.
+# `timeout`, while `what`: a `zutable_proof_lean_error` with field `timeout`.
 check_timeout_error <- function(res, timeout, what, call) {
-  zuproof_abort(
+  zt_proof_abort(
     "lean",
     paste(
       c(
         sprintf(
           paste(
-            "Lean stopped after %s s %s, at check()'s time limit;",
-            "check(timeout = ) sets it. Lean had printed:"
+            "Lean stopped after %s s %s, at proof_check()'s time limit;",
+            "proof_check(timeout = ) sets it. Lean had printed:"
           ),
           check_seconds(timeout),
           what
@@ -1059,7 +1059,7 @@ check_r_note <- function(unmodelled) {
 check_exact_note <- "proven on the exact reading only"
 
 # What Lean does not run as zutable does for claim `i` (D19, D29): the
-# query's `unmodelled` (lean_translate()), and for a same() or same_total()
+# query's `unmodelled` (lean_translate()), and for a proof_same() or proof_same_total()
 # claim its two queries' (`sides`, check_sides()). Its tier 2 runs in R
 # when there is any.
 check_unmodelled <- function(tr, sides, i) {
@@ -1108,18 +1108,18 @@ check_glosses <- function(tr, tested) {
 }
 
 # A query with a node lean_as() translates needs the Lean modules that
-# define it: check(lean = ).
+# define it: proof_check(lean = ).
 check_definitions <- function(tr, lib, call) {
   defs <- unique(unlist(lapply(tr$rnodes, function(rec) {
     if (rec$level == 2L) rec$definition
   })))
   if (length(defs) && is.null(lib)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       sprintf(
         paste(
           "the query calls R functions lean_as() translates, as %s;",
-          "check() needs the directory of Lean modules that defines them,",
+          "proof_check() needs the directory of Lean modules that defines them,",
           "as `lean`"
         ),
         paste(defs, collapse = ", ")
@@ -1133,7 +1133,7 @@ check_definitions <- function(tr, lib, call) {
 # Lean could not evaluate the definitions of the differential test.
 check_diff_lean_error <- function(res, translations, call) {
   defs <- unlist(lapply(translations, `[[`, "definition"))
-  zuproof_abort(
+  zt_proof_abort(
     "translation",
     paste(
       c(
@@ -1168,7 +1168,7 @@ check_whole <- function(x, what, lo, call) {
     x >= lo &&
     x <= .Machine$integer.max
   if (!ok) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       sprintf(
         "`%s` is one whole number from %d to %d",
@@ -1189,12 +1189,12 @@ write_utf8 <- function(text, path) {
   writeBin(charToRaw(enc2utf8(paste(text, collapse = "\n"))), con)
 }
 
-# The Lake project check() writes its files into (design §5.8): a package
+# The Lake project proof_check() writes its files into (design §5.8): a package
 # that requires ZuProof, with the library Checks, and the library User
-# when check() is given the user's directory `lib` (user_lean(), D17).
+# when proof_check() is given the user's directory `lib` (user_lean(), D17).
 # Returns its directory.
 check_project <- function(lib = NULL) {
-  dir <- file.path(zuproof_cache(), "project")
+  dir <- file.path(zt_proof_cache(), "project")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   lakefile <- lean_lakefile(lib)
   path <- file.path(dir, "lakefile.toml")
@@ -1216,8 +1216,8 @@ check_project <- function(lib = NULL) {
   dir
 }
 
-# Where the project gets ZuProof: a local copy (option zuproof.lean_path,
-# or ZUPROOF_LEAN_PATH), else zutable's repository at the commit this
+# Where the project gets ZuProof: a local copy (option zutable.lean_path,
+# or ZUTABLE_LEAN_PATH), else zutable's repository at the commit this
 # release pins (design-proof.md §5.8): a commit whose lean/ is the lean/
 # beside this R code, which a test checks with git. A change to lean/ is
 # committed first, and the pin moved to that commit in a later commit of
@@ -1226,15 +1226,15 @@ check_project <- function(lib = NULL) {
 # git filter-repo rewrote it when zuproof merged into zutable (#141); its
 # lean/ is the same tree. The archived zuproof repository keeps serving
 # zuproof 0.1.0's pin.
-zuproof_lean_git <- "https://github.com/pedrobtz/zutable"
-zuproof_lean_rev <- "585d2e819d7a262f1818b6d2ea7dc0921e01e4bc"
+zt_proof_lean_git <- "https://github.com/pedrobtz/zutable"
+zt_proof_lean_rev <- "585d2e819d7a262f1818b6d2ea7dc0921e01e4bc"
 
 lean_lakefile <- function(lib = NULL) {
-  path <- getOption("zuproof.lean_path")
+  path <- getOption("zutable.lean_path")
   if (
     !is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)
   ) {
-    path <- Sys.getenv("ZUPROOF_LEAN_PATH")
+    path <- Sys.getenv("ZUTABLE_LEAN_PATH")
   }
   source <- if (nzchar(path)) {
     sprintf(
@@ -1243,15 +1243,15 @@ lean_lakefile <- function(lib = NULL) {
     )
   } else {
     c(
-      sprintf("git = %s", toml_string(zuproof_lean_git)),
-      sprintf("rev = %s", toml_string(zuproof_lean_rev)),
+      sprintf("git = %s", toml_string(zt_proof_lean_git)),
+      sprintf("rev = %s", toml_string(zt_proof_lean_rev)),
       "subDir = \"lean\""
     )
   }
   paste0(
     paste(
       c(
-        "# Written by zuproof's check(). Do not edit.",
+        "# Written by zutable's proof_check(). Do not edit.",
         "name = \"zuproof_checks\"",
         "",
         "[[require]]",
@@ -1306,18 +1306,18 @@ user_lean_reserved <- c(
   "GenGolden"
 )
 
-# The user's directory of Lean modules, `check(lean = )` (D17): list(dir,
+# The user's directory of Lean modules, `proof_check(lean = )` (D17): list(dir,
 # its absolute path with `/`; modules, the names of its `.lean` files, as
 # Lean imports them, sorted; roots, their first components; proofs, the
 # modules under `Proofs/`, the hand proofs, which import the generated
 # claims and so are not imported by the query (D27), those whose names Lean
 # can write as they are). Left out: hidden files and directories, and a
-# top-level lakefile. Refused, with a `zuproof_type_error`: what is not one
+# top-level lakefile. Refused, with a `zutable_proof_type_error`: what is not one
 # existing directory, a directory with no module, and a module outside
 # `Proofs/` whose name Lean cannot write as it is or that takes a reserved
 # root.
 user_lean <- function(lean, call = NULL) {
-  refuse <- function(msg) zuproof_abort("type", msg, .call = call)
+  refuse <- function(msg) zt_proof_abort("type", msg, .call = call)
   if (
     !is.character(lean) ||
       length(lean) != 1L ||
@@ -1389,7 +1389,7 @@ user_lean <- function(lean, call = NULL) {
         "`lean` holds %s, whose root `%s` is %s",
         files[[k]],
         p[[1L]],
-        "Lean's or zuproof's own; rename it"
+        "Lean's or zutable's own; rename it"
       ))
     }
   }
@@ -1476,7 +1476,7 @@ check_files <- function(
   head <- function(what, f, also = character()) {
     c(
       sprintf(
-        "-- Generated by zuproof's check(): %s of `%s`. Do not edit.",
+        "-- Generated by zutable's proof_check(): %s of `%s`. Do not edit.",
         what,
         lean_comment(tr$query)
       ),
@@ -1756,7 +1756,7 @@ check_files <- function(
   lapply(files, function(x) paste0(paste(x, collapse = "\n"), "\n"))
 }
 
-# The theorems of a same() or same_total() claim `cl`, number `i`, whose
+# The theorems of a proof_same() or proof_same_total() claim `cl`, number `i`, whose
 # second query can fail (D25): `claim<i>_ok`, the second query gives a
 # result wherever the first does, on `run`; `claim<i>_rows`, the same rows,
 # on `query`; each closed by the script on its own, and `claim<i>_holds`,
@@ -1813,9 +1813,9 @@ check_res_names <- function(structs) {
   c("res", "res2")[seq_along(structs)]
 }
 
-# The two queries of each same() and same_total() claim among `claims`
+# The two queries of each proof_same() and proof_same_total() claim among `claims`
 # (design §5.4): per claim, NULL, or a list of two sides, each a list of
-# `q`, the query (for same_total(), the query of its total), its `plan`,
+# `q`, the query (for proof_same_total(), the query of its total), its `plan`,
 # its translation `tr`, `name`, the name the user's query is passed by,
 # and `prefix`, where its names are from the first
 # query's namespace: "" for the first query, `Other<k>.` for a query
@@ -1830,11 +1830,11 @@ check_sides <- function(claims, q, schema, plan, tr, call = NULL) {
   }
   refuse_r <- function(t, who) {
     if (length(t$rnodes)) {
-      zuproof_abort(
+      zt_proof_abort(
         "unsupported",
         sprintf(
           paste(
-            "same() and same_total() compare queries without r() nodes,",
+            "proof_same() and proof_same_total() compare queries without r() nodes,",
             "and %s calls %s"
           ),
           who,
@@ -1903,10 +1903,10 @@ check_others <- function(sides) {
   out
 }
 
-# The round trip of a same() or same_total() claim's counterexample: both
+# The round trip of a proof_same() or proof_same_total() claim's counterexample: both
 # queries of `sd` run by zutable on it, the first, then the second where
 # the first gives a result. list(violated, error, raised): `raised` names
-# the query zutable gave no result (q1, or q2 of same(q1, q2)), `error` is
+# the query zutable gave no result (q1, or q2 of proof_same(q1, q2)), `error` is
 # its error's message, and `violated` is TRUE when the claim fails there:
 # the first query gives a result and the second none, or rows that are
 # not the same (same_rows()) (D25).
@@ -1941,25 +1941,37 @@ check_replay_pair <- function(sd, schema, tr, counterexample) {
 # type error of an r() node's column of the wrong length, which the model
 # reads as no result too, `ZuProof.rCell`), or, for any other error, R
 # code the query ran raising its own (an r() node's), wrapped as a
-# `zuproof_r_error` whose `parent` is that condition (zuproof#40). Never raised:
+# `zutable_proof_r_error` whose `parent` is that condition (zuproof#40). Never raised:
 # no result, on this input alone.
 zt_try <- function(expr) {
   tryCatch(
     expr,
+    # A proof error is a zutable_error too, but not the executor's own: one
+    # raised while a counterexample replays is an error of the query's R
+    # code, never the model's `Failure` (design §21 decision 8).
+    zutable_proof_error = zt_proof_r_error,
     zutable_error = identity,
-    error = function(cnd) {
-      structure(
-        class = c("zuproof_r_error", "zuproof_error", "error", "condition"),
-        list(
-          message = paste(
-            "R code the query runs raised an error:",
-            conditionMessage(cnd)
-          ),
-          call = NULL,
-          parent = cnd
-        )
-      )
-    }
+    error = zt_proof_r_error
+  )
+}
+
+zt_proof_r_error <- function(cnd) {
+  structure(
+    class = c(
+      "zutable_proof_r_error",
+      "zutable_proof_error",
+      "zutable_error",
+      "error",
+      "condition"
+    ),
+    list(
+      message = paste(
+        "R code the query runs raised an error:",
+        conditionMessage(cnd)
+      ),
+      call = NULL,
+      parent = cnd
+    )
   )
 }
 
@@ -2127,7 +2139,7 @@ check_read_test <- function(output, i, tr) {
   marker <- sprintf("^#zuproof (tested|gaveup|false) %d( |$)", i)
   at <- grep(marker, output)
   if (length(at) != 1L) {
-    zuproof_abort(
+    zt_proof_abort(
       "lean",
       paste(
         c(
@@ -2152,7 +2164,7 @@ check_read_test <- function(output, i, tr) {
   end <- which(output == "#zuproof end")
   end <- end[end > at]
   if (!length(end)) {
-    zuproof_abort("lean", "Lean's counterexample has no end", output = output)
+    zt_proof_abort("lean", "Lean's counterexample has no end", output = output)
   }
   body <- output[seq.int(at + 1L, end[[1L]] - 1L)]
   tables <- check_read_tables(body, tr, output, "Lean's counterexample")
@@ -2177,7 +2189,7 @@ check_read_tables <- function(body, tr, output, what) {
     prefix <- sprintf("t%d := ", row$id)
     hit <- Filter(function(v) length(v) && startsWith(v[[1L]], prefix), vars)
     if (length(hit) != 1L) {
-      zuproof_abort(
+      zt_proof_abort(
         "lean",
         sprintf("%s has no table t%d", what, row$id),
         output = output
@@ -2241,7 +2253,7 @@ check_read_samples <- function(output, tr) {
   lapply(at, function(a) {
     e <- end[end > a]
     if (!length(e)) {
-      zuproof_abort("lean", "Lean's random table has no end", output = output)
+      zt_proof_abort("lean", "Lean's random table has no end", output = output)
     }
     check_read_tables(
       output[seq.int(a + 1L, e[[1L]] - 1L)],
@@ -2269,7 +2281,7 @@ check_zutables <- function(q, schema, tables) {
 # Claim `cl` on the inputs `tables` as zutable runs the query: NA when an
 # assumption does not hold on them (the sample is discarded), else TRUE or
 # FALSE, TRUE when the query gives no result (zt_try(): as Lean's tests
-# count it), with the `zuproof_r_error` as attribute `r_error` when R code
+# count it), with the `zutable_proof_r_error` as attribute `r_error` when R code
 # raised its own error.
 check_holds_r <- function(q, schema, cl, assumptions, tables) {
   zt <- check_zutables(q, schema, tables)
@@ -2279,7 +2291,7 @@ check_holds_r <- function(q, schema, cl, assumptions, tables) {
     }
   }
   res <- zt_try(do.call(q, zt))
-  if (inherits(res, "zuproof_r_error")) {
+  if (inherits(res, "zutable_proof_r_error")) {
     res$input <- tables
     return(structure(TRUE, r_error = res))
   }
@@ -2290,7 +2302,7 @@ check_holds_r <- function(q, schema, cl, assumptions, tables) {
 # run by zutable, r() nodes included. list(status) and, for a false claim,
 # the counterexample, shrunk: rows dropped one at a time while it still
 # meets the assumptions and fails the claim; and `r_error`, the first
-# `zuproof_r_error` R code raised on a table (no result there), with the
+# `zutable_proof_r_error` R code raised on a table (no result there), with the
 # table as its `input`.
 check_tier2_r <- function(q, schema, tr, cl, assumptions, samples) {
   usable <- 0L
@@ -2349,7 +2361,7 @@ check_shrink_r <- function(tables, holds) {
   }
 }
 
-# A same() or same_total() claim on the inputs `tables` as zutable runs its
+# A proof_same() or proof_same_total() claim on the inputs `tables` as zutable runs its
 # two queries `sd` (check_sides()): NA when an assumption does not hold on
 # them, else whether check_replay_pair() finds no violation: the first
 # query raising is no test, the second raising where the first does not,
@@ -2364,7 +2376,7 @@ check_pair_holds_r <- function(sd, schema, tr, assumptions, tables) {
   !check_replay_pair(sd, schema, tr, tables)$violated
 }
 
-# Tier 2 in R of a same() or same_total() claim whose queries `sd` Lean does
+# Tier 2 in R of a proof_same() or proof_same_total() claim whose queries `sd` Lean does
 # not run as zutable does (D29): as check_tier2_r(), both queries run by
 # zutable on each random table.
 check_tier2_pair_r <- function(sd, schema, tr, assumptions, samples) {
@@ -2407,10 +2419,10 @@ check_replay <- function(q, schema, tr, counterexample, cl) {
 }
 
 #' @export
-print.zuproof_report <- function(x, ...) {
+print.zutable_proof_report <- function(x, ...) {
   cat(x$query, "\n", sep = "")
   if (!length(x$claims)) {
-    cat("  no claims: state them with claim()\n")
+    cat("  no claims: state them with proof_claim()\n")
     return(invisible(x))
   }
   width <- max(nchar(vapply(x$claims, `[[`, "", "description"), type = "width"))
@@ -2429,7 +2441,7 @@ print.zuproof_report <- function(x, ...) {
     )
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
     if (length(cl$values)) {
-      # The session's values the claim reads as `..name`, as claim()
+      # The session's values the claim reads as `..name`, as proof_claim()
       # recorded them (zuproof#61).
       cat("    with ", claim_values_text(cl$values), "\n", sep = "")
     }
@@ -2468,11 +2480,11 @@ print.zuproof_report <- function(x, ...) {
       cat("    no proof: ", conditionMessage(cl$refused), "\n", sep = "")
     }
     if (!is.null(cl$unaccepted)) {
-      # The script's proof rests on an axiom check() does not accept (zuproof#59).
+      # The script's proof rests on an axiom proof_check() does not accept (zuproof#59).
       cat(
         "    no proof: the script's proof rests on ",
         paste(cl$unaccepted, collapse = ", "),
-        ", which check() does not accept\n",
+        ", which proof_check() does not accept\n",
         sep = ""
       )
     }
@@ -2512,11 +2524,11 @@ print.zuproof_report <- function(x, ...) {
       }
       if (!isTRUE(cl$replay$violated)) {
         cat(
-          "    zutable does not fail the claim on it: zuproof's model and",
+          "    zutable does not fail the claim on it: the Lean model and",
           "zutable disagree; please report it\n"
         )
       } else if (!is.null(cl$replay$raised)) {
-        # same(q1, q2) where q2 raises and q1 does not (D25).
+        # proof_same(q1, q2) where q2 raises and q1 does not (D25).
         cat(
           sprintf(
             "    zutable raises an error in %s, where %s gives a result: %s",

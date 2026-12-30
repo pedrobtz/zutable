@@ -3,12 +3,12 @@
 #' `lean_source()` translates a `zutable` query into Lean 4, the definition
 #' zuproof checks claims about. It builds the query's plan from the schemas
 #' of its inputs alone, with [zutable::zt_plan()], before any data exists,
-#' and writes one function of zuproof's Lean model per plan step and one
+#' and writes one function of the Lean model per plan step and one
 #' definition of the model's vocabulary, `ZuProof.Zt`, per vocabulary call.
 #' It needs no Lean toolchain.
 #'
 #' @section The Lean file:
-#' The file imports `ZuProof`, zuproof's Lean model of `zutable`, and
+#' The file imports `ZuProof`, the Lean model of `zutable`, and
 #' declares, in a namespace named after the query:
 #'
 #' * `Row1`, `Row2`, ...: one structure per row type, named by the plan node
@@ -23,14 +23,14 @@
 #'
 #' The namespace is the query's own: a query named after a namespace Lean
 #' already declares names in, such as `Id`, `StateT`, `Task`, `Nat` or
-#' `Lean`, is refused with an error of class `zuproof_unsupported_error`,
-#' here and by [claim()], [assume()], [same()] and [check()].
+#' `Lean`, is refused with an error of class `zutable_proof_unsupported_error`,
+#' here and by [proof_claim()], [proof_assume()], [proof_same()] and [proof_check()].
 #'
 #' A query whose steps compute or carry a `float64` has a second reading,
 #' in the namespace `Exact`: the same structures, steps and `query` with
 #' `float64` read as exact rationals (`Rat`), and beside it `exactRow1`,
 #' ..., which read an input row exactly through the axiom
-#' `ZuProof.float64_exact`. It is what [check()] proves claims about
+#' `ZuProof.float64_exact`. It is what [proof_check()] proves claims about
 #' `float64` values on. It has no `sqrt()`, `exp()`, `log()` or `^`, and no
 #' constant that is not finite: a query with one has no exact reading, and
 #' a comment in the file says why.
@@ -38,7 +38,7 @@
 #' @section r() nodes:
 #' An `r()` node calls R code, read as [lean_as()] describes: a function
 #' [lean_as()] translates is its Lean definition (the file then needs the
-#' modules that define it, which [check()] imports); a function whose body
+#' modules that define it, which [proof_check()] imports); a function whose body
 #' is one expression of `zutable`'s vocabulary is that expression; any
 #' other is an `axiom`, a function of the whole columns the node reads
 #' (and of the group's key, inside an aggregate), one per call, and the
@@ -54,7 +54,7 @@
 #' joining by any of them, and every vocabulary function on those types.
 #' A join with `multiple = "error"` has no result in `run` where a row has
 #' several matches, as `zutable` raises `zutable_multiple_error` there.
-#' The rest is refused with an error of class `zuproof_unsupported_error`,
+#' The rest is refused with an error of class `zutable_proof_unsupported_error`,
 #' which names what was refused: a window (`over()`), an `r()` node not
 #' translated where no column holds it (a `by` key, a `having`, a sort
 #' key), a column of another type, `cast()` of a `float64` to
@@ -62,8 +62,8 @@
 #' does not), a `date_trunc()` unit other than `"year"`, `"quarter"`,
 #' `"month"`, `"week"` and `"day"`, and `upper()` or `lower()` of a
 #' constant that is not ASCII, which `zutable` maps as the platform does.
-#' A plan of a version zuproof does not know is refused with class
-#' `zuproof_plan_error`. Errors in the query itself are `zutable`'s own,
+#' A plan of a version zutable does not know is refused with class
+#' `zutable_proof_plan_error`. Errors in the query itself are `zutable`'s own,
 #' raised by [zutable::zt_plan()].
 #'
 #' Where `zutable` follows the platform, the Lean source leaves the value
@@ -76,7 +76,7 @@
 #'   brackets, as [zutable::zt_plan()] takes it.
 #' @param schema The schema of the query's input, from [zutable::schema()],
 #'   or a list of schemas named by the query's arguments.
-#' @return The Lean file, a string of class `zuproof_lean_source` that
+#' @return The Lean file, a string of class `zutable_proof_lean_source` that
 #'   prints as the file. It is UTF-8: write it with
 #'   `writeLines(x, path, useBytes = TRUE)`.
 #' @seealso [zutable::zt_plan()] for the plan it translates.
@@ -94,12 +94,12 @@ lean_source <- function(q, schema) {
   plan <- lean_plan(q, schema, call)
   structure(
     lean_file(lean_translate(plan, name, env = environment(q))),
-    class = "zuproof_lean_source"
+    class = "zutable_proof_lean_source"
   )
 }
 
 #' @export
-print.zuproof_lean_source <- function(x, ...) {
+print.zutable_proof_lean_source <- function(x, ...) {
   cat(x, sep = "")
   invisible(x)
 }
@@ -108,7 +108,7 @@ print.zuproof_lean_source <- function(x, ...) {
 # lean_source() takes; zt_plan() checks the rest.
 lean_plan <- function(q, schema, call = NULL) {
   if (!is.function(q) || is.primitive(q)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       paste(
         "`q` is a query: a function of its input tables, as in",
@@ -122,7 +122,7 @@ lean_plan <- function(q, schema, call = NULL) {
     length(schema) > 0L &&
     all(vapply(schema, inherits, NA, what = "zutable_schema"))
   if (!inherits(schema, "zutable_schema") && !schemas) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       paste(
         "`schema` is a schema from zutable::schema(), or a list of them",
@@ -135,8 +135,8 @@ lean_plan <- function(q, schema, call = NULL) {
 }
 
 # The Lean file of a translation (lean_translate()), importing the user's
-# modules `imports` (check(lean = )), with the lines `extra` after it (the
-# second queries of same() claims, check_others()). A query whose r()
+# modules `imports` (proof_check(lean = )), with the lines `extra` after it (the
+# second queries of proof_same() claims, check_others()). A query whose r()
 # nodes lean_as() translates names their definitions, which the file says
 # where it does not import them.
 lean_file <- function(tr, imports = character(), extra = character()) {
@@ -145,12 +145,12 @@ lean_file <- function(tr, imports = character(), extra = character()) {
   })))
   lines <- c(
     sprintf(
-      "-- Generated by zuproof from the zutable plan of `%s`. Do not edit.",
+      "-- Generated by zutable from the plan of `%s`. Do not edit.",
       lean_comment(tr$query)
     ),
     if (length(defs) && !length(imports)) {
       sprintf(
-        "-- It needs the Lean modules that define %s (check()'s `lean`).",
+        "-- It needs the Lean modules that define %s (proof_check()'s `lean`).",
         paste(defs, collapse = ", ")
       )
     },
@@ -172,7 +172,7 @@ lean_file <- function(tr, imports = character(), extra = character()) {
 # (vocab_lean_match()).
 #
 # A plan whose steps compute or carry a float64 (or any plan, with `exact`
-# TRUE: check() asks for it when a claim computes one) is translated twice
+# TRUE: proof_check() asks for it when a claim computes one) is translated twice
 # (design D13, D16): on Float, as zutable runs it, and in the namespace
 # `Exact` over Rat, the exact reading, with `exactRow<n>`, which reads an
 # input row exactly through `ZuProof.float64_exact`. The exact reading has
@@ -189,7 +189,7 @@ lean_file <- function(tr, imports = character(), extra = character()) {
 # - exact: NULL, or the exact reading's inputs and result (their `struct`
 #   `Exact.Row<n>`) and `maps`, the names of the `exactRow<n>`;
 # - exact_refusal: NULL, or the condition (class
-#   `zuproof_unsupported_error`, kind "exact") saying why a plan with a
+#   `zutable_proof_unsupported_error`, kind "exact") saying why a plan with a
 #   float64 has no exact reading;
 # - rnodes: the plan's r() nodes, as r_resolve() reads them, each once, in
 #   order, with its Lean `name` (design §5.6): names in them resolve in
@@ -202,7 +202,7 @@ lean_file <- function(tr, imports = character(), extra = character()) {
 # - checks: whether `run` has a check that can fail (an int32 result, a
 #   cast(), a join's multiple = "error"), so that it can give no result.
 #
-# `shared`, for the second query of same() and same_total() (design §5.4),
+# `shared`, for the second query of proof_same() and proof_same_total() (design §5.4),
 # translates the plan in the namespace `<parent>.<name>`, nested in the
 # first query's, its inputs the first query's row structures: a list of
 # `parent`, the first query's namespace, and `inputs`, the structure of
@@ -218,11 +218,11 @@ lean_translate <- function(
 ) {
   version <- if (is.list(plan)) plan$version
   if (!identical(version, 1L)) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf(
         paste(
-          "zuproof reads version 1 of zutable's plan (zutable::zt_plan());",
+          "zutable reads version 1 of zutable's plan (zutable::zt_plan());",
           "this one is version %s"
         ),
         if (is.null(version)) "NULL" else deparse1(version)
@@ -232,7 +232,7 @@ lean_translate <- function(
   }
   nodes <- plan$nodes
   if (!is.list(nodes) || !length(nodes)) {
-    zuproof_abort("plan", "the plan has no nodes")
+    zt_proof_abort("plan", "the plan has no nodes")
   }
   ns <- lean_ident(name, "the query's name")
   if (!is.null(shared)) {
@@ -249,7 +249,7 @@ lean_translate <- function(
   if (isTRUE(exact) || lean_uses_float64(nodes)) {
     ex <- tryCatch(
       lean_reading(nodes, "exact", rs, shared),
-      zuproof_unsupported_error = function(cnd) {
+      zutable_proof_unsupported_error = function(cnd) {
         if (!identical(cnd$kind, "exact")) {
           stop(cnd)
         }
@@ -378,7 +378,7 @@ lean_reading <- function(
     node <- nodes[[i]]
     kind <- node$kind
     if (!identical(as.integer(node$id), i) || !is.character(kind)) {
-      zuproof_abort("plan", sprintf("node %d of the plan is malformed", i))
+      zt_proof_abort("plan", sprintf("node %d of the plan is malformed", i))
     }
     if (identical(kind, "input")) {
       rows[[i]] <- lean_row(
@@ -402,7 +402,7 @@ lean_reading <- function(
     }
     from <- node$inputs
     if (!kind %in% lean_step_kinds) {
-      zuproof_abort(
+      zt_proof_abort(
         "plan",
         sprintf(
           "node %d is of kind `%s`, which version 1 does not have",
@@ -417,7 +417,7 @@ lean_reading <- function(
         length(from) != arity ||
         !all(from %in% seq_len(i - 1L))
     ) {
-      zuproof_abort("plan", sprintf("node %d reads no earlier node", i))
+      zt_proof_abort("plan", sprintf("node %d reads no earlier node", i))
     }
     from <- as.integer(from)
     st$checks <- list(row = character(), group = character())
@@ -629,11 +629,11 @@ lean_check_type <- function(type, what) {
   if (
     !is.character(type) || length(type) != 1L || !type %in% names(lean_types)
   ) {
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       sprintf(
         paste(
-          "%s is of type %s, which zuproof's model does not have: it has",
+          "%s is of type %s, which the Lean model does not have: it has",
           "bool, int32, float64, string and date"
         ),
         what,
@@ -745,7 +745,7 @@ lean_filter <- function(node, from, st) {
   ctx$scope <- lean_scope()
   pred <- node$predicate
   if (!identical(pred$type$id, "bool")) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf("node %d filters on a value that is not bool", node$id)
     )
@@ -779,7 +779,7 @@ lean_project <- function(node, from, st) {
   )
   exprs <- node$exprs
   if (!identical(names(exprs), names(row$fields))) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf("node %d's columns are not its schema's", node$id)
     )
@@ -832,7 +832,7 @@ lean_aggregate_step <- function(node, from, st) {
   aggs <- node$aggregates
   having <- node$having
   if (!identical(c(names(by), names(aggs)), names(row$fields))) {
-    zuproof_abort("plan", sprintf("node %d's columns are not its schema's", id))
+    zt_proof_abort("plan", sprintf("node %d's columns are not its schema's", id))
   }
   nk <- length(by)
   rctx <- lean_row_ctx(from, id)
@@ -899,7 +899,7 @@ lean_aggregate_step <- function(node, from, st) {
   h_checks <- character()
   if (!is.null(having)) {
     if (!identical(having$type$id, "bool")) {
-      zuproof_abort("plan", sprintf("node %d's having is not bool", id))
+      zt_proof_abort("plan", sprintf("node %d's having is not bool", id))
     }
     st$checks$group <- character()
     st$having_key <- FALSE
@@ -1017,7 +1017,7 @@ lean_tuple <- function(terms) {
 # A step whose rows keep their input's structure: distinct, sort, limit.
 lean_same_row <- function(node, from) {
   if (!identical(names(node$schema), names(from$fields))) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf("node %d's columns are not its input's", node$id)
     )
@@ -1069,7 +1069,7 @@ lean_sort <- function(node, from, st, alt = NULL) {
   row <- lean_same_row(node, from)
   keys <- node$keys
   if (!is.list(keys) || !length(keys)) {
-    zuproof_abort("plan", sprintf("node %d sorts by no key", id))
+    zt_proof_abort("plan", sprintf("node %d sorts by no key", id))
   }
   ctx <- lean_row_ctx(from, id)
   ctx$alt <- alt
@@ -1086,7 +1086,7 @@ lean_sort <- function(node, from, st, alt = NULL) {
         length(k$desc) != 1L ||
         is.na(k$desc)
     ) {
-      zuproof_abort("plan", sprintf("node %d has a malformed sort key", id))
+      zt_proof_abort("plan", sprintf("node %d has a malformed sort key", id))
     }
     type <- lean_check_type(
       lean_type_of(e),
@@ -1185,7 +1185,7 @@ lean_limit <- function(node, from) {
     n >= 0 &&
     (is.infinite(n) || n == trunc(n))
   if (!ok) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf("node %d's limit is not a whole number of rows", node$id)
     )
@@ -1228,7 +1228,7 @@ lean_join_multiples <- c("all", "first", "last", "error")
 lean_join <- function(node, x, y, st) {
   id <- node$id
   bad <- function(what) {
-    zuproof_abort("plan", sprintf("node %d is a join %s", id, what))
+    zt_proof_abort("plan", sprintf("node %d is a join %s", id, what))
   }
   on <- node$on
   how <- node$how
@@ -1418,17 +1418,17 @@ lean_expr <- function(e, ctx, st) {
     column = lean_column(e, ctx),
     literal = lean_literal(e, st),
     call = lean_call(e, ctx, st),
-    window = zuproof_abort(
+    window = zt_proof_abort(
       "unsupported",
       sprintf(
-        "node %d computes a window, over(), which is not in zuproof's model",
+        "node %d computes a window, over(), which is not in the Lean model",
         ctx$node
       ),
       kind = "window",
       node = ctx$node
     ),
     r = lean_r(e, ctx, st),
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf(
         "node %d has an expression of kind `%s`, which version 1 does not have",
@@ -1459,7 +1459,7 @@ lean_column <- function(e, ctx) {
       }
     }
     if (is.null(f) || is.na(f)) {
-      zuproof_abort(
+      zt_proof_abort(
         "plan",
         sprintf(
           "node %d reads a column `%s` its input does not have",
@@ -1473,7 +1473,7 @@ lean_column <- function(e, ctx) {
   if (isTRUE(ctx$having) && identical(input, ctx$self)) {
     f <- unname(ctx$out$fields[name])
     if (is.na(f)) {
-      zuproof_abort(
+      zt_proof_abort(
         "plan",
         sprintf(
           "node %d's having reads a column `%s` it does not have",
@@ -1494,7 +1494,7 @@ lean_column <- function(e, ctx) {
     NA
   ))
   if (!identical(input, ctx$input) || !length(key)) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf(
         "node %d reads `%s` outside an aggregate, and it is not a key",
@@ -1509,7 +1509,7 @@ lean_column <- function(e, ctx) {
 lean_literal <- function(e, st) {
   type <- lean_check_type(e$type$id %||% NA_character_, "a constant")
   if (length(e$value) != 1L) {
-    zuproof_abort("plan", "a constant is not one value")
+    zt_proof_abort("plan", "a constant is not one value")
   }
   lean_option(e$value, type, st$reading)
 }
@@ -1527,7 +1527,7 @@ lean_match <- function(fn, types, ctx, st) {
     lean_refuse_call(fn, types, ctx)
   }
   if (identical(st$reading, "exact") && m$lean %in% vocab_float_only) {
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       sprintf(
         paste(
@@ -1555,11 +1555,11 @@ lean_ascribe <- function(text, e, st) {
 }
 
 lean_refuse_call <- function(fn, types, ctx) {
-  zuproof_abort(
+  zt_proof_abort(
     "unsupported",
     sprintf(
       paste(
-        "node %d calls `%s` on (%s), which zuproof's model does not have:",
+        "node %d calls `%s` on (%s), which the Lean model does not have:",
         "it has the vocabulary on bool, int32, float64, string and date"
       ),
       ctx$node,
@@ -1606,7 +1606,7 @@ lean_call <- function(e, ctx, st) {
   if (identical(fn, "case")) {
     n <- e$conditions
     if (!is.numeric(n) || length(args) != 2L * n + 1L) {
-      zuproof_abort("plan", sprintf("node %d has a malformed case()", ctx$node))
+      zt_proof_abort("plan", sprintf("node %d has a malformed case()", ctx$node))
     }
     m <- lean_match(fn, types, ctx, st)
     if (!isTRUE(e$type$id %in% vocab_lean_types)) {
@@ -1628,7 +1628,7 @@ lean_call <- function(e, ctx, st) {
   }
   if (identical(fn, "%in%")) {
     if (length(args) != 2L || !identical(args[[2L]]$kind, "literal")) {
-      zuproof_abort("plan", sprintf("node %d has a malformed %%in%%", ctx$node))
+      zt_proof_abort("plan", sprintf("node %d has a malformed %%in%%", ctx$node))
     }
     t <- types[[1L]]
     if (!isTRUE(t %in% vocab_lean_types)) {
@@ -1636,7 +1636,7 @@ lean_call <- function(e, ctx, st) {
     }
     set <- args[[2L]]$value
     if (anyNA(set)) {
-      zuproof_abort(
+      zt_proof_abort(
         "unsupported",
         sprintf("node %d tests %%in%% a set that holds NA", ctx$node),
         kind = "call",
@@ -1663,10 +1663,10 @@ lean_call <- function(e, ctx, st) {
     from <- types[[1L]]
     to <- e$type$id
     if (length(args) != 1L || !isTRUE(to %in% vocab_casts[[from]])) {
-      zuproof_abort(
+      zt_proof_abort(
         "unsupported",
         sprintf(
-          "node %d casts %s to %s, which zuproof's model does not have",
+          "node %d casts %s to %s, which the Lean model does not have",
           ctx$node,
           from,
           paste(to, collapse = "")
@@ -1698,12 +1698,12 @@ lean_call <- function(e, ctx, st) {
       length(unit$value) == 1L &&
       isTRUE(unit$value %in% vocab_date_units)
     if (!ok) {
-      zuproof_abort(
+      zt_proof_abort(
         "unsupported",
         sprintf(
           paste(
             "node %d calls date_trunc() with a unit other than %s,",
-            "which zuproof's model does not have"
+            "which the Lean model does not have"
           ),
           ctx$node,
           paste0("\"", vocab_date_units, "\"", collapse = ", ")
@@ -1728,12 +1728,12 @@ lean_call <- function(e, ctx, st) {
     return(text)
   }
   if (fn %in% c("upper", "lower") && any(vapply(args, lean_non_ascii, NA))) {
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
       sprintf(
         paste(
           "node %d calls %s() on a string that is not ASCII, which zutable",
-          "maps as the platform does; zuproof's model maps ASCII letters"
+          "maps as the platform does; the Lean model maps ASCII letters"
         ),
         ctx$node,
         fn
@@ -1771,14 +1771,14 @@ lean_call <- function(e, ctx, st) {
 # An aggregate of a group: its argument read on each of the group's rows.
 lean_aggregate_call <- function(e, ctx, st, types) {
   if (!identical(ctx$mode, "group")) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf("node %d calls the aggregate `%s` on a row", ctx$node, e$fn)
     )
   }
   m <- lean_match(e$fn, types, ctx, st)
   if (length(e$args) > 1L) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf("node %d calls `%s` with more than one argument", ctx$node, e$fn)
     )

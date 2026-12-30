@@ -34,7 +34,7 @@ test_that("the axioms the kernel lists, names in guillemets and beyond ASCII inc
   local_check_env()
   s <- zutable::schema(v = int32)
   wq <- function(x) x[v > 0L, .(v)]
-  claim(wq, "v is positive", all(v > 0L))
+  proof_claim(wq, "v is positive", all(v > 0L))
   # A proof the script would close, resting on axioms of the user's whose
   # names Lean writes in guillemets, with a comma, a bracket and a letter
   # beyond ASCII: broken, each named as Lean names it (zuproof#59).
@@ -57,7 +57,7 @@ test_that("the axioms the kernel lists, names in guillemets and beyond ASCII inc
       )
     )
   ))
-  r <- check(wq, s, seed = 1L, lean = dir)
+  r <- proof_check(wq, s, seed = 1L, lean = dir)
   cl <- r$claims[[1L]]
   expect_identical(cl$hand$reason, "axioms")
   oracle <- project_axioms(
@@ -90,8 +90,8 @@ test_that("D16: design \u00a71's loss is proven never negative under float64_exa
       by = desk
     ]
   }
-  claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
-  r <- check(loss_by_desk, s, seed = 1L)
+  proof_claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
+  r <- proof_check(loss_by_desk, s, seed = 1L)
   expect_identical(unname(r$status), "proven")
   cl <- r$claims[[1L]]
   # On Float the script cannot prove it; on the exact reading it does.
@@ -146,14 +146,14 @@ test_that("a claim that does not look at float64 values is proven on Float, with
       by = desk
     ]
   }
-  claim(loss_by_desk, "one row per desk", !anyDuplicated(desk))
+  proof_claim(loss_by_desk, "one row per desk", !anyDuplicated(desk))
   # A float64 key: grouped by zutable's equality, so one row per key.
   by_stress <- function(positions) {
     positions[, .(n = count()), by = pnl_stress]
   }
-  claim(by_stress, "one row per stress", !anyDuplicated(pnl_stress))
+  proof_claim(by_stress, "one row per stress", !anyDuplicated(pnl_stress))
   for (q in c("loss_by_desk", "by_stress")) {
-    r <- eval(call("check", as.name(q), s, seed = 1L))
+    r <- eval(call("proof_check", as.name(q), s, seed = 1L))
     expect_identical(unname(r$status), "proven", label = q)
     cl <- r$claims[[1L]]
     expect_identical(cl$reading, "float", label = q)
@@ -172,9 +172,9 @@ test_that("NOT NULL columns and assumptions are hypotheses of the exact reading 
   local_check_env()
   s <- zutable::schema(g = not_null(string), x = float64)
   shifted <- function(t) t[, .(g, y = x + 1)]
-  assume(shifted, all(is.na(x) | x >= 0))
-  claim(shifted, "y is at least 1", all(is.na(y) | y >= 1))
-  r <- check(shifted, s, seed = 1L)
+  proof_assume(shifted, all(is.na(x) | x >= 0))
+  proof_claim(shifted, "y is at least 1", all(is.na(y) | y >= 1))
+  r <- proof_check(shifted, s, seed = 1L)
   # Without the assumption it would be false (x = -1.5); with it, it holds
   # on the exact reading, and on Float it is not proven.
   expect_identical(unname(r$status), "proven")
@@ -195,8 +195,8 @@ test_that("tier 2 runs after a proof on the exact reading; a counterexample zuta
   s <- zutable::schema(x = float64)
   # (x + 1) - x is 1 on the rationals, not on doubles: 1e17 + 1 is 1e17.
   q_inc <- function(t) t[, .(x, y = x + 1)]
-  claim(q_inc, "y is one more than x", all(is.na(x) | y - x == 1))
-  r <- check(q_inc, s, seed = 1L)
+  proof_claim(q_inc, "y is one more than x", all(is.na(x) | y - x == 1))
+  r <- proof_check(q_inc, s, seed = 1L)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "false")
   expect_identical(cl$reading, "exact")
@@ -213,8 +213,8 @@ test_that("tier 2 runs after a proof on the exact reading; a counterexample zuta
   )
   # A claim tier 2 does not refute stays proven, with its count.
   claims_clear()
-  claim(q_inc, "y is at least x", all(is.na(x) | y >= x))
-  r <- check(q_inc, s, seed = 1L, tests = 50L)
+  proof_claim(q_inc, "y is at least x", all(is.na(x) | y >= x))
+  r <- proof_check(q_inc, s, seed = 1L, tests = 50L)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "proven")
   expect_identical(cl$tier2, "tested")
@@ -230,8 +230,8 @@ test_that("a claim on sum() proven on the exact reading is tested after in zutab
   s <- zutable::schema(z = float64)
   # t - s is 1 on the rationals; at z = 1e300, s + 1 is s.
   ms <- function(x) x[, .(s = sum(z), t = sum(z) + 1)]
-  claim(ms, "t is one more than s", all(is.na(s) | t - s == 1))
-  r <- check(ms, s, seed = 1L)
+  proof_claim(ms, "t is one more than s", all(is.na(s) | t - s == 1))
+  r <- proof_check(ms, s, seed = 1L)
   cl <- r$claims[[1L]]
   expect_identical(cl$reading, "exact")
   expect_identical(cl$status, "false")

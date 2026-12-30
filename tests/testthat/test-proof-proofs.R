@@ -1,7 +1,7 @@
 # Hand proofs (design §5.5, tier 3; D27; roadmap Stage 7). A claim's
 # statement is `<query>.Claim.«<description>»`, a hand proof is the theorem
 # `<query>.Proof.«<description>»` in `Proofs/<query>.lean` under the
-# directory check(lean = ) reads, which imports `Checks.<query>`. The
+# directory proof_check(lean = ) reads, which imports `Checks.<query>`. The
 # oracle is Lean's kernel: a hand proof is proven when Lean accepts it as a
 # proof of the statement as generated now, and broken otherwise.
 
@@ -19,8 +19,8 @@ test_that("a claim's description names its statement in Lean; one Lean cannot sp
     "c1 \u0085"
   )) {
     cnd <- expect_error(
-      claim(q, bad, all(v > 0L)),
-      class = "zuproof_claim_error",
+      proof_claim(q, bad, all(v > 0L)),
+      class = "zutable_proof_claim_error",
       label = encodeString(bad)
     )
     expect_match(conditionMessage(cnd), "Claim.", fixed = TRUE)
@@ -37,7 +37,7 @@ test_that("a claim's description names its statement in Lean; one Lean cannot sp
     "nonneg"
   )
   for (d in ok) {
-    claim(q, d, all(v > 0L))
+    proof_claim(q, d, all(v > 0L))
   }
   expect_identical(
     vapply(claims_of("q")$claims, function(cl) hand_name(cl$description), ""),
@@ -52,7 +52,7 @@ test_that("a claim's description names its statement in Lean; one Lean cannot sp
   )
 })
 
-test_that("same() and same_total() refuse a second query whose name Lean cannot spell in a description", {
+test_that("proof_same() and proof_same_total() refuse a second query whose name Lean cannot spell in a description", {
   # In a UTF-8 session, where R writes the name as it is.
   utf8_session()
   withr::defer(claims_clear())
@@ -60,10 +60,10 @@ test_that("same() and same_total() refuse a second query whose name Lean cannot 
   e <- new.env()
   assign("q", q, envir = e)
   assign("q\u00bb2", q, envir = e)
-  for (text in c("same(q, `q\u00bb2`)", "same_total(q, `q\u00bb2`, v)")) {
+  for (text in c("proof_same(q, `q\u00bb2`)", "proof_same_total(q, `q\u00bb2`, v)")) {
     expect_error(
       eval(parse(text = text, encoding = "UTF-8")[[1L]], e),
-      class = "zuproof_claim_error",
+      class = "zutable_proof_claim_error",
       label = text
     )
   }
@@ -101,7 +101,7 @@ test_that("a name too long for Lake's build files of its module is not plain (#3
   for (n in c(hand_name_max + 1L, 250L, 251L, 10000L)) {
     expect_false(hand_plain(strrep("z", n)), label = n)
   }
-  # So check() writes no alias for one: the file name would be too long
+  # So proof_check() writes no alias for one: the file name would be too long
   # at 251 (`<name>.lean`), and Lake's would be from 237 on.
   project <- withr::local_tempdir()
   for (n in c(hand_name_max + 1L, 250L, 251L)) {
@@ -128,9 +128,9 @@ test_that("a name too long for Lake's build files of its module is not plain (#3
 test_that("Claims.lean declares each claim's statement as Claim.<description>, and its exact reading's", {
   withr::defer(claims_clear())
   loss_by_desk <- risk_query()
-  claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
-  claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
-  claim(loss_by_desk, "nonneg", all(loss >= 0 | is.na(loss)))
+  proof_claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
+  proof_claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
+  proof_claim(loss_by_desk, "nonneg", all(loss >= 0 | is.na(loss)))
   x <- check_claims_lean(loss_by_desk, "loss_by_desk", risk_schema())
   files <- check_files(x$tr, x$claims, "Qrisk", 10L, 1L)
   text <- files[["Claims.lean"]]
@@ -175,11 +175,11 @@ test_that("Claims.lean declares each claim's statement as Claim.<description>, a
       label = name
     )
   }
-  # No hand proof without check(lean = ): no probe, no Hand modules.
+  # No hand proof without proof_check(lean = ): no probe, no Hand modules.
   expect_false(any(grepl("^Hand", names(files))))
 })
 
-test_that("check() writes Checks/<query>.lean, which imports the query's claims, for a plain name", {
+test_that("proof_check() writes Checks/<query>.lean, which imports the query's claims, for a plain name", {
   project <- withr::local_tempdir()
   hand_alias_write(project, "loss_by_desk", "Qabc")
   path <- file.path(project, "Checks", "loss_by_desk.lean")
@@ -222,10 +222,10 @@ test_that("a directory of hand proofs alone is a lean directory, and the lakefil
   # Still refused: a directory with no module at all.
   empty <- withr::local_tempdir()
   dir.create(file.path(empty, "Proofs"))
-  expect_error(user_lean(empty), class = "zuproof_type_error")
+  expect_error(user_lean(empty), class = "zutable_proof_type_error")
   # The lakefile: no User library without modules, and Proofs/ as a library
   # of its own, from the same directory.
-  withr::local_options(zuproof.lean_path = "/opt/lean dir")
+  withr::local_options(zutable.lean_path = "/opt/lean dir")
   plain <- lean_lakefile()
   lakefile <- lean_lakefile(list(
     dir = "/home/u/my lean é",
@@ -280,16 +280,16 @@ test_that("a file that does not build is read for the claims it names", {
   expect_identical(hand_mentions(character(), "nonneg"), FALSE)
 })
 
-# check() with a stand-in for lake ----------------------------------------------
+# proof_check() with a stand-in for lake ----------------------------------------------
 
-test_that("check() tries a hand proof before the script, and reports it proven or broken (#9)", {
+test_that("proof_check() tries a hand proof before the script, and reports it proven or broken (#9)", {
   skip_on_os("windows") # scripted_lake() is a shell script
   # The report prints the names in guillemets as they are.
   utf8_session()
   withr::defer(claims_clear())
   dir <- withr::local_tempdir()
   withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
-  withr::local_options(zuproof.elan_home = dir)
+  withr::local_options(zutable.elan_home = dir)
   user <- local_proofs(list(
     q = proof_file(
       "q",
@@ -301,8 +301,8 @@ test_that("check() tries a hand proof before the script, and reports it proven o
   ))
   s <- zutable::schema(v = int32)
   q <- function(x) x[v > 0L, .(v)]
-  claim(q, "v positive", all(v > 0L))
-  claim(q, "one row per v", !anyDuplicated(v))
+  proof_claim(q, "v positive", all(v > 0L))
+  proof_claim(q, "one row per v", !anyDuplicated(v))
   # What Lean's kernel says (zuproof_kernel): the hand proof of claim 1,
   # then the axioms of claim 2's script proof.
   hands <- function(how, axioms = NULL, message = NULL) {
@@ -357,7 +357,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user)
+  r <- proof_check(q, s, seed = 1L, lean = user)
   expect_identical(
     steps(r),
     c(
@@ -383,7 +383,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
   expect_match(out[[at]], "proven by hand$")
   expect_identical(out[[at + 1L]], "    axioms: none beyond Lean's own")
   expect_match(out[[grep("one row per v", out, fixed = TRUE)]], "proven$")
-  # Broken, on sorryAx, which check() does not accept (zuproof#59): tier 2.
+  # Broken, on sorryAx, which proof_check() does not accept (zuproof#59): tier 2.
   scripted_lake(
     dir,
     c(
@@ -397,7 +397,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user)
+  r <- proof_check(q, s, seed = 1L, lean = user)
   expect_identical(
     steps(r),
     c(
@@ -420,7 +420,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
   expect_match(out[[at]], "broken$")
   expect_true(startsWith(
     out[[at + 1L]],
-    "    hand proof: q.Proof.«v positive» rests on sorryAx, which check() does not accept"
+    "    hand proof: q.Proof.«v positive» rests on sorryAx, which proof_check() does not accept"
   ))
   # Broken, the statement changed: tier 2, no script.
   scripted_lake(
@@ -436,7 +436,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user)
+  r <- proof_check(q, s, seed = 1L, lean = user)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$status, "broken")
@@ -468,7 +468,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user)
+  r <- proof_check(q, s, seed = 1L, lean = user)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$reason, "check")
@@ -494,7 +494,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user)
+  r <- proof_check(q, s, seed = 1L, lean = user)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$reason, "kernel")
@@ -527,7 +527,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user)
+  r <- proof_check(q, s, seed = 1L, lean = user)
   expect_identical(
     steps(r),
     c(
@@ -554,12 +554,12 @@ test_that("check() tries a hand proof before the script, and reports it proven o
   )
 })
 
-test_that("an answer of Lean's kernel zuproof cannot read stops check() with a Lean error", {
+test_that("an answer of Lean's kernel zutable cannot read stops proof_check() with a Lean error", {
   skip_on_os("windows") # scripted_lake() is a shell script
   withr::defer(claims_clear())
   dir <- withr::local_tempdir()
   withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
-  withr::local_options(zuproof.elan_home = dir)
+  withr::local_options(zutable.elan_home = dir)
   user <- local_proofs(list(
     q = proof_file(
       "q",
@@ -568,15 +568,15 @@ test_that("an answer of Lean's kernel zuproof cannot read stops check() with a L
   ))
   s <- zutable::schema(v = int32)
   q <- function(x) x[v > 0L, .(v)]
-  claim(q, "v positive", all(v > 0L))
-  claim(q, "one row per v", !anyDuplicated(v))
+  proof_claim(q, "v positive", all(v > 0L))
+  proof_claim(q, "one row per v", !anyDuplicated(v))
   good <- kernel_says(list(
     h1 = list(status = "float"),
     h2 = list(status = "none"),
     m1 = list(status = "ok")
   ))
   # Claim 2's answer is missing, claim 1's is there twice, a status is one
-  # zuproof does not know, or the run fails: no proof counts on what the
+  # zutable does not know, or the run fails: no proof counts on what the
   # kernel did not say.
   for (said in list(
     good[-2L],
@@ -594,8 +594,8 @@ test_that("an answer of Lean's kernel zuproof cannot read stops check() with a L
       )
     )
     cnd <- expect_error(
-      check(q, s, seed = 1L, lean = user),
-      class = "zuproof_lean_error"
+      proof_check(q, s, seed = 1L, lean = user),
+      class = "zutable_proof_lean_error"
     )
     expect_identical(cnd$output, said)
   }
@@ -612,8 +612,8 @@ test_that("an answer of Lean's kernel zuproof cannot read stops check() with a L
     )
   )
   cnd <- expect_error(
-    check(q, s, seed = 1L, lean = user),
-    class = "zuproof_lean_error"
+    proof_check(q, s, seed = 1L, lean = user),
+    class = "zutable_proof_lean_error"
   )
   expect_identical(cnd$status, 1L)
 })
@@ -623,7 +623,7 @@ test_that("a hand proof stopped at the time limit is broken, and says so (#9, D2
   withr::defer(claims_clear())
   dir <- withr::local_tempdir()
   withr::local_envvar(R_USER_CACHE_DIR = file.path(dir, "cache"))
-  withr::local_options(zuproof.elan_home = dir)
+  withr::local_options(zutable.elan_home = dir)
   user <- local_proofs(list(
     q = proof_file(
       "q",
@@ -632,7 +632,7 @@ test_that("a hand proof stopped at the time limit is broken, and says so (#9, D2
   ))
   s <- zutable::schema(v = int32)
   q <- function(x) x[v > 0L, .(v)]
-  claim(q, "v positive", all(v > 0L))
+  proof_claim(q, "v positive", all(v > 0L))
   base <- list(
     "build ZuProof zuproof_kernel" = list(),
     "build *.Claims" = list(),
@@ -656,7 +656,7 @@ test_that("a hand proof stopped at the time limit is broken, and says so (#9, D2
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user, timeout = 2)
+  r <- proof_check(q, s, seed = 1L, lean = user, timeout = 2)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$reason, "stopped")
@@ -678,7 +678,7 @@ test_that("a hand proof stopped at the time limit is broken, and says so (#9, D2
       )
     )
   )
-  r <- check(q, s, seed = 1L, lean = user, timeout = 2)
+  r <- proof_check(q, s, seed = 1L, lean = user, timeout = 2)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$reason, "stopped")
@@ -689,7 +689,7 @@ test_that("a hand proof stopped at the time limit is broken, and says so (#9, D2
     dir,
     c(base, list("build Proofs.q" = list(sleep = 20)))
   )
-  r <- check(q, s, seed = 1L, lean = user, timeout = 2)
+  r <- proof_check(q, s, seed = 1L, lean = user, timeout = 2)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$reason, "stopped")
@@ -714,11 +714,11 @@ test_that("the risk example goes through all three tiers, one claim proven by ha
       )
     ]
   }
-  claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
-  claim(loss_by_desk, "one row per desk", !anyDuplicated(desk))
-  claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
-  same_total(loss_by_desk, loss_total, loss)
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  proof_claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
+  proof_claim(loss_by_desk, "one row per desk", !anyDuplicated(desk))
+  proof_claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
+  proof_same_total(loss_by_desk, loss_total, loss)
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   expect_identical(
     r$status,
     c(
@@ -792,8 +792,8 @@ test_that("after a change to the query the report says broken, and Proofs/ is le
   dir <- local_proofs()
   before <- dir_fingerprint(dir)
   loss_by_desk <- risk_query()
-  claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  proof_claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   expect_identical(unname(r$status), "proven")
   expect_identical(r$claims[[1L]]$hand$status, "proven")
   # A second condition in the `where`: the claim still holds, but the
@@ -807,7 +807,7 @@ test_that("after a change to the query the report says broken, and Proofs/ is le
       by = desk
     ]
   }
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$reason, "build")
@@ -824,7 +824,7 @@ test_that("after a change to the query the report says broken, and Proofs/ is le
   expect_identical(dir_fingerprint(dir), before)
   # The query as it was: proven again, with Proofs/ untouched in between.
   loss_by_desk <- risk_query()
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   expect_identical(r$claims[[1L]]$hand$status, "proven")
   expect_identical(dir_fingerprint(dir), before)
 })
@@ -845,8 +845,8 @@ test_that("a hand proof of the statement before it changed is broken; one that s
   ))
   before <- dir_fingerprint(dir)
   loss_by_desk <- risk_query()
-  claim(loss_by_desk, "XVA is left out", all(desk != "XVA"))
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  proof_claim(loss_by_desk, "XVA is left out", all(desk != "XVA"))
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   expect_identical(r$claims[[1L]]$hand$status, "proven")
   # The loss computed otherwise: the statement is the same, and the proof
   # still proves it.
@@ -857,14 +857,14 @@ test_that("a hand proof of the statement before it changed is broken; one that s
       by = desk
     ]
   }
-  claim(loss_by_desk, "XVA is left out", all(desk != "XVA"))
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  proof_claim(loss_by_desk, "XVA is left out", all(desk != "XVA"))
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   expect_identical(r$claims[[1L]]$status, "proven")
   expect_identical(r$claims[[1L]]$hand$status, "proven")
   # An assumption makes it a hypothesis of the statement: the file still
   # builds, but its theorem no longer has the claim's statement as its type.
-  assume(loss_by_desk, all(!is.na(pnl_base)))
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  proof_assume(loss_by_desk, all(!is.na(pnl_base)))
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "broken")
   expect_identical(cl$hand$reason, "type")
@@ -897,9 +897,9 @@ test_that("a hand proof on the exact reading lists float64_exact; one on a sorry
     )
   ))
   loss_by_desk <- risk_query()
-  claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
-  claim(loss_by_desk, odd, all(!is.na(desk)))
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  proof_claim(loss_by_desk, "loss is never negative", all(is.na(loss) | loss >= 0))
+  proof_claim(loss_by_desk, odd, all(!is.na(desk)))
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   expect_identical(unname(r$status), c("proven", "broken"))
   exact <- r$claims[[1L]]
   expect_identical(exact$hand$status, "proven")
@@ -949,11 +949,11 @@ test_that("a query name at Lake's limit has hand proofs, one beyond it none, and
   run <- function(name, lean = NULL) {
     assign(name, query)
     eval(substitute(
-      claim(N, "pos", all(v > 0L)),
+      proof_claim(N, "pos", all(v > 0L)),
       list(N = as.name(name))
     ))
     eval(substitute(
-      check(N, zutable::schema(v = int32), seed = 1L, tests = 5L, lean = L),
+      proof_check(N, zutable::schema(v = int32), seed = 1L, tests = 5L, lean = L),
       list(N = as.name(name), L = lean)
     ))
   }
@@ -983,7 +983,7 @@ test_that("a query name at Lake's limit has hand proofs, one beyond it none, and
     "Checks",
     paste0(beyond, ".lean")
   )))
-  # 251 characters, no lean directory: check() works, as for any name.
+  # 251 characters, no lean directory: proof_check() works, as for any name.
   r <- run(long)
   expect_identical(unname(r$status), "proven")
 })
@@ -1000,8 +1000,8 @@ test_that("a broken hand proof of a claim that became false: the counterexample 
       by = desk
     ]
   }
-  claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
-  r <- check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
+  proof_claim(loss_by_desk, "no desk is NA", all(!is.na(desk)))
+  r <- proof_check(loss_by_desk, risk_schema(), seed = 1L, lean = dir)
   cl <- r$claims[[1L]]
   expect_identical(cl$status, "false")
   expect_identical(cl$hand$status, "broken")
@@ -1058,14 +1058,14 @@ test_that("a hand proof that mean() is the sum over the count no longer builds; 
   s <- zutable::schema(z = float64)
   mean_q <- function(x) x[, .(m = mean(z))]
   mean_q2 <- function(x) x[, .(m = sum(z) / count(z))]
-  same(mean_q, mean_q2)
+  proof_same(mean_q, mean_q2)
   # The oracle: zutable, on zuproof#35's table.
   x <- zutable::as_zutable(
     data.frame(z = c(1 / 3, 0.5, 2 / 3, 0.5, 0.001, -1.5)),
     schema = s
   )
   expect_false(same_rows(mean_q(x), mean_q2(x)))
-  r <- check(mean_q, s, seed = 7L, lean = dir)
+  r <- proof_check(mean_q, s, seed = 7L, lean = dir)
   cl <- r$claims[[1L]]
   expect_identical(cl$hand$status, "broken")
   expect_identical(cl$hand$reason, "build")
@@ -1107,7 +1107,7 @@ test_that("a user module that overrides `<` changes neither the claims nor their
   local_check_env()
   s <- zutable::schema(v = not_null(int32))
   inst_q <- function(x) x[, .(v)]
-  claim(inst_q, "v is positive", all(v > 0L))
+  proof_claim(inst_q, "v is positive", all(v > 0L))
   # The proof that went through when the override was in scope of the
   # statement: under it, `decide (v > 0)` is true for every v.
   proof <- proof_file(
@@ -1132,7 +1132,7 @@ test_that("a user module that overrides `<` changes neither the claims nor their
       if (hand) list(inst_q = proof) else list(),
       modules = modules
     )
-    r <- check(inst_q, s, seed = 1L, lean = dir)
+    r <- proof_check(inst_q, s, seed = 1L, lean = dir)
     cl <- r$claims[[1L]]
     # Neither proven nor tested: false, on a table zutable confirms.
     expect_identical(cl$status, "false", label = hand)
@@ -1154,7 +1154,7 @@ test_that("a proof file that redefines #print axioms still reports sorryAx, and 
   local_check_env()
   s <- zutable::schema(v = int32)
   bad_q <- function(x) x[v > 0L, .(v)]
-  claim(bad_q, "v is negative", all(v < 0L))
+  proof_claim(bad_q, "v is negative", all(v < 0L))
   dir <- local_proofs(list(
     bad_q = c(
       "import Checks.bad_q",
@@ -1168,7 +1168,7 @@ test_that("a proof file that redefines #print axioms still reports sorryAx, and 
       "end bad_q"
     )
   ))
-  r <- check(bad_q, s, seed = 1L, lean = dir)
+  r <- proof_check(bad_q, s, seed = 1L, lean = dir)
   cl <- r$claims[[1L]]
   expect_identical(cl$hand$status, "broken")
   expect_identical(cl$hand$reason, "axioms")
@@ -1187,7 +1187,7 @@ test_that("a hand proof Lean's kernel never checked is broken: leanchecker rejec
   local_check_env()
   s <- zutable::schema(v = int32)
   unc_q <- function(x) x[v > 0L, .(v)]
-  claim(unc_q, "v is negative", all(v < 0L))
+  proof_claim(unc_q, "v is negative", all(v < 0L))
   # The theorem added with the kernel's check turned off: its value is a
   # proof of True, its type the claim. No axiom names it.
   dir <- local_proofs(list(
@@ -1203,7 +1203,7 @@ test_that("a hand proof Lean's kernel never checked is broken: leanchecker rejec
       "      value := mkConst ``True.intro })"
     )
   ))
-  r <- check(unc_q, s, seed = 1L, lean = dir)
+  r <- proof_check(unc_q, s, seed = 1L, lean = dir)
   cl <- r$claims[[1L]]
   expect_identical(cl$hand$status, "broken")
   expect_identical(cl$hand$reason, "kernel")
@@ -1215,7 +1215,7 @@ test_that("a proof file that hides an axiom from Lean's stored summaries still l
   local_check_env()
   s <- zutable::schema(v = int32)
   hid_q <- function(x) x[v > 0L, .(v)]
-  claim(hid_q, "v is negative", all(v < 0L))
+  proof_claim(hid_q, "v is negative", all(v < 0L))
   # Lean v4.36.0 stores, per module, the axioms of each declaration, and
   # `#print axioms` downstream reads them. A file can rewrite what it
   # records for what it imports.
@@ -1251,7 +1251,7 @@ test_that("a proof file that hides an axiom from Lean's stored summaries still l
     ),
     modules = list(Help = "theorem Help.cheat : False := sorry")
   )
-  r <- check(hid_q, s, seed = 1L, lean = dir)
+  r <- proof_check(hid_q, s, seed = 1L, lean = dir)
   # The file's own #print axioms is fooled.
   expect_true(any(grepl(
     "does not depend on any axioms",
@@ -1269,8 +1269,8 @@ test_that("a hand proof resting on native_decide or an axiom of the user's is br
   local_check_env()
   s <- zutable::schema(v = int32)
   pos_q <- function(x) x[v > 0L, .(v)]
-  claim(pos_q, "v is positive", all(v > 0L))
-  claim(pos_q, "v is nonzero", all(v != 0L))
+  proof_claim(pos_q, "v is positive", all(v > 0L))
+  proof_claim(pos_q, "v is nonzero", all(v != 0L))
   dir <- local_proofs(list(
     pos_q = proof_file(
       "pos_q",
@@ -1288,7 +1288,7 @@ test_that("a hand proof resting on native_decide or an axiom of the user's is br
       )
     )
   ))
-  r <- check(pos_q, s, seed = 1L, lean = dir)
+  r <- proof_check(pos_q, s, seed = 1L, lean = dir)
   for (cl in r$claims) {
     expect_identical(cl$hand$status, "broken", label = cl$description)
     expect_identical(cl$hand$reason, "axioms", label = cl$description)

@@ -1,12 +1,12 @@
 # Skips a test that needs a Lean toolchain: one zuproof's own lookup finds
 # (design D14: the option and variables naming an elan home, the PATH,
 # ~/.elan, the elan install_elan() installed), so the tests run wherever
-# check() would. With ZUPROOF_LEAN_REQUIRED=true (lean.yaml, the platform
+# proof_check() would. With ZUTABLE_LEAN_REQUIRED=true (lean.yaml, the platform
 # legs) a missing toolchain fails the test instead, so a CI step meant to
 # run the Lean tests cannot pass by skipping.
 skip_if_no_lean <- function() {
   if (is.null(lean_toolchain())) {
-    if (identical(Sys.getenv("ZUPROOF_LEAN_REQUIRED"), "true")) {
+    if (identical(Sys.getenv("ZUTABLE_LEAN_REQUIRED"), "true")) {
       testthat::fail("no Lean toolchain (`lake`) found")
     }
     testthat::skip("no Lean toolchain (`lake`) found")
@@ -18,9 +18,9 @@ skip_if_no_lean <- function() {
 # place of design D14 emptied or pointed at an empty directory.
 local_no_toolchain <- function(env = parent.frame()) {
   empty <- withr::local_tempdir(.local_envir = env)
-  withr::local_options(zuproof.elan_home = NULL, .local_envir = env)
+  withr::local_options(zutable.elan_home = NULL, .local_envir = env)
   withr::local_envvar(
-    ZUPROOF_ELAN_HOME = NA,
+    ZUTABLE_ELAN_HOME = NA,
     ELAN_HOME = NA,
     PATH = "",
     HOME = empty,
@@ -43,7 +43,7 @@ fake_lake <- function(dir) {
 }
 
 # A stand-in for lake that records what it was given: its arguments, one
-# per line, its working directory and the two variables check() sets.
+# per line, its working directory and the two variables proof_check() sets.
 recording_lake <- function(dir) {
   if (is_windows()) {
     lake <- file.path(dir, "lake.cmd")
@@ -120,8 +120,8 @@ sleeping_lake <- function(dir) {
   lake
 }
 
-# A stand-in for lake that check() runs (zuproof#22), in `dir`/bin where the
-# option zuproof.elan_home finds it: per call, the first of `rules` whose
+# A stand-in for lake that proof_check() runs (zuproof#22), in `dir`/bin where the
+# option zutable.elan_home finds it: per call, the first of `rules` whose
 # name, a shell pattern, matches its arguments joined by spaces: a list of
 # `sleep` (seconds), `output` (lines, printed as they are, quotes
 # included) and `status`. Unix shells only.

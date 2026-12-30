@@ -1,4 +1,4 @@
-# Running check() in the tests: the Lake project goes into a cache
+# Running proof_check() in the tests: the Lake project goes into a cache
 # directory under the session's tempdir() whose path has a space and, in a
 # UTF-8 session, a letter beyond ASCII (roadmap Stage 4), shared by the
 # session's tests so that Plausible is fetched once. The project requires
@@ -9,7 +9,7 @@ local_check_env <- function(env = parent.frame()) {
   # A UTF-8 session where there is one, so the cache's name can be spelled.
   tryCatch(utf8_session(env), skip = function(cnd) NULL)
   lean <- lean_built()
-  withr::local_options(zuproof.lean_path = lean, .local_envir = env)
+  withr::local_options(zutable.lean_path = lean, .local_envir = env)
   withr::local_envvar(R_USER_CACHE_DIR = check_cache_root(), .local_envir = env)
   withr::defer(claims_clear(), envir = env)
   invisible(lean)
@@ -24,7 +24,7 @@ check_cache_root <- function() {
   file.path(tempdir(), name)
 }
 
-# A claim object about query `name`, as claim() records it, without the
+# A claim object about query `name`, as proof_claim() records it, without the
 # registry.
 test_claim <- function(expr, description = NULL, name = "q") {
   expr <- substitute(expr)
@@ -158,7 +158,7 @@ plausible_output <- function(table) {
   )
 }
 
-# The axioms of `theorem` (in the query's namespace) in check()'s
+# The axioms of `theorem` (in the query's namespace) in proof_check()'s
 # project, as Lean.collectAxioms finds them, importing the query's module
 # `file`, or `module`: the oracle of the report's list (test-axioms.R,
 # test-lean-as.R, test-proofs.R).

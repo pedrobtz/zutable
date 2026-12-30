@@ -25,7 +25,7 @@ test_that("elan_asset() picks the pinned archive for each platform", {
   )) {
     expect_error(
       elan_asset(cs[[1L]], cs[[2L]]),
-      class = "zuproof_install_error"
+      class = "zutable_proof_install_error"
     )
   }
   expect_identical(
@@ -38,7 +38,7 @@ test_that("elan_asset() picks the pinned archive for each platform", {
 })
 
 test_that("install_elan() asks for the pinned URL and checksum of this platform", {
-  asset <- tryCatch(elan_asset(), zuproof_install_error = function(e) NULL)
+  asset <- tryCatch(elan_asset(), zutable_proof_install_error = function(e) NULL)
   skip_if(is.null(asset), "elan has no release for this platform")
   local_install_root()
   seen <- NULL
@@ -56,7 +56,7 @@ test_that("install_elan() asks for the pinned URL and checksum of this platform"
 test_that("install_elan() refuses a force that is not TRUE or FALSE", {
   local_install_root()
   for (f in list(NA, "yes", c(TRUE, FALSE), logical(), 1, NULL)) {
-    expect_error(install_elan(force = f), class = "zuproof_type_error")
+    expect_error(install_elan(force = f), class = "zutable_proof_type_error")
   }
 })
 
@@ -75,20 +75,21 @@ test_that("elan_install() installs under the cache only, and uninstall_elan() le
   new <- setdiff(files_under(root), before)
   expect_true(all(startsWith(new, "cache")))
   expect_identical(files_under(file.path(root, "home")), character())
-  expect_false(dir.exists(file.path(zuproof_cache(), "elan-download")))
-  # check() finds it.
-  withr::local_options(zuproof.elan_home = NULL)
-  withr::local_envvar(ZUPROOF_ELAN_HOME = NA, ELAN_HOME = NA, PATH = "")
+  expect_false(dir.exists(file.path(zt_proof_cache(), "elan-download")))
+  # proof_check() finds it.
+  withr::local_options(zutable.elan_home = NULL)
+  withr::local_envvar(ZUTABLE_ELAN_HOME = NA, ELAN_HOME = NA, PATH = "")
   expect_identical(lean_toolchain()$source, "install_elan()")
   # Installed already: a message, and nothing downloaded.
   local_mocked_bindings(elan_install = function(...) stop("downloaded"))
   expect_message(install_elan(), "already installed")
   expect_true(uninstall_elan())
-  # Nothing is left but the empty directories above zuproof's, which are
-  # R's per-user cache (tools::R_user_dir()), shared by every package.
-  expect_false(dir.exists(zuproof_cache()))
+  # Nothing is left but the empty directories above the proof cache: R's
+  # per-user cache (tools::R_user_dir()), shared by every package, and
+  # zutable's own in it.
+  expect_false(dir.exists(zt_proof_cache()))
   left <- setdiff(files_under(root), before)
-  expect_true(all(left %in% c("cache", "cache/R")))
+  expect_true(all(left %in% c("cache", "cache/R", "cache/R/zutable")))
   expect_identical(
     list.files(file.path(root, "cache"), recursive = TRUE),
     character()
@@ -137,7 +138,7 @@ test_that("elan_install() runs elan-init with ELAN_HOME set, on every OS", {
   expect_false(is.null(elan_lake(elan_dir())))
   expect_identical(Sys.getenv("ELAN_HOME"), "user's")
   expect_true(uninstall_elan())
-  expect_false(dir.exists(zuproof_cache()))
+  expect_false(dir.exists(zt_proof_cache()))
 })
 
 test_that("run_elan_init() gives elan-init ELAN_HOME and restores it", {
@@ -207,7 +208,7 @@ test_that("a download whose checksum differs is refused, and nothing is installe
   log$calls <- list()
   err <- expect_error(
     elan_install(elan_dir(), fx$url, fx$file, wrong, run = recording_init(log)),
-    class = "zuproof_install_error"
+    class = "zutable_proof_install_error"
   )
   expect_identical(err$reason, "checksum")
   expect_length(log$calls, 0L)
@@ -215,11 +216,11 @@ test_that("a download whose checksum differs is refused, and nothing is installe
   expect_identical(
     setdiff(
       files_under(root),
-      c(before, "cache", "cache/R", "cache/R/zuproof")
+      c(before, "cache", "cache/R", "cache/R/zutable", "cache/R/zutable/proof")
     ),
     character()
   )
-  expect_false(dir.exists(file.path(zuproof_cache(), "elan-download")))
+  expect_false(dir.exists(file.path(zt_proof_cache(), "elan-download")))
 })
 
 test_that("a failed download and a failing elan-init install nothing", {
@@ -234,17 +235,17 @@ test_that("a failed download and a failing elan-init install nothing", {
       "absent.tar.gz",
       strrep("0", 64L)
     ),
-    class = "zuproof_install_error"
+    class = "zutable_proof_install_error"
   )
   expect_identical(err$reason, "download")
   fx <- elan_fixture(dir, status = 1L)
   err <- expect_error(
     elan_install(elan_dir(), fx$url, fx$file, fx$sha256),
-    class = "zuproof_install_error"
+    class = "zutable_proof_install_error"
   )
   expect_identical(err$reason, "elan-init")
   expect_false(dir.exists(elan_dir()))
-  expect_false(dir.exists(file.path(zuproof_cache(), "elan-download")))
+  expect_false(dir.exists(file.path(zt_proof_cache(), "elan-download")))
 })
 
 test_that("an archive without elan-init is refused", {
@@ -266,7 +267,7 @@ test_that("an archive without elan-init is refused", {
       "e.tar.gz",
       sha256_file(file.path(dir, "e.tar.gz"))
     ),
-    class = "zuproof_install_error"
+    class = "zutable_proof_install_error"
   )
   expect_identical(err$reason, "archive")
 })

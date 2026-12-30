@@ -1,25 +1,25 @@
-# same() and same_total() (design §5.4, roadmap Stage 6): two queries give
+# proof_same() and proof_same_total() (design §5.4, roadmap Stage 6): two queries give
 # the same rows, or the same total, for every input. The oracle of a false
 # one is zutable itself: the counterexample Lean finds, run through
 # zutable, gives the two queries different rows.
 
-test_that("same() and same_total() record a claim about the first query", {
+test_that("proof_same() and proof_same_total() record a claim about the first query", {
   withr::defer(claims_clear())
   q1 <- function(x) x[v > 0L, .(g, v)]
   q2 <- function(x) x[, .(g, v)][v > 0L]
-  cl <- same(q1, q2)
-  expect_s3_class(cl, "zuproof_claim")
+  cl <- proof_same(q1, q2)
+  expect_s3_class(cl, "zutable_proof_claim")
   expect_identical(cl$form, "same")
   expect_identical(cl$description, "same rows as q2")
-  expect_identical(cl$text, "same(q1, q2)")
+  expect_identical(cl$text, "proof_same(q1, q2)")
   expect_identical(cl$other, q2)
-  tot <- same_total(q1, q2, v)
+  tot <- proof_same_total(q1, q2, v)
   expect_identical(tot$form, "same_total")
   expect_identical(tot$col, "v")
   expect_identical(tot$description, "same total of v as q2")
-  expect_identical(same_total(q1, q2, "v")$description, tot$description)
+  expect_identical(proof_same_total(q1, q2, "v")$description, tot$description)
   # Recorded under q1, a repeat replacing the earlier claim.
-  same(q1, q2)
+  proof_same(q1, q2)
   expect_identical(
     vapply(claims_of("q1")$claims, `[[`, "", "description"),
     c("same rows as q2", "same total of v as q2")
@@ -27,66 +27,66 @@ test_that("same() and same_total() record a claim about the first query", {
   expect_length(claims_of("q2")$claims, 0L)
 })
 
-test_that("same() and same_total() refuse what they cannot compare", {
+test_that("proof_same() and proof_same_total() refuse what they cannot compare", {
   withr::defer(claims_clear())
   q1 <- function(x) x[v > 0L, .(g, v)]
   q2 <- function(x) x[, .(g, v)][v > 0L]
   # A query passed by its name, a function.
-  expect_error(same(function(x) x, q2), class = "zuproof_type_error")
-  expect_error(same(q1, function(x) x), class = "zuproof_type_error")
+  expect_error(proof_same(function(x) x, q2), class = "zutable_proof_type_error")
+  expect_error(proof_same(q1, function(x) x), class = "zutable_proof_type_error")
   not_q <- 1L
-  expect_error(same(q1, not_q), class = "zuproof_type_error")
-  expect_error(same(q1, sum), class = "zuproof_type_error")
+  expect_error(proof_same(q1, not_q), class = "zutable_proof_type_error")
+  expect_error(proof_same(q1, sum), class = "zutable_proof_type_error")
   # Queries of the same inputs.
   two <- function(x, y) x
-  cnd <- expect_error(same(q1, two), class = "zuproof_claim_error")
+  cnd <- expect_error(proof_same(q1, two), class = "zutable_proof_claim_error")
   expect_match(conditionMessage(cnd), "same inputs", fixed = TRUE)
   renamed <- function(t) t[v > 0L, .(g, v)]
-  expect_error(same(q1, renamed), class = "zuproof_claim_error")
+  expect_error(proof_same(q1, renamed), class = "zutable_proof_claim_error")
   # One column.
   for (col in list(NA_character_, "", c("v", "g"), 1L, quote(v + 1L))) {
     expect_error(
-      eval(substitute(same_total(q1, q2, C), list(C = col))),
-      class = "zuproof_type_error"
+      eval(substitute(proof_same_total(q1, q2, C), list(C = col))),
+      class = "zutable_proof_type_error"
     )
   }
   expect_length(claims_of("q1")$claims, 0L)
 })
 
-test_that("check() refuses same() on results of different columns, and r() nodes", {
+test_that("proof_check() refuses proof_same() on results of different columns, and r() nodes", {
   withr::defer(claims_clear())
   s <- same_schema()
   q1 <- function(x) x[v > 0L, .(g, v)]
   fewer <- function(x) x[v > 0L, .(g)]
-  same(q1, fewer)
-  cnd <- expect_error(check(q1, s), class = "zuproof_claim_error")
+  proof_same(q1, fewer)
+  cnd <- expect_error(proof_check(q1, s), class = "zutable_proof_claim_error")
   expect_match(conditionMessage(cnd), "same columns", fixed = TRUE)
   claims_clear()
   # The same names, another type.
   typed <- function(x) x[v > 0L, .(g, v = z)]
-  same(q1, typed)
-  expect_error(check(q1, s), class = "zuproof_claim_error")
+  proof_same(q1, typed)
+  expect_error(proof_check(q1, s), class = "zutable_proof_claim_error")
   claims_clear()
   # An r() node in either query, before any toolchain is looked for.
   local_no_toolchain()
   with_r <- function(x) x[v > 0L, .(g, v = r(nchar(g), int32))]
-  same(q1, with_r)
-  cnd <- expect_error(check(q1, s), class = "zuproof_unsupported_error")
+  proof_same(q1, with_r)
+  cnd <- expect_error(proof_check(q1, s), class = "zutable_proof_unsupported_error")
   expect_identical(cnd$kind, "same")
   claims_clear()
-  same(with_r, q1)
-  expect_error(check(with_r, s), class = "zuproof_unsupported_error")
+  proof_same(with_r, q1)
+  expect_error(proof_check(with_r, s), class = "zutable_proof_unsupported_error")
   claims_clear()
-  same_total(q1, with_r, v)
-  expect_error(check(q1, s), class = "zuproof_unsupported_error")
+  proof_same_total(q1, with_r, v)
+  expect_error(proof_check(q1, s), class = "zutable_proof_unsupported_error")
 })
 
-test_that("same()'s statement compares rows as identical() does", {
+test_that("proof_same()'s statement compares rows as identical() does", {
   withr::defer(claims_clear())
   s <- same_schema()
   q1 <- function(x) x[v > 0L, .(g, z)]
   q2 <- function(x) x[, .(g, v, z)][v > 0L, .(g, z)]
-  same(q1, q2)
+  proof_same(q1, q2)
   plan <- zutable::zt_plan(q1, s)
   tr <- lean_translate(plan, "q1")
   entry <- claims_of("q1")
@@ -120,16 +120,16 @@ test_that("same()'s statement compares rows as identical() does", {
   expect_false(same_rows(a, a[1:3, , drop = FALSE]))
 })
 
-test_that("same() states that q2 gives a result wherever q1 does, when q2 can raise (#26)", {
+test_that("proof_same() states that q2 gives a result wherever q1 does, when q2 can raise (#26)", {
   utf8_session()
   withr::defer(claims_clear())
   s <- same_schema()
   q1 <- function(x) x[, .(g, v)]
   shifted <- function(x) x[, .(g, v = (v + 2147483647L) - 2147483647L)]
   moved <- function(x) x[v > 0L][, .(g, v)]
-  same(q1, shifted)
-  same_total(q1, shifted, v)
-  same(q1, moved)
+  proof_same(q1, shifted)
+  proof_same_total(q1, shifted, v)
+  proof_same(q1, moved)
   x <- check_claims_lean(q1, "q1", s)
   cls <- x$claims$claims
   ok <- function(a, b) {
@@ -139,7 +139,7 @@ test_that("same() states that q2 gives a result wherever q1 does, when q2 can ra
   expect_identical(cls[[1L]]$ok, ok("", "Other1."))
   expect_match(cls[[1L]]$statement, cls[[1L]]$ok, fixed = TRUE)
   expect_match(cls[[1L]]$statement, "∧", fixed = TRUE)
-  # same_total() compares the totals' runs.
+  # proof_same_total() compares the totals' runs.
   expect_identical(cls[[2L]]$ok, ok("Other2.", "Other3."))
   # A second query that cannot raise: the statement as it was.
   expect_null(cls[[3L]]$ok)
@@ -147,7 +147,7 @@ test_that("same() states that q2 gives a result wherever q1 does, when q2 can ra
   expect_false(grepl("∧", cls[[3L]]$statement, fixed = TRUE))
   # q1 raising and q2 not is no conjunct either: q2 gives a result always.
   claims_clear()
-  same(shifted, q1)
+  proof_same(shifted, q1)
   y <- check_claims_lean(shifted, "shifted", s)
   expect_null(y$claims$claims[[1L]]$ok)
   # The files: the conjunct proven on its own, then the rows; the test
@@ -186,8 +186,8 @@ test_that("the counterexample replays: q2 raising where q1 gives a result is a v
   s <- same_schema()
   q1 <- function(x) x[, .(g, v)]
   shifted <- function(x) x[, .(g, v = (v + 2147483647L) - 2147483647L)]
-  same(q1, shifted)
-  same(shifted, q1)
+  proof_same(q1, shifted)
+  proof_same(shifted, q1)
   x <- check_claims_lean(q1, "q1", s)
   y <- check_claims_lean(shifted, "shifted", s)
   ce <- data.frame(g = "a", v = 1L, z = 0, stringsAsFactors = FALSE)
@@ -219,8 +219,8 @@ test_that("a join's multiple error is no result, in every replay and in tier 2 i
   one_pair <- function(x, y) {
     zutable::join(x, y, on = .(g == h), multiple = "error")
   }
-  same(all_pairs, one_pair)
-  claim(one_pair, "v positive", all(v > 0L))
+  proof_same(all_pairs, one_pair)
+  proof_claim(one_pair, "v positive", all(v > 0L))
   ce <- list(
     x = data.frame(g = "a", v = 1L, stringsAsFactors = FALSE),
     y = data.frame(h = c("a", "a"), k = 1:2, stringsAsFactors = FALSE)
@@ -246,12 +246,12 @@ test_that("a join's multiple error is no result, in every replay and in tier 2 i
   expect_true(check_holds_r(one_pair, s, cl, list(), ce))
 })
 
-test_that("same() of queries over sum() or mean() is tested in zutable: both run, a difference shrunk (D29)", {
+test_that("proof_same() of queries over sum() or mean() is tested in zutable: both run, a difference shrunk (D29)", {
   withr::defer(claims_clear())
   s <- zutable::schema(z = float64)
   mean_q <- function(x) x[, .(m = mean(z))]
   mean_q2 <- function(x) x[, .(m = sum(z) / count(z))]
-  same(mean_q, mean_q2)
+  proof_same(mean_q, mean_q2)
   x <- check_claims_lean(mean_q, "mean_q", s)
   sd <- x$sides[[1L]]
   expect_identical(check_unmodelled(x$tr, x$sides, 1L), "sum")
@@ -291,16 +291,16 @@ test_that("same() of queries over sum() or mean() is tested in zutable: both run
 
 # In Lean ---------------------------------------------------------------------
 
-test_that("same() and same_total() prove an equivalent rewrite (Lean)", {
+test_that("proof_same() and proof_same_total() prove an equivalent rewrite (Lean)", {
   local_check_env()
   s <- same_schema()
   # A where before or after a select that keeps what it reads.
   q1 <- function(x) x[v > 0L, .(g, v, z)]
   q2 <- function(x) x[, .(g, v, z)][v > 0L]
-  same(q1, q2)
-  same_total(q1, q2, v)
-  same_total(q1, q2, z)
-  r <- check(q1, s, seed = 1L)
+  proof_same(q1, q2)
+  proof_same_total(q1, q2, v)
+  proof_same_total(q1, q2, z)
+  r <- proof_check(q1, s, seed = 1L)
   expect_identical(
     unname(r$status),
     c("proven", "proven", "proven")
@@ -326,9 +326,9 @@ test_that("a rewrite that is not equivalent is false, and zutable gives differen
   s <- same_schema()
   q1 <- function(x) x[v > 0L, .(g, v)]
   q3 <- function(x) x[v >= 0L, .(g, v)]
-  same(q1, q3)
-  same_total(q1, q3, v)
-  r <- check(q1, s, seed = 20261211L)
+  proof_same(q1, q3)
+  proof_same_total(q1, q3, v)
+  r <- proof_check(q1, s, seed = 20261211L)
   expect_identical(unname(r$status), c("false", "false"))
   for (k in 1:2) {
     cl <- r$claims[[k]]
@@ -355,7 +355,7 @@ test_that("a rewrite that is not equivalent is false, and zutable gives differen
   }
 })
 
-test_that("same() of two joins compares their pairs (Lean)", {
+test_that("proof_same() of two joins compares their pairs (Lean)", {
   local_check_env()
   s <- list(
     x = zutable::schema(g = string, v = int32),
@@ -366,8 +366,8 @@ test_that("same() of two joins compares their pairs (Lean)", {
   left <- function(x, y) {
     zutable::join(x[!is.na(v)], y, on = .(g == h), how = "left")[!is.na(v)]
   }
-  same(inner, left)
-  r <- check(inner, s, seed = 20261211L)
+  proof_same(inner, left)
+  r <- proof_check(inner, s, seed = 20261211L)
   expect_identical(unname(r$status), "false")
   ce <- r$claims[[1L]]$counterexample
   expect_named(ce, c("x", "y"))
@@ -380,21 +380,21 @@ test_that("same() of two joins compares their pairs (Lean)", {
   expect_false(same_rows(inner(x, y), left(x, y)))
 })
 
-test_that("same() tells NA from NaN and takes -0 for 0, as identical() does (Lean)", {
+test_that("proof_same() tells NA from NaN and takes -0 for 0, as identical() does (Lean)", {
   local_check_env()
   s <- same_schema()
   # sqrt() has no exact reading, so Plausible decides on Float. -0 + 0 is
   # 0, and sqrt(-0) is -0: identical() takes them as the same.
   roots <- function(x) x[, .(g, r = sqrt(z))]
   shifted <- function(x) x[, .(g, r = sqrt(z + 0))]
-  same(roots, shifted)
-  r <- check(roots, s, tests = 200L, seed = 5L)
+  proof_same(roots, shifted)
+  r <- proof_check(roots, s, tests = 200L, seed = 5L)
   expect_identical(unname(r$status), "tested")
   claims_clear()
   # NaN where zutable's sqrt() has no root, NA in the other: not the same.
   guarded <- function(x) x[, .(g, r = ifelse(z >= 0, sqrt(z), NA_real_))]
-  same(roots, guarded)
-  r <- check(roots, s, tests = 200L, seed = 5L)
+  proof_same(roots, guarded)
+  r <- proof_check(roots, s, tests = 200L, seed = 5L)
   expect_identical(unname(r$status), "false")
   ce <- r$claims[[1L]]$counterexample
   expect_identical(
@@ -407,7 +407,7 @@ test_that("same() tells NA from NaN and takes -0 for 0, as identical() does (Lea
   expect_true(any(is.nan(a) & is.na(b) & !is.nan(b)))
 })
 
-# Value errors (zuproof#26): same(q1, q2) means q2 gives a result wherever q1
+# Value errors (zuproof#26): proof_same(q1, q2) means q2 gives a result wherever q1
 # does, with the same rows. The oracle of a false one is zutable: run on
 # the counterexample, it gives q1 a result and raises in q2.
 
@@ -417,9 +417,9 @@ test_that("a rewrite that newly raises an int32 error is false, and zutable rais
   q1 <- function(x) x[, .(g, v)]
   # The same values on the exact model, but v + 2147483647L overflows.
   shifted <- function(x) x[, .(g, v = (v + 2147483647L) - 2147483647L)]
-  same(q1, shifted)
-  same_total(q1, shifted, v)
-  r <- check(q1, s, seed = 20261211L)
+  proof_same(q1, shifted)
+  proof_same_total(q1, shifted, v)
+  r <- proof_check(q1, s, seed = 20261211L)
   expect_identical(unname(r$status), c("false", "false"))
   for (cl in r$claims) {
     expect_true(cl$replay$violated)
@@ -441,8 +441,8 @@ test_that("a rewrite that newly raises an int32 error is false, and zutable rais
   # (v + 2147483647) - 2147483647 = v on Option Int, and no table is a
   # counterexample.
   claims_clear()
-  same(shifted, q1)
-  r <- check(shifted, s, seed = 20261211L)
+  proof_same(shifted, q1)
+  r <- proof_check(shifted, s, seed = 20261211L)
   expect_identical(unname(r$status), "tested")
 })
 
@@ -454,8 +454,8 @@ test_that("the same rows on every input are not proven when q2 newly raises (Lea
   # proves, but computing w overflows. Without the isOk conjunct tier 1
   # proved this claim.
   dropped <- function(x) x[, .(g, v, w = v + 2147483647L)][, .(g, v)]
-  same(kept, dropped)
-  r <- check(kept, s, seed = 1L)
+  proof_same(kept, dropped)
+  r <- proof_check(kept, s, seed = 1L)
   expect_identical(unname(r$status), "false")
   expect_identical(r$claims[[1L]]$replay$raised, "dropped")
   proof <- vapply(r$log, function(l) endsWith(l$args[[2L]], ".Proof1"), NA)
@@ -472,8 +472,8 @@ test_that("a join with multiple = \"error\" for \"all\" is false, and zutable ra
   one_pair <- function(x, y) {
     zutable::join(x, y, on = .(g == h), multiple = "error")
   }
-  same(all_pairs, one_pair)
-  r <- check(all_pairs, s, seed = 20261211L)
+  proof_same(all_pairs, one_pair)
+  r <- proof_check(all_pairs, s, seed = 20261211L)
   expect_identical(unname(r$status), "false")
   cl <- r$claims[[1L]]
   expect_true(cl$replay$violated)
@@ -492,9 +492,9 @@ test_that("a rewrite whose checks cannot newly fail is still proven (Lean, #26)"
   # fewer rows than q1 does.
   late <- function(x) x[, .(g, w = v + 1L)][g == "a"]
   early <- function(x) x[g == "a", .(g, w = v + 1L)]
-  same(late, early)
-  same_total(late, early, w)
-  r <- check(late, s, seed = 1L)
+  proof_same(late, early)
+  proof_same_total(late, early, w)
+  r <- proof_check(late, s, seed = 1L)
   expect_identical(unname(r$status), c("proven", "proven"))
   for (cl in r$claims) {
     expect_identical(axioms_beyond_lean(cl$axioms), character())
@@ -513,8 +513,8 @@ test_that("on the exact reading, the conjunct is proven on Float (Lean, #26)", {
   # v + 1L on the same rows.
   doubled <- function(x) x[, .(g, w = z * 2, n = v + 1L)]
   added <- function(x) x[, .(g, w = z + z, n = v + 1L)]
-  same(doubled, added)
-  r <- check(doubled, s, seed = 1L)
+  proof_same(doubled, added)
+  r <- proof_check(doubled, s, seed = 1L)
   expect_identical(unname(r$status), "proven")
   cl <- r$claims[[1L]]
   expect_identical(cl$reading, "exact")

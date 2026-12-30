@@ -3,9 +3,30 @@
 ## Proofs, joined from zuproof
 
 zuproof 0.1.0 merged into zutable (#141), which now holds its translator,
-claims, checks and Lean library. Its functions keep their zuproof names
-for now; the `proof_` prefix comes with #142. The entries below are
-zuproof 0.1.0's.
+claims, checks and Lean library. The entries under the headings below
+are zuproof 0.1.0's, in its names; in zutable these are (#142):
+
+* `claim()`, `assume()`, `check()`, `same()` and `same_total()` are
+  `proof_claim()`, `proof_assume()`, `proof_check()`, `proof_same()` and
+  `proof_same_total()`. `lean_source()`, `lean_as()`, `install_elan()` and
+  `uninstall_elan()` keep their names. The old names are gone, with no
+  deprecation.
+* Errors are `zutable_proof_<kind>_error`, then `zutable_proof_error` and
+  `zutable_error`, where zuproof's were `zuproof_<kind>_error` and
+  `zuproof_error`. The S3 classes are `zutable_proof_claim`,
+  `zutable_proof_report`, `zutable_proof_lean_source` and
+  `zutable_proof_lean_as`.
+* The options `zuproof.elan_home` and `zuproof.lean_path` are
+  `zutable.elan_home` and `zutable.lean_path`, and the environment
+  variables `ZUPROOF_ELAN_HOME`, `ZUPROOF_LEAN_PATH` and
+  `ZUPROOF_LEAN_REQUIRED` are `ZUTABLE_ELAN_HOME`, `ZUTABLE_LEAN_PATH` and
+  `ZUTABLE_LEAN_REQUIRED`.
+* The cache, where `install_elan()` puts elan and `proof_check()` builds
+  its Lean projects, is `proof` under `tools::R_user_dir("zutable",
+  "cache")`. An elan that zuproof's `install_elan()` installed is not found
+  there: install it again with `install_elan()`, and remove the old one,
+  with zuproof's projects, by deleting `tools::R_user_dir("zuproof",
+  "cache")`.
 
 zuproof translates a `zutable` query into Lean 4 and checks the
 properties you claim about its result there.

@@ -93,7 +93,7 @@ test_that("kernel_read() refuses an answer it cannot read, with a Lean error", {
   for (k in seq_along(bad)) {
     cnd <- expect_error(
       kernel_read(bad[[k]], tags, kinds),
-      class = "zuproof_lean_error",
+      class = "zutable_proof_lean_error",
       label = k
     )
     expect_identical(cnd$output, bad[[k]], label = k)

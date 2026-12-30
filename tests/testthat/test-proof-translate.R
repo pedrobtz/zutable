@@ -15,7 +15,7 @@ test_that("lean_source() needs no Lean toolchain (D9)", {
   withr::local_envvar(PATH = "")
   expect_identical(Sys.which("lake"), c(lake = ""))
   src <- translate_source("aggregate_by")
-  expect_s3_class(src, "zuproof_lean_source")
+  expect_s3_class(src, "zutable_proof_lean_source")
   expect_type(src, "character")
   expect_length(src, 1L)
   expect_match(src, "namespace aggregate_by\n", fixed = TRUE)
@@ -75,14 +75,14 @@ test_that("a query named after a namespace Lean already has is refused (#41)", {
     sym <- as.name(name)
     for (e in list(
       bquote(lean_source(.(sym), s)),
-      bquote(claim(.(sym), "d", all(n > 0L))),
-      bquote(assume(.(sym), all(n > 0L))),
-      bquote(same(.(sym), q)),
-      bquote(check(.(sym), s))
+      bquote(proof_claim(.(sym), "d", all(n > 0L))),
+      bquote(proof_assume(.(sym), all(n > 0L))),
+      bquote(proof_same(.(sym), q)),
+      bquote(proof_check(.(sym), s))
     )) {
       cnd <- expect_error(
         eval(e),
-        class = "zuproof_unsupported_error",
+        class = "zutable_proof_unsupported_error",
         label = deparse(e)
       )
       expect_identical(cnd$kind, "name", label = deparse(e))
@@ -91,7 +91,7 @@ test_that("a query named after a namespace Lean already has is refused (#41)", {
   }
   expect_identical(ls(claims_registry), character())
   # The same names inside the query's namespace, or nested under another
-  # query's for same(), are its own: they are not refused.
+  # query's for proof_same(), are its own: they are not refused.
   Row <- q
   expect_match(lean_source(Row, s), "namespace Row\n")
   # Nor is a root that holds only what Lean generates for a definition
@@ -99,7 +99,7 @@ test_that("a query named after a namespace Lean already has is refused (#41)", {
   inline <- q
   expect_match(lean_source(inline, s), "namespace inline\n")
   q2 <- q
-  expect_silent(same(q2, StateT))
+  expect_silent(proof_same(q2, StateT))
 })
 
 test_that("lean_source() takes a schema or a list of them by argument", {
@@ -111,7 +111,7 @@ test_that("lean_source() takes a schema or a list of them by argument", {
 test_that("lean_source() refuses a query that is not a function", {
   s <- translate_schemas()$core
   for (q in list(NA, NULL, character(), "function(x) x", 1L, sum)) {
-    expect_error(lean_source(q, s), class = "zuproof_type_error")
+    expect_error(lean_source(q, s), class = "zutable_proof_type_error")
   }
 })
 
@@ -119,7 +119,7 @@ test_that("lean_source() refuses a schema that is not one", {
   q <- function(x) x[f]
   bad <- list(NA, NULL, list(), list(1), "x", 1L, data.frame(a = 1))
   for (s in bad) {
-    expect_error(lean_source(q, s), class = "zuproof_type_error")
+    expect_error(lean_source(q, s), class = "zutable_proof_type_error")
   }
   # The rest is zt_plan()'s: the names of a list of schemas.
   s <- translate_schemas()$core
@@ -166,7 +166,7 @@ test_that("an r() node in a sort key is refused, naming it", {
   s <- translate_schemas()$steps
   cnd <- expect_error(
     lean_source(function(x) x[order = r(nchar(g), int32)], s),
-    class = "zuproof_unsupported_error"
+    class = "zutable_proof_unsupported_error"
   )
   expect_identical(cnd$kind, "r")
   expect_match(conditionMessage(cnd), "r(nchar(g), int32)", fixed = TRUE)
@@ -175,7 +175,7 @@ test_that("an r() node in a sort key is refused, naming it", {
 test_that("a malformed distinct, sort, limit or join is refused", {
   s <- translate_schemas()$pairs
   refused <- function(p) {
-    expect_error(lean_translate(p, "q"), class = "zuproof_plan_error")
+    expect_error(lean_translate(p, "q"), class = "zutable_proof_plan_error")
   }
   p <- zutable::zt_plan(function(x) x[limit = 2], s$x)
   expect_no_error(lean_translate(p, "q"))
@@ -241,7 +241,7 @@ test_that("a window is refused, naming its kind", {
   s <- translate_schemas()$core
   cnd <- expect_error(
     lean_source(function(x) x[, .(w = over(sum(v), by = g))], s),
-    class = "zuproof_unsupported_error"
+    class = "zutable_proof_unsupported_error"
   )
   expect_identical(cnd$kind, "window")
 })
@@ -373,7 +373,7 @@ test_that("an r() node Lean does not model is refused where no column holds it",
   for (name in names(refused)) {
     cnd <- expect_error(
       lean_source(refused[[name]], s),
-      class = "zuproof_unsupported_error",
+      class = "zutable_proof_unsupported_error",
       label = name
     )
     expect_identical(cnd$kind, "r", label = name)
@@ -428,7 +428,7 @@ test_that("a call, cast, unit or type outside the model is refused, naming it", 
   for (i in seq_along(refused)) {
     cnd <- expect_error(
       lean_source(refused[[i]], s),
-      class = "zuproof_unsupported_error"
+      class = "zutable_proof_unsupported_error"
     )
     expect_identical(cnd$kind, "call")
     expect_identical(cnd$fn, names(refused)[[i]])
@@ -456,7 +456,7 @@ test_that("a column of a type outside the model is refused; a float64 key is not
   s <- zutable::schema(g = string, ts = timestamp("s", "UTC"))
   cnd <- expect_error(
     lean_source(function(x) x[, .(g)], s),
-    class = "zuproof_unsupported_error"
+    class = "zutable_proof_unsupported_error"
   )
   expect_identical(cnd$type, "timestamp")
   expect_match(conditionMessage(cnd), "column `ts` of node 1", fixed = TRUE)
@@ -511,7 +511,7 @@ test_that("the exact reading refuses sqrt, exp, log, ^ and non-finite constants 
   for (fn in names(refused)) {
     tr <- lean_translate(zutable::zt_plan(refused[[fn]], s), "q")
     cnd <- tr$exact_refusal
-    expect_s3_class(cnd, "zuproof_unsupported_error")
+    expect_s3_class(cnd, "zutable_proof_unsupported_error")
     expect_identical(cnd$kind, "exact", label = fn)
     if (fn %in% c("Inf", "NaN")) {
       expect_identical(
@@ -582,7 +582,7 @@ test_that("a float64 constant reads exactly as a rational", {
   expect_identical(lean_rat(-0), "(0 : Rat)")
   expect_identical(lean_rat(-2.5), "((-5 : Rat) / 2 ^ 1)")
   for (v in c(NaN, Inf, -Inf, NA_real_)) {
-    expect_error(lean_rat(v), class = "zuproof_unsupported_error")
+    expect_error(lean_rat(v), class = "zutable_proof_unsupported_error")
   }
 })
 
@@ -593,7 +593,7 @@ test_that("%in% of a set with NA is refused", {
   p$nodes[[2L]]$exprs$r$args[[2L]]$value <- c(1L, NA)
   cnd <- expect_error(
     lean_translate(p, "q"),
-    class = "zuproof_unsupported_error"
+    class = "zutable_proof_unsupported_error"
   )
   expect_identical(cnd$fn, "%in%")
 })
@@ -605,34 +605,34 @@ test_that("a plan of another version, or malformed, is refused", {
   for (v in list(2L, 0L, 1, "1", NULL, NA_integer_, c(1L, 1L))) {
     bad <- p
     bad["version"] <- list(v)
-    cnd <- expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+    cnd <- expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
     expect_identical(cnd$version, v)
   }
-  expect_error(lean_translate(list(), "q"), class = "zuproof_plan_error")
-  expect_error(lean_translate(NULL, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(list(), "q"), class = "zutable_proof_plan_error")
+  expect_error(lean_translate(NULL, "q"), class = "zutable_proof_plan_error")
   bad <- p
   bad$nodes <- list()
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
   bad <- p
   bad$nodes[[2L]]$kind <- "pivot"
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
   bad <- p
   bad$nodes[[2L]]$id <- 7L
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
   bad <- p
   bad$nodes[[2L]]$inputs <- 2L
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
   bad <- p
   bad$nodes[[2L]]$predicate$kind <- "lambda"
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
   bad <- p
   bad$nodes[[2L]]$predicate$name <- "nope"
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
   # An aggregate read on a row, a column outside an aggregate that is no
   # key.
   bad <- p
   bad$nodes[[2L]]$predicate <- p$nodes[[3L]]$aggregates$n
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
   bad <- p
   bad$nodes[[3L]]$aggregates$n <- list(
     kind = "column",
@@ -642,7 +642,7 @@ test_that("a plan of another version, or malformed, is refused", {
     nullable = TRUE
   )
   bad$nodes[[3L]]$schema$n$type$id <- "int32"
-  expect_error(lean_translate(bad, "q"), class = "zuproof_plan_error")
+  expect_error(lean_translate(bad, "q"), class = "zutable_proof_plan_error")
 })
 
 test_that("lean_translate() lists the vocabulary entries a plan calls", {
@@ -693,11 +693,11 @@ test_that("each name is a Lean identifier, in guillemets where it must be", {
   expect_identical(Encoding(latin), "latin1")
   expect_identical(lean_ident(latin, "c"), lean_ident("\u00e9", "c"))
   for (x in c("", "a\u00bbb", "a\u00abb", "a\nb", "a\tb", "\u0085")) {
-    expect_error(lean_ident(x, "c"), class = "zuproof_unsupported_error")
+    expect_error(lean_ident(x, "c"), class = "zutable_proof_unsupported_error")
   }
   bytes <- "a\xe9"
   Encoding(bytes) <- "bytes"
-  expect_error(lean_ident(bytes, "c"), class = "zuproof_unsupported_error")
+  expect_error(lean_ident(bytes, "c"), class = "zutable_proof_unsupported_error")
 })
 
 test_that("a field Lean reserves in a structure takes primes until it is free", {
@@ -718,11 +718,11 @@ test_that("int32, bool and date values are written exactly", {
   expect_identical(lean_value(0L, "int32"), "0")
   expect_identical(lean_value(5, "int32"), "5")
   for (x in list(2147483648, -2147483648, 1.5, Inf, NaN, "1", TRUE)) {
-    expect_error(lean_value(x, "int32"), class = "zuproof_plan_error")
+    expect_error(lean_value(x, "int32"), class = "zutable_proof_plan_error")
   }
   expect_identical(lean_value(TRUE, "bool"), "true")
   expect_identical(lean_value(FALSE, "bool"), "false")
-  expect_error(lean_value(1L, "bool"), class = "zuproof_plan_error")
+  expect_error(lean_value(1L, "bool"), class = "zutable_proof_plan_error")
   expect_identical(
     lean_value(as.Date("1969-12-31"), "date"),
     "(ZuProof.Date.mk (-1))"
@@ -743,7 +743,7 @@ test_that("int32, bool and date values are written exactly", {
     structure(1.5, class = "Date"),
     structure(Inf, class = "Date")
   )) {
-    expect_error(lean_value(d, "date"), class = "zuproof_unsupported_error")
+    expect_error(lean_value(d, "date"), class = "zutable_proof_unsupported_error")
   }
   # zutable's dates, 2^31 - 2 days either side of the epoch (zuproof#36).
   expect_identical(
@@ -757,10 +757,10 @@ test_that("int32, bool and date values are written exactly", {
   for (d in c(2147483647, -2147483647)) {
     expect_error(
       lean_value(structure(d, class = "Date"), "date"),
-      class = "zuproof_plan_error"
+      class = "zutable_proof_plan_error"
     )
   }
-  expect_error(lean_value(1L, "timestamp"), class = "zuproof_unsupported_error")
+  expect_error(lean_value(1L, "timestamp"), class = "zutable_proof_unsupported_error")
   expect_identical(lean_option(NA_integer_, "int32"), "(none : Option Int)")
   expect_identical(lean_option(NA, "bool"), "(none : Option Bool)")
   expect_identical(lean_option(-3L, "int32"), "(some (-3) : Option Int)")
@@ -822,13 +822,13 @@ test_that("strings are written as ASCII Lean literals, whatever their encoding",
   expect_identical(lean_string(latin), lean_string("caf\u00e9"))
   bytes <- "caf\xe9"
   Encoding(bytes) <- "bytes"
-  expect_error(lean_string(bytes), class = "zuproof_unsupported_error")
-  expect_error(lean_string("\xff\xfe"), class = "zuproof_unsupported_error")
+  expect_error(lean_string(bytes), class = "zutable_proof_unsupported_error")
+  expect_error(lean_string("\xff\xfe"), class = "zutable_proof_unsupported_error")
   # The same bytes marked UTF-8, refused in any locale; R before 4.3.0
   # rewrote them as "<ff><fe>" in enc2utf8() (#148).
   invalid <- rawToChar(as.raw(c(0xff, 0xfe)))
   Encoding(invalid) <- "UTF-8"
-  expect_error(lean_string(invalid), class = "zuproof_unsupported_error")
+  expect_error(lean_string(invalid), class = "zutable_proof_unsupported_error")
 })
 
 test_that("the Lean source is the same in any locale and under any options", {

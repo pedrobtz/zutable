@@ -18,22 +18,22 @@ installed before.}
 \code{uninstall_elan()}: whether there was one to remove, invisibly.
 }
 \description{
-\code{\link[=check]{check()}} needs \code{lake}, Lean's build tool, which elan, Lean's toolchain
+\code{\link[=proof_check]{proof_check()}} needs \code{lake}, Lean's build tool, which elan, Lean's toolchain
 manager, installs. \code{install_elan()} installs elan and the Lean release
-zuproof's model needs into zuproof's cache directory,
-\code{tools::R_user_dir("zuproof", "cache")}, and nowhere else: it does not
+the Lean model needs into zuproof's cache directory,
+\code{proof} under \code{tools::R_user_dir("zutable", "cache")}, and nowhere else: it does not
 touch your shell profile or \code{PATH}. \code{uninstall_elan()} removes it again.
 }
 \details{
 Nothing in zuproof installs a toolchain unless you call
 \code{install_elan()}. Without one, \code{\link[=lean_source]{lean_source()}} still works.
 }
-\section{Where check() finds Lean}{
+\section{Where proof_check() finds Lean}{
 
-\code{\link[=check]{check()}} uses the first \code{lake} it finds, in this order:
+\code{\link[=proof_check]{proof_check()}} uses the first \code{lake} it finds, in this order:
 \enumerate{
-\item the \code{bin} directory of the option \code{zuproof.elan_home}, or of the
-environment variable \code{ZUPROOF_ELAN_HOME};
+\item the \code{bin} directory of the option \code{zutable.elan_home}, or of the
+environment variable \code{ZUTABLE_ELAN_HOME};
 \item the \code{bin} directory of \code{ELAN_HOME}, elan's own setting;
 \item \code{lake} on the \code{PATH};
 \item \verb{~/.elan/bin}, where elan installs by default and which a GUI session

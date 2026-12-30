@@ -1,7 +1,7 @@
 # User translations for r() nodes (design §5.6, D17 to D19, D21): the three
-# levels, lean_as() and its differential test, check(lean = ), and tier 2
+# levels, lean_as() and its differential test, proof_check(lean = ), and tier 2
 # in R for a query with an r() node Lean does not model. The tests marked
-# Lean run check() or Lean and need a toolchain; the others do not.
+# Lean run proof_check() or Lean and need a toolchain; the others do not.
 
 # lean_as() --------------------------------------------------------------------
 
@@ -9,7 +9,7 @@ test_that("lean_as() records a translation by the function's name, a repeat repl
   withr::defer(lean_as_clear())
   absolute <- function(x) abs(x)
   rec <- lean_as(absolute, "Fixture.absolute", type = float64(float64))
-  expect_s3_class(rec, "zuproof_lean_as")
+  expect_s3_class(rec, "zutable_proof_lean_as")
   expect_identical(rec$fn, "absolute")
   expect_identical(rec$definition, "Fixture.absolute")
   expect_identical(rec$args, "float64")
@@ -36,12 +36,12 @@ test_that("lean_as() refuses what is not a function, a Lean name or a signature"
   f <- function(x) x
   expect_error(
     lean_as(function(x) x, "A.b", float64(float64)),
-    class = "zuproof_type_error"
+    class = "zutable_proof_type_error"
   )
   notfun <- 1
   expect_error(
     lean_as(notfun, "A.b", float64(float64)),
-    class = "zuproof_type_error"
+    class = "zutable_proof_type_error"
   )
   bad_names <- list(
     NA_character_,
@@ -64,7 +64,7 @@ test_that("lean_as() refuses what is not a function, a Lean name or a signature"
     "A._.b"
   )
   for (b in bad_names) {
-    expect_error(lean_as(f, b, float64(float64)), class = "zuproof_type_error")
+    expect_error(lean_as(f, b, float64(float64)), class = "zutable_proof_type_error")
   }
   bad_types <- list(
     quote(float64),
@@ -78,7 +78,7 @@ test_that("lean_as() refuses what is not a function, a Lean name or a signature"
   for (b in bad_types) {
     expect_error(
       eval(bquote(lean_as(f, "A.b", type = .(b)))),
-      class = "zuproof_type_error",
+      class = "zutable_proof_type_error",
       label = deparse(b)
     )
   }
@@ -137,7 +137,7 @@ test_that("an r() node is level 2 under lean_as(), 3 for a vocabulary body, else
   q <- function(t) t[, .(a = r(`%%`(e1 = y, e2 = x), float64))]
   expect_error(
     lean_translate(zutable::zt_plan(q, s), "q", env = environment()),
-    class = "zuproof_type_error"
+    class = "zutable_proof_type_error"
   )
 })
 
@@ -155,7 +155,7 @@ test_that("a lean_as() function called on other than its signature's columns is 
   for (q in refused) {
     expect_error(
       lean_translate(zutable::zt_plan(q, s), "q", env = environment()),
-      class = "zuproof_type_error"
+      class = "zutable_proof_type_error"
     )
   }
 })
@@ -222,7 +222,7 @@ test_that("an R error is reported on its input among the first 100, past them on
     )
     cnd <- expect_error(
       diff_check(rec, tab),
-      class = "zuproof_translation_error"
+      class = "zutable_proof_translation_error"
     )
     expect_identical(cnd$reason, "R error", label = k)
     if (k <= 100L) {
@@ -258,7 +258,7 @@ test_that("Lean giving no value where R gives one differs; an R error on the inp
   plus <- function(x) suppressWarnings(x + 1L)
   cnd <- expect_error(
     diff_check(rec(plus), tab),
-    class = "zuproof_translation_error"
+    class = "zutable_proof_translation_error"
   )
   expect_identical(cnd$reason, "differs")
   expect_identical(cnd$input, list(a1 = 2147483647L))
@@ -273,7 +273,7 @@ test_that("Lean giving no value where R gives one differs; an R error on the inp
   tab <- data.frame(a1 = c(1L, 2L, 3L), out = c(1L, 2L, 3L), fail = FALSE)
   cnd <- expect_error(
     diff_check(rec(first), tab),
-    class = "zuproof_translation_error"
+    class = "zutable_proof_translation_error"
   )
   expect_identical(cnd$reason, "not row-wise")
   expect_null(cnd$input)
@@ -337,12 +337,12 @@ test_that("an error message writes values exactly, the same in any locale and op
   expect_identical(formatted()[-4L], plain[-4L])
 })
 
-# check(lean = ) -----------------------------------------------------------------
+# proof_check(lean = ) -----------------------------------------------------------------
 
-test_that("check() refuses a lean directory that is not one, or modules Lean cannot name", {
+test_that("proof_check() refuses a lean directory that is not one, or modules Lean cannot name", {
   s <- zutable::schema(x = float64)
   q <- function(t) t[, .(x)]
-  claim(q, "x", all(is.na(x) | x == x))
+  proof_claim(q, "x", all(is.na(x) | x == x))
   withr::defer(claims_clear())
   file <- withr::local_tempfile()
   writeLines("x", file)
@@ -354,7 +354,7 @@ test_that("check() refuses a lean directory that is not one, or modules Lean can
     file,
     file.path(file, "no")
   )) {
-    expect_error(check(q, s, lean = b), class = "zuproof_type_error")
+    expect_error(proof_check(q, s, lean = b), class = "zutable_proof_type_error")
   }
   for (bad in c(
     "my mod.lean",
@@ -372,8 +372,8 @@ test_that("check() refuses a lean directory that is not one, or modules Lean can
     dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
     writeLines("def x := 1", path)
     expect_error(
-      check(q, s, lean = dir),
-      class = "zuproof_type_error",
+      proof_check(q, s, lean = dir),
+      class = "zutable_proof_type_error",
       label = bad
     )
   }
@@ -394,7 +394,7 @@ test_that("check() refuses a lean directory that is not one, or modules Lean can
 })
 
 test_that("the lakefile adds the user's directory as a library, nothing else changes", {
-  withr::local_options(zuproof.lean_path = "/opt/lean dir")
+  withr::local_options(zutable.lean_path = "/opt/lean dir")
   plain <- lean_lakefile()
   lib <- list(dir = "/home/u/my lean é", roots = c("Fixture", "Risk"))
   with_user <- lean_lakefile(lib)
@@ -410,22 +410,22 @@ test_that("the lakefile adds the user's directory as a library, nothing else cha
 
 # In Lean -----------------------------------------------------------------------
 
-test_that("lean_as(): a difference on one edge input stops check(), with the input and both outputs (Lean)", {
+test_that("lean_as(): a difference on one edge input stops proof_check(), with the input and both outputs (Lean)", {
   local_check_env()
   dir <- local_user_lean()
   withr::defer(lean_as_clear())
   s <- zutable::schema(x = float64)
   ident <- function(x) x
   q <- function(t) t[, .(x, y = r(ident(x), float64))]
-  claim(q, "y is x where x is", all(is.na(x) | !is.na(y)))
+  proof_claim(q, "y is x where x is", all(is.na(x) | !is.na(y)))
   # The same, and then altered on one input, -0 (the exit criterion): the
   # differential test passes, then fails there.
   lean_as(ident, "Fixture.same", type = float64(float64))
-  expect_no_error(check(q, s, tests = 5L, seed = 1L, lean = dir))
+  expect_no_error(proof_check(q, s, tests = 5L, seed = 1L, lean = dir))
   lean_as(ident, "Fixture.sameButZero", type = float64(float64))
   cnd <- expect_error(
-    check(q, s, tests = 5L, seed = 1L, lean = dir),
-    class = "zuproof_translation_error"
+    proof_check(q, s, tests = 5L, seed = 1L, lean = dir),
+    class = "zutable_proof_translation_error"
   )
   expect_identical(cnd$fn, "ident")
   expect_identical(cnd$definition, "Fixture.sameButZero")
@@ -442,10 +442,10 @@ test_that("lean_as(): a difference on one edge input stops check(), with the inp
   nan_na <- function(x) ifelse(is.nan(x), NA_real_, x)
   lean_as(nan_na, "Fixture.same", type = float64(float64))
   q2 <- function(t) t[, .(x, y = r(nan_na(x), float64))]
-  claim(q2, "y is x where x is", all(is.na(x) | !is.na(y)))
+  proof_claim(q2, "y is x where x is", all(is.na(x) | !is.na(y)))
   cnd <- expect_error(
-    check(q2, s, tests = 5L, seed = 1L, lean = dir),
-    class = "zuproof_translation_error"
+    proof_check(q2, s, tests = 5L, seed = 1L, lean = dir),
+    class = "zutable_proof_translation_error"
   )
   expect_true(is.nan(cnd$input$a1))
   expect_identical(cnd$r_output, nan_na(NaN))
@@ -465,10 +465,10 @@ test_that("lean_as(): a difference on one edge input stops check(), with the inp
   }
   lean_as(fussy, "Fixture.same", type = float64(float64))
   q3 <- function(t) t[, .(x, y = r(fussy(x), float64))]
-  claim(q3, "y", all(is.na(x) | !is.na(y)))
+  proof_claim(q3, "y", all(is.na(x) | !is.na(y)))
   cnd <- expect_error(
-    check(q3, s, tests = 5L, seed = 1L, lean = dir),
-    class = "zuproof_translation_error"
+    proof_check(q3, s, tests = 5L, seed = 1L, lean = dir),
+    class = "zutable_proof_translation_error"
   )
   expect_identical(cnd$reason, "R error")
   expect_true(is.nan(cnd$input$a1))
@@ -476,16 +476,16 @@ test_that("lean_as(): a difference on one edge input stops check(), with the inp
   # A definition the directory does not have: Lean cannot evaluate it.
   lean_as(fussy, "Fixture.missing", type = float64(float64))
   cnd <- expect_error(
-    check(q3, s, tests = 5L, seed = 1L, lean = dir),
-    class = "zuproof_translation_error"
+    proof_check(q3, s, tests = 5L, seed = 1L, lean = dir),
+    class = "zutable_proof_translation_error"
   )
   expect_identical(cnd$reason, "lean")
   expect_identical(cnd$definition, "Fixture.missing")
   expect_true(any(grepl("Fixture.missing", cnd$output, fixed = TRUE)))
   # And none at all: a lean_as() node needs `lean`.
   expect_error(
-    check(q3, s, tests = 5L, seed = 1L),
-    class = "zuproof_type_error"
+    proof_check(q3, s, tests = 5L, seed = 1L),
+    class = "zutable_proof_type_error"
   )
 })
 
@@ -509,10 +509,10 @@ test_that("lean_as(): a function that is not row-wise is caught by the reversed 
   }
   lean_as(ordered, "Fixture.same", type = float64(float64))
   q <- function(t) t[, .(y = r(ordered(x), float64))]
-  claim(q, "y", all(is.na(y) | y == y))
+  proof_claim(q, "y", all(is.na(y) | y == y))
   cnd <- expect_error(
-    check(q, s, tests = 5L, seed = 1L, lean = dir),
-    class = "zuproof_translation_error"
+    proof_check(q, s, tests = 5L, seed = 1L, lean = dir),
+    class = "zutable_proof_translation_error"
   )
   expect_identical(cnd$reason, "not row-wise")
   x <- cnd$input$a1
@@ -530,7 +530,7 @@ test_that("a level-3 body is tested too: R's ifelse() differs from zutable's at 
   s <- zutable::schema(x = float64, y = float64)
   gain <- function(x, y) ifelse(y - x > 0, y - x, 0)
   q <- function(t) t[, .(x, y, d = r(gain(x, y), float64))]
-  claim(q, "d", all(is.na(d) | d >= 0))
+  proof_claim(q, "d", all(is.na(d) | d >= 0))
   expect_identical(
     lean_translate(zutable::zt_plan(q, s), "q", env = environment())$rnodes[[
       1L
@@ -538,8 +538,8 @@ test_that("a level-3 body is tested too: R's ifelse() differs from zutable's at 
     3L
   )
   cnd <- expect_error(
-    check(q, s, tests = 5L, seed = 1L),
-    class = "zuproof_translation_error"
+    proof_check(q, s, tests = 5L, seed = 1L),
+    class = "zutable_proof_translation_error"
   )
   expect_identical(cnd$reason, "differs")
   expect_identical(cnd$fn, "gain")
@@ -553,7 +553,7 @@ test_that("a level-3 body is tested too: R's ifelse() differs from zutable's at 
   expect_false(identical(cnd$r_output, cnd$lean_output))
   expect_match(
     conditionMessage(cnd),
-    "whose body zuproof reads as zutable's vocabulary",
+    "whose body zutable reads as zutable's vocabulary",
     fixed = TRUE
   )
   # A body on which R and zutable agree, a comparison: tested, then proven
@@ -561,8 +561,8 @@ test_that("a level-3 body is tested too: R's ifelse() differs from zutable's at 
   si <- zutable::schema(v = int32)
   pos <- function(v) v > 0L
   qp <- function(t) t[r(pos(v), bool), .(v)]
-  claim(qp, "v positive", all(v > 0L))
-  r <- check(qp, si, tests = 5L, seed = 1L)
+  proof_claim(qp, "v positive", all(v > 0L))
+  r <- proof_check(qp, si, tests = 5L, seed = 1L)
   expect_identical(unname(r$status), "proven")
   expect_identical(r$translations[[1L]]$level, 3L)
   expect_identical(r$translations[[1L]]$inputs, 10000L)
@@ -577,8 +577,8 @@ test_that("lean_as(): a matching translation proves the claim, and the report li
   absolute <- function(x) abs(x)
   lean_as(absolute, "Fixture.absolute", type = float64(float64))
   magnitudes <- function(t) t[, .(g, a = r(absolute(x), float64))]
-  claim(magnitudes, "a is never negative", all(is.na(a) | a >= 0))
-  r <- check(magnitudes, s, seed = 1L, lean = dir)
+  proof_claim(magnitudes, "a is never negative", all(is.na(a) | a >= 0))
+  r <- proof_check(magnitudes, s, seed = 1L, lean = dir)
   expect_identical(unname(r$status), "proven")
   cl <- r$claims[[1L]]
   expect_identical(cl$reading, "exact")
@@ -628,8 +628,8 @@ test_that("a proof by the script that rests on an axiom in a lean_as() definitio
   ident <- function(x) x
   lean_as(ident, "Shaky.same", type = int32(int32))
   peaks <- function(t) t[, .(m = max(r(ident(v), int32))), by = g]
-  claim(peaks, "one row per g", !anyDuplicated(g))
-  r <- check(peaks, s, seed = 1L, lean = dir)
+  proof_claim(peaks, "one row per g", !anyDuplicated(g))
+  r <- proof_check(peaks, s, seed = 1L, lean = dir)
   cl <- r$claims[[1L]]
   # The script's proof holds, but rests on Shaky.trust through the
   # definition: not proven, and tested instead (zuproof#59).
@@ -654,7 +654,7 @@ test_that("a proof by the script that rests on an axiom in a lean_as() definitio
   expect_true("import Shaky" %in% query)
 })
 
-test_that("a lean_as() module Lean's kernel does not accept when it checks it again stops check() (#38, D36, Lean)", {
+test_that("a lean_as() module Lean's kernel does not accept when it checks it again stops proof_check() (#38, D36, Lean)", {
   local_check_env()
   withr::defer(lean_as_clear())
   # The definition is honest; beside it, a theorem of False added with the
@@ -681,10 +681,10 @@ test_that("a lean_as() module Lean's kernel does not accept when it checks it ag
   ident <- function(x) x
   lean_as(ident, "Unchecked.same", type = int32(int32))
   peaks <- function(t) t[, .(m = max(r(ident(v), int32))), by = g]
-  claim(peaks, "one row per g", !anyDuplicated(g))
+  proof_claim(peaks, "one row per g", !anyDuplicated(g))
   cnd <- expect_error(
-    check(peaks, s, seed = 1L, lean = dir),
-    class = "zuproof_lean_error"
+    proof_check(peaks, s, seed = 1L, lean = dir),
+    class = "zutable_proof_lean_error"
   )
   expect_match(conditionMessage(cnd), "Unchecked", fixed = TRUE)
 })
@@ -693,8 +693,8 @@ test_that("a level-1 node: a key claim is proven, and the report names the node'
   local_check_env()
   s <- zutable::schema(g = string, v = int32)
   peaks <- function(t) t[, .(m = max(r(cummax(v), int32))), by = g]
-  claim(peaks, "one row per g", !anyDuplicated(g))
-  r <- check(peaks, s, seed = 1L)
+  proof_claim(peaks, "one row per g", !anyDuplicated(g))
+  r <- proof_check(peaks, s, seed = 1L)
   expect_identical(unname(r$status), "proven")
   cl <- r$claims[[1L]]
   oracle <- project_axioms(r, "Proof1", "claim1_holds")
@@ -714,8 +714,8 @@ test_that("D18: a level-1 node is read per column, and tier 2 in R finds the cla
   numbered <- function(t) {
     t[, .(v, i = r(seq_along(v), int32))][, .(n = count()), by = .(v, i)]
   }
-  claim(numbered, "one row per v", !anyDuplicated(v))
-  r <- check(numbered, s, seed = 2L)
+  proof_claim(numbered, "one row per v", !anyDuplicated(v))
+  r <- proof_check(numbered, s, seed = 2L)
   expect_identical(unname(r$status), "false")
   cl <- r$claims[[1L]]
   expect_identical(cl$note, "tested in zutable; r() not modelled")
@@ -747,8 +747,8 @@ test_that("a level-1 node, true claim: tier 2 in R says tested, with its note, n
   local_check_env()
   s <- zutable::schema(v = int32)
   numbered <- function(t) t[, .(v, i = r(seq_along(v), int32))]
-  claim(numbered, "i counts from 1", all(i >= 1L))
-  r <- check(numbered, s, tests = 40L, seed = 3L)
+  proof_claim(numbered, "i counts from 1", all(i >= 1L))
+  r <- proof_check(numbered, s, tests = 40L, seed = 3L)
   expect_identical(unname(r$status), "tested")
   expect_identical(r$claims[[1L]]$note, "tested in zutable; r() not modelled")
   expect_null(r$claims[[1L]]$axioms)
@@ -772,9 +772,9 @@ test_that("an r() node that fails or gives the wrong length leaves the other cla
   local_check_env()
   s <- zutable::schema(v = int32)
   q_short <- function(x) x[, .(w = r(v[-1L], int32))]
-  claim(q_short, "w not NA", all(is.na(w) | w > -100L))
-  claim(q_short, "w positive", all(w > 0L))
-  r <- check(q_short, s, seed = 1L, tests = 30L)
+  proof_claim(q_short, "w not NA", all(is.na(w) | w > -100L))
+  proof_claim(q_short, "w positive", all(w > 0L))
+  r <- proof_check(q_short, s, seed = 1L, tests = 30L)
   # Every claim has its result: none was lost to the error.
   expect_identical(r$status[["w not NA"]], "tested")
   expect_true(r$status[["w positive"]] %in% c("tested", "false"))
@@ -782,13 +782,13 @@ test_that("an r() node that fails or gives the wrong length leaves the other cla
   q_stop <- function(x) {
     x[, .(w = r(if (anyNA(v)) stop("boom") else v, int32))]
   }
-  claim(q_stop, "w not NA", all(is.na(w) | w > -100L))
-  claim(q_stop, "w positive", all(w > 0L))
-  r <- check(q_stop, s, seed = 1L, tests = 30L)
+  proof_claim(q_stop, "w not NA", all(is.na(w) | w > -100L))
+  proof_claim(q_stop, "w positive", all(w > 0L))
+  r <- proof_check(q_stop, s, seed = 1L, tests = 30L)
   expect_identical(r$status[["w not NA"]], "tested")
   expect_identical(r$status[["w positive"]], "false")
   err <- r$claims[[1L]]$r_error
-  expect_s3_class(err, "zuproof_r_error")
+  expect_s3_class(err, "zutable_proof_r_error")
   expect_identical(conditionMessage(err$parent), "boom")
   expect_true(anyNA(err$input$x$v))
   out <- utils::capture.output(print(r))
@@ -878,8 +878,8 @@ test_that("two calls of the same r() code are two axioms: tier 2 in R finds them
   twice <- function(x) x[, .(a = r(flip(v), int32), b = r(flip(v), int32))]
   # Read as one axiom, a and b would be the same column, and the claim
   # proven.
-  claim(twice, "a and b agree", all(is.na(a) | a == b))
-  r <- check(twice, s, seed = 1L, tests = 20L)
+  proof_claim(twice, "a and b agree", all(is.na(a) | a == b))
+  r <- proof_check(twice, s, seed = 1L, tests = 20L)
   expect_identical(unname(r$status), "false")
   cl <- r$claims[[1L]]
   expect_identical(cl$note, "tested in zutable; r() not modelled")
@@ -960,14 +960,14 @@ test_that("the differential test's dates are the dates zutable holds, up to its 
   s <- zutable::schema(d = date)
   known <- function(d) !is.na(d)
   q <- function(t) t[r(known(d), bool), .(d)]
-  claim(q, "d known", all(!is.na(d)))
-  r <- check(q, s, tests = 5L, seed = 1L)
+  proof_claim(q, "d known", all(!is.na(d)))
+  r <- proof_check(q, s, tests = 5L, seed = 1L)
   expect_identical(unname(r$status), "proven")
   expect_identical(r$translations[[1L]]$level, 3L)
   expect_identical(r$translations[[1L]]$inputs, 10000L)
 })
 
-test_that("check(lean = ) leaves the user's directory byte-identical, with a space and é in its path (Lean)", {
+test_that("proof_check(lean = ) leaves the user's directory byte-identical, with a space and é in its path (Lean)", {
   local_check_env()
   dir <- local_user_lean()
   withr::defer(lean_as_clear())
@@ -979,8 +979,8 @@ test_that("check(lean = ) leaves the user's directory byte-identical, with a spa
   absolute <- function(x) abs(x)
   lean_as(absolute, "Fixture.absolute", type = float64(float64))
   magnitudes <- function(t) t[, .(a = max(r(absolute(x), float64))), by = g]
-  claim(magnitudes, "one row per g", !anyDuplicated(g))
-  r <- check(magnitudes, s, seed = 1L, lean = dir)
+  proof_claim(magnitudes, "one row per g", !anyDuplicated(g))
+  r <- proof_check(magnitudes, s, seed = 1L, lean = dir)
   expect_identical(unname(r$status), "proven")
   expect_identical(dir_fingerprint(dir), before)
   # The library is in the project's lakefile, its build output in the
@@ -1050,7 +1050,7 @@ test_that("the report prints tier 2 in R's note, and how each r() node was read"
         q.r1 = "r(seq_along(v), int32), not modelled"
       )
     ),
-    class = "zuproof_report"
+    class = "zutable_proof_report"
   )
   expect_snapshot(print(report))
 })

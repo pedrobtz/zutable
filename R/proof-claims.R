@@ -1,24 +1,24 @@
 # Claims and assumptions (design §5.4, D15): what the user states about a
-# query, recorded by query name until check() reads them.
+# query, recorded by query name until proof_check() reads them.
 
 claims_registry <- new.env(parent = emptyenv())
 
 #' State a property of a query
 #'
-#' `claim()` records a property of the result of the query `q`, which
-#' [check()] states as a Lean theorem and tries to prove. `assume()` records
+#' `proof_claim()` records a property of the result of the query `q`, which
+#' [proof_check()] states as a Lean theorem and tries to prove. `proof_assume()` records
 #' a property of the query's input, which every claim about `q` takes as a
 #' hypothesis.
 #'
 #' Both are recorded under the name `q` is passed by, for the session:
-#' `check(q, ...)` reads the claims recorded under the same name. A claim
+#' `proof_check(q, ...)` reads the claims recorded under the same name. A claim
 #' with the description of an earlier one about the same query replaces it,
 #' and so does an assumption with the same expression, so a script can be
 #' run again.
 #'
 #' @section Claim forms:
 #' A claim is one of these forms, whose arguments are `zutable` expressions
-#' over the columns of the result (for `assume()`, of the input), typed and
+#' over the columns of the result (for `proof_assume()`, of the input), typed and
 #' evaluated by `zutable` as a `select` would evaluate them:
 #'
 #' * `all(p)`: `p` is `TRUE` on every row: not `FALSE`, and not `NA`;
@@ -32,52 +32,52 @@ claims_registry <- new.env(parent = emptyenv())
 #' it can also be evaluated on real data. A row on which `zutable` would
 #' raise a value error evaluating an argument (an `int32` out of range)
 #' makes the claim false. The Lean statement says exactly that, for every
-#' input table of the schema [check()] is given.
+#' input table of the schema [proof_check()] is given.
 #'
 #' An assumption is about the input of a query of one input table:
-#' `assume()` on a query of several, such as a [zutable::join()] of two
-#' tables, is refused with an error of class `zuproof_unsupported_error`.
+#' `proof_assume()` on a query of several, such as a [zutable::join()] of two
+#' tables, is refused with an error of class `zutable_proof_unsupported_error`.
 #'
 #' @section Names:
-#' A bare name in a claim is a column of the result (for `assume()`, of the
+#' A bare name in a claim is a column of the result (for `proof_assume()`, of the
 #' input). A variable of your session is written `..x`, as in `zutable`:
-#' `claim()` and `assume()` read `x` once, when they are called, in the
-#' environment they are called from, and [check()]'s report prints its
+#' `proof_claim()` and `proof_assume()` read `x` once, when they are called, in the
+#' environment they are called from, and [proof_check()]'s report prints its
 #' value under the claim. So a claim means the same in every session, and a
 #' misspelled column is an error rather than a variable. `Inf` and `NaN` are
 #' the numbers.
 #'
-#' Refused, with an error of class `zuproof_claim_error`: any other form,
+#' Refused, with an error of class `zutable_proof_claim_error`: any other form,
 #' an aggregate (`sum()`, `count()`, ...) inside an argument,
 #' `anyDuplicated()` with a second argument, for which `all_unique()` is
-#' the form, a bare name that is not a column (when [check()] types the
+#' the form, a bare name that is not a column (when [proof_check()] types the
 #' claim), and `..x` where there is no variable `x`.
 #'
 #' @param q The query: a function of its input tables, passed by its name,
-#'   as [check()] will be given it.
+#'   as [proof_check()] will be given it.
 #' @param description What the claim says, in words: one string, which
 #'   names the claim in the report, and its statement in Lean,
-#'   `Claim.«description»`, which a proof by hand proves (see [check()]).
+#'   `Claim.«description»`, which a proof by hand proves (see [proof_check()]).
 #'   So it holds no guillemet (`«` or `»`) and no control character, such
 #'   as a newline or a tab: one that does is refused with an error of class
-#'   `zuproof_claim_error`.
-#' @param expr The claim (for `assume()`, the assumption): one of the forms
+#'   `zutable_proof_claim_error`.
+#' @param expr The claim (for `proof_assume()`, the assumption): one of the forms
 #'   above, not evaluated.
 #' @return The recorded claim or assumption, invisibly.
-#' @seealso [check()], which checks the claims.
+#' @seealso [proof_check()], which checks the claims.
 #' @export
 #' @examples
 #' library(zutable)
 #' by_desk <- function(positions) {
 #'   positions[pnl > 0L, .(total = sum(pnl), n = count()), by = desk]
 #' }
-#' claim(by_desk, "one row per desk", !anyDuplicated(desk))
-#' claim(by_desk, "every desk has a position", all(n >= 1L))
-#' assume(by_desk, all(!is.na(desk)))
+#' proof_claim(by_desk, "one row per desk", !anyDuplicated(desk))
+#' proof_claim(by_desk, "every desk has a position", all(n >= 1L))
+#' proof_assume(by_desk, all(!is.na(desk)))
 #' # A variable of the session, read now.
 #' lo <- 0L
-#' claim(by_desk, "totals above the floor", all(total > ..lo))
-claim <- function(q, description, expr) {
+#' proof_claim(by_desk, "totals above the floor", all(total > ..lo))
+proof_claim <- function(q, description, expr) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   claim_check_query(q, call)
@@ -88,7 +88,7 @@ claim <- function(q, description, expr) {
       is.na(description) ||
       !nzchar(description)
   ) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       "`description` is one string that is not empty or NA",
       .call = call
@@ -103,17 +103,17 @@ claim <- function(q, description, expr) {
   invisible(cl)
 }
 
-#' @rdname claim
+#' @rdname proof_claim
 #' @export
-assume <- function(q, expr) {
+proof_assume <- function(q, expr) {
   call <- sys.call()
   name <- query_name(substitute(q), call)
   claim_check_query(q, call)
   lean_check_query_name(name, call)
   if (length(formals(q)) != 1L) {
-    zuproof_abort(
+    zt_proof_abort(
       "unsupported",
-      "assume() is for a query of one input table",
+      "proof_assume() is for a query of one input table",
       kind = "assume",
       .call = call
     )
@@ -126,41 +126,41 @@ assume <- function(q, expr) {
 
 #' State that two queries give the same result
 #'
-#' `same(q1, q2)` claims that the query `q2` gives a result wherever `q1`
+#' `proof_same(q1, q2)` claims that the query `q2` gives a result wherever `q1`
 #' does, and the same rows, in the same order: the same columns, of the
 #' same types, with the same values, compared as [identical()] compares them
 #' (`NA` equal to `NA` and `NaN` to `NaN`, `-0` equal to `0`, `NA` not equal
-#' to `NaN`). `same_total(q1, q2, col)` claims that `q2` gives a result
+#' to `NaN`). `proof_same_total(q1, q2, col)` claims that `q2` gives a result
 #' wherever `q1` does, and the same total of the column `col`: `zutable`'s
 #' `sum(col)` of each result, compared the same way.
 #'
 #' Both are claims about `q1`, recorded under the name it is passed by, as
-#' [claim()] records one: `check(q1, schema)` checks them, on input tables
+#' [proof_claim()] records one: `proof_check(q1, schema)` checks them, on input tables
 #' of that schema, which `q2` takes too. The claim's description is made
 #' from the call, as "same rows as q2" or "same total of col as q2", so a
 #' repeated call replaces the earlier one. `q2` is recorded as it is when
-#' `same()` is called.
+#' `proof_same()` is called.
 #'
 #' Where `zutable` raises an error in `q1` (an `int32` out of range, a
-#' join's `multiple = "error"`), the claim says nothing, as for [claim()].
+#' join's `multiple = "error"`), the claim says nothing, as for [proof_claim()].
 #' Where it raises one in `q2` and not in `q1`, the claim is false: a
 #' rewrite that newly fails is not the same query. The claim goes one way:
-#' that the two are equivalent is `same(q1, q2)` and `same(q2, q1)`. A
+#' that the two are equivalent is `proof_same(q1, q2)` and `proof_same(q2, q1)`. A
 #' counterexample is run through `zutable`, which gives the two queries
 #' different rows (or totals) on it, or raises an error in `q2` where `q1`
 #' gives a result.
 #'
-#' Refused, with an error of class `zuproof_claim_error`: queries that do
-#' not take the same arguments, and, by [check()], for `same()`, queries
-#' whose results have different columns. [check()] refuses an `r()` node in
-#' either query, with an error of class `zuproof_unsupported_error`.
+#' Refused, with an error of class `zutable_proof_claim_error`: queries that do
+#' not take the same arguments, and, by [proof_check()], for `proof_same()`, queries
+#' whose results have different columns. [proof_check()] refuses an `r()` node in
+#' either query, with an error of class `zutable_proof_unsupported_error`.
 #'
 #' @param q1,q2 The queries: functions of the same input tables, each
 #'   passed by its name.
 #' @param col The column whose total is compared: a name, unquoted, or one
 #'   string. A column of both results, of a type `sum()` takes.
 #' @return The recorded claim, invisibly.
-#' @seealso [check()], which checks it; [claim()] for a claim about one
+#' @seealso [proof_check()], which checks it; [proof_claim()] for a claim about one
 #'   query.
 #' @export
 #' @examples
@@ -171,9 +171,9 @@ assume <- function(q, expr) {
 #' by_desk_v2 <- function(positions) {
 #'   positions[, .(desk, pnl)][pnl > 0L, .(total = sum(pnl)), by = desk]
 #' }
-#' same(by_desk, by_desk_v2)
-#' same_total(by_desk, by_desk_v2, total)
-same <- function(q1, q2) {
+#' proof_same(by_desk, by_desk_v2)
+#' proof_same_total(by_desk, by_desk_v2, total)
+proof_same <- function(q1, q2) {
   claim_pair(
     substitute(q1),
     substitute(q2),
@@ -185,16 +185,16 @@ same <- function(q1, q2) {
   )
 }
 
-#' @rdname same
+#' @rdname proof_same
 #' @export
-same_total <- function(q1, q2, col) {
+proof_same_total <- function(q1, q2, col) {
   call <- sys.call()
   col <- substitute(col)
   if (is.symbol(col)) {
     col <- as.character(col)
   }
   if (!is.character(col) || length(col) != 1L || is.na(col) || !nzchar(col)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       "`col` is a column of both results: a name, or one string",
       .call = call
@@ -211,7 +211,7 @@ same_total <- function(q1, q2, col) {
   )
 }
 
-# Records same(q1, q2) (`col` NULL) or same_total(q1, q2, col) as a claim
+# Records proof_same(q1, q2) (`col` NULL) or proof_same_total(q1, q2, col) as a claim
 # about `q1`, of form "same" or "same_total", with the query `other` it
 # compares `q1` with.
 claim_pair <- function(e1, e2, q1, q2, col, call, env) {
@@ -224,7 +224,7 @@ claim_pair <- function(e1, e2, q1, q2, col, call, env) {
   args1 <- names(formals(q1))
   args2 <- names(formals(q2))
   if (!identical(args1, args2)) {
-    zuproof_abort(
+    zt_proof_abort(
       "claim",
       sprintf(
         "`%s` compares queries of the same inputs: %s takes (%s), %s takes (%s)",
@@ -259,16 +259,16 @@ claim_pair <- function(e1, e2, q1, q2, col, call, env) {
       other_name = other,
       col = col
     ),
-    class = "zuproof_claim"
+    class = "zutable_proof_claim"
   )
   claims_store(name, "claims", cl)
   invisible(cl)
 }
 
-# Whether a claim compares two queries: same() or same_total().
+# Whether a claim compares two queries: proof_same() or proof_same_total().
 claim_is_pair <- function(cl) cl$form %in% c("same", "same_total")
 
-# The query whose result is `q`'s total of `col`, as same_total() compares
+# The query whose result is `q`'s total of `col`, as proof_same_total() compares
 # it: `function(<q's arguments>) q(...)[, .(zuproof_total = sum(col))]`.
 claim_total <- function(q, col) {
   env <- new.env(parent = environment(q) %||% globalenv())
@@ -287,7 +287,7 @@ claim_total <- function(q, col) {
   f
 }
 
-# Whether two zutable results are the same rows, as same() means it: the
+# Whether two zutable results are the same rows, as proof_same() means it: the
 # same column names and each column identical(), so NA equals NA and NaN
 # equals NaN, -0 equals 0, and NA is not NaN.
 same_rows <- function(a, b) {
@@ -316,10 +316,10 @@ query_name <- function(expr, call = NULL) {
     expr <- expr[[3L]]
   }
   if (!is.symbol(expr)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       paste(
-        "`q` is a query passed by its name, as in claim(by_desk, ...):",
+        "`q` is a query passed by its name, as in proof_claim(by_desk, ...):",
         "claims are recorded under that name"
       ),
       .call = call
@@ -330,7 +330,7 @@ query_name <- function(expr, call = NULL) {
 
 claim_check_query <- function(q, call) {
   if (!is.function(q) || is.primitive(q)) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       paste(
         "`q` is a query: a function of its input tables, as in",
@@ -363,7 +363,7 @@ claim_new <- function(query, description, expr, env, call) {
         error = function(cnd) NULL
       )
       if (is.null(found)) {
-        zuproof_abort(
+        zt_proof_abort(
           "claim",
           sprintf(
             "the claim `%s` reads `%s`, but `%s` is not a variable here",
@@ -392,7 +392,7 @@ claim_new <- function(query, description, expr, env, call) {
       env = env,
       values = values
     ),
-    class = "zuproof_claim"
+    class = "zutable_proof_claim"
   )
 }
 
@@ -431,7 +431,7 @@ claim_symbols <- function(e) {
 
 # Refuses a bare name of the claim or assumption `cl` that is not one of
 # `columns`, the result's (an input's): zutable would read it as a variable
-# of the session at check() time, and a misspelled column would become a
+# of the session at proof_check() time, and a misspelled column would become a
 # constant (zuproof#61). `..x` names the variable, and `Inf` and `NaN`, which R
 # spells as names, are the numbers.
 claim_check_symbols <- function(cl, columns, what) {
@@ -440,7 +440,7 @@ claim_check_symbols <- function(cl, columns, what) {
     bad <- setdiff(syms, c(columns, "Inf", "NaN"))
     bad <- bad[!(startsWith(bad, "..") & nchar(bad) > 2L)]
     if (length(bad)) {
-      zuproof_abort(
+      zt_proof_abort(
         "claim",
         sprintf(
           paste(
@@ -514,7 +514,7 @@ claim_forms_text <- paste(
 
 claim_form <- function(expr, call = NULL) {
   refuse <- function(msg) {
-    zuproof_abort("claim", msg, claim = claim_text(expr), .call = call)
+    zt_proof_abort("claim", msg, claim = claim_text(expr), .call = call)
   }
   head <- if (is.call(expr) && is.symbol(expr[[1L]])) {
     as.character(expr[[1L]])
@@ -666,9 +666,9 @@ claim_typed <- function(cl, q, schema, plan, target) {
     sch <- schema
   } else {
     if (length(args) != 1L) {
-      zuproof_abort(
+      zt_proof_abort(
         "unsupported",
-        "assume() is for a query of one input table",
+        "proof_assume() is for a query of one input table",
         kind = "assume"
       )
     }
@@ -697,7 +697,7 @@ claim_typed <- function(cl, q, schema, plan, target) {
   if (
     n != length(prefix) + 1L || !identical(nodes[seq_along(prefix)], prefix)
   ) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf(
         "zutable planned the claim `%s` as more than one step after the query",
@@ -707,7 +707,7 @@ claim_typed <- function(cl, q, schema, plan, target) {
   }
   node <- nodes[[n]]
   if (identical(node$kind, "aggregate")) {
-    zuproof_abort(
+    zt_proof_abort(
       "claim",
       sprintf(
         "the claim `%s` aggregates; its arguments are evaluated row by row (design D15)",
@@ -720,7 +720,7 @@ claim_typed <- function(cl, q, schema, plan, target) {
     !identical(node$kind, "project") ||
       !identical(names(node$exprs), claim_columns(cl))
   ) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf(
         "zutable planned the claim `%s` as a `%s` step",
@@ -737,7 +737,7 @@ claim_typed <- function(cl, q, schema, plan, target) {
 # list(prop, entries), where prop is the Prop. A float64 key compares as
 # zutable groups it: on Float by `Zt.key64` (NaN with NaN, -0 with 0), on
 # the exact reading as a Rat. On the exact reading, a call only Float has
-# is refused with a `zuproof_unsupported_error` of kind "exact".
+# is refused with a `zutable_proof_unsupported_error` of kind "exact".
 claim_lean_form <- function(cl, typed, row, res, reading = "float") {
   st <- new.env(parent = emptyenv())
   st$entries <- list()
@@ -746,7 +746,7 @@ claim_lean_form <- function(cl, typed, row, res, reading = "float") {
   ctx <- lean_row_ctx(row, typed$node$id)
   types <- vapply(typed$exprs, lean_type_of, "")
   if (cl$form %in% c("all", "any") && !identical(types[[1L]], "bool")) {
-    zuproof_abort(
+    zt_proof_abort(
       "claim",
       sprintf(
         "%s() in the claim `%s` takes a condition, and zutable types it as %s",
@@ -800,7 +800,7 @@ claim_lean_form <- function(cl, typed, row, res, reading = "float") {
 claim_exact_form <- function(cl, typed, row, res) {
   tryCatch(
     list(prop = claim_lean_form(cl, typed, row, res, "exact")$prop),
-    zuproof_unsupported_error = function(cnd) {
+    zutable_proof_unsupported_error = function(cnd) {
       if (!identical(cnd$kind, "exact")) {
         stop(cnd)
       }
@@ -845,9 +845,9 @@ claim_uses_float64 <- function(typed) {
 #   reading, or NULL;
 # - exact: the exact reading's params and hyps, or NULL;
 # - float64: whether a claim or assumption computes a float64, which
-#   check() gives an exact reading when the query has none.
+#   proof_check() gives an exact reading when the query has none.
 #
-# `sides` gives, per claim, the two queries of a same() or same_total()
+# `sides` gives, per claim, the two queries of a proof_same() or proof_same_total()
 # claim (check_sides()), and NULL for the others.
 claims_lean <- function(
   q,
@@ -1000,7 +1000,7 @@ claims_lean <- function(
   )
 }
 
-# The Lean pieces of a same() or same_total() claim `cl` (design §5.4) on
+# The Lean pieces of a proof_same() or proof_same_total() claim `cl` (design §5.4) on
 # its two queries `sd` (check_sides()), as claims_lean() lists them, with
 # `concl` the conclusion of its statement about the rows. The form says the
 # two results are the same rows: each row as a list of `ZuProof.Key`, a
@@ -1087,11 +1087,11 @@ pair_struct <- function(x, row) {
   if (isTRUE(row$shared)) row$struct else paste0(x$prefix, row$struct)
 }
 
-# same() compares results of the same columns, of the same types.
+# proof_same() compares results of the same columns, of the same types.
 pair_columns <- function(cl, sd, rows) {
   cols <- lapply(rows, function(r) paste(names(r$types), r$types))
   if (!identical(cols[[1L]], cols[[2L]])) {
-    zuproof_abort(
+    zt_proof_abort(
       "claim",
       sprintf(
         paste(
@@ -1159,9 +1159,9 @@ claim_eval <- function(cl, x) {
 }
 
 #' @export
-print.zuproof_claim <- function(x, ...) {
+print.zutable_proof_claim <- function(x, ...) {
   cat(sprintf(
-    "<zuproof claim about `%s`> %s: %s\n",
+    "<zutable proof claim about `%s`> %s: %s\n",
     x$query,
     x$description,
     x$text

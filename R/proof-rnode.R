@@ -44,11 +44,11 @@ r_code <- function(expr) {
 r_resolve <- function(e, env, col_types, node) {
   type <- e$type$id
   if (!is.character(e$columns) && !is.null(e$columns)) {
-    zuproof_abort("plan", sprintf("node %d has a malformed r()", node))
+    zt_proof_abort("plan", sprintf("node %d has a malformed r()", node))
   }
   columns <- as.character(e$columns)
   if (!all(columns %in% names(col_types))) {
-    zuproof_abort(
+    zt_proof_abort(
       "plan",
       sprintf("node %d's r() reads a column its input does not have", node)
     )
@@ -139,7 +139,7 @@ r_call_columns <- function(call, f, col_types) {
 # arguments must be the signature's columns.
 r_translated <- function(base, rec, call, col_types, node) {
   refuse <- function(why) {
-    zuproof_abort(
+    zt_proof_abort(
       "type",
       sprintf(
         paste(
@@ -374,11 +374,11 @@ lean_r <- function(e, ctx, st) {
 }
 
 lean_r_refuse <- function(e, ctx, where) {
-  zuproof_abort(
+  zt_proof_abort(
     "unsupported",
     sprintf(
       paste(
-        "node %d calls R, r(%s, %s), %s; zuproof reads an r() node it does",
+        "node %d calls R, r(%s, %s), %s; zutable reads an r() node it does",
         "not translate as a function of whole columns (design D18)"
       ),
       ctx$node,
@@ -458,7 +458,7 @@ lean_r_declare <- function(st, rec, index = NULL) {
     st$rdecls <- c(
       st$rdecls,
       sprintf(
-        "/-- `%s`: R code zuproof does not model, a function of the whole columns",
+        "/-- `%s`: R code zutable does not model, a function of the whole columns",
         lean_comment(rec$text)
       ),
       if (is.null(index)) {

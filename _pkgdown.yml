@@ -35,9 +35,9 @@ reference:
       (joined from zuproof).
     contents:
       - lean_source
-      - claim
-      - same
-      - check
+      - proof_claim
+      - proof_same
+      - proof_check
       - lean_as
       - install_elan
 

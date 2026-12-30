@@ -14,7 +14,7 @@ brackets, as \code{\link[=zt_plan]{zt_plan()}} takes it.}
 or a list of schemas named by the query's arguments.}
 }
 \value{
-The Lean file, a string of class \code{zuproof_lean_source} that
+The Lean file, a string of class \code{zutable_proof_lean_source} that
 prints as the file. It is UTF-8: write it with
 \code{writeLines(x, path, useBytes = TRUE)}.
 }
@@ -22,13 +22,13 @@ prints as the file. It is UTF-8: write it with
 \code{lean_source()} translates a \code{zutable} query into Lean 4, the definition
 zuproof checks claims about. It builds the query's plan from the schemas
 of its inputs alone, with \code{\link[=zt_plan]{zt_plan()}}, before any data exists,
-and writes one function of zuproof's Lean model per plan step and one
+and writes one function of the Lean model per plan step and one
 definition of the model's vocabulary, \code{ZuProof.Zt}, per vocabulary call.
 It needs no Lean toolchain.
 }
 \section{The Lean file}{
 
-The file imports \code{ZuProof}, zuproof's Lean model of \code{zutable}, and
+The file imports \code{ZuProof}, the Lean model of \code{zutable}, and
 declares, in a namespace named after the query:
 \itemize{
 \item \code{Row1}, \code{Row2}, ...: one structure per row type, named by the plan node
@@ -44,14 +44,14 @@ cannot represent its value).
 
 The namespace is the query's own: a query named after a namespace Lean
 already declares names in, such as \code{Id}, \code{StateT}, \code{Task}, \code{Nat} or
-\code{Lean}, is refused with an error of class \code{zuproof_unsupported_error},
-here and by \code{\link[=claim]{claim()}}, \code{\link[=assume]{assume()}}, \code{\link[=same]{same()}} and \code{\link[=check]{check()}}.
+\code{Lean}, is refused with an error of class \code{zutable_proof_unsupported_error},
+here and by \code{\link[=proof_claim]{proof_claim()}}, \code{\link[=proof_assume]{proof_assume()}}, \code{\link[=proof_same]{proof_same()}} and \code{\link[=proof_check]{proof_check()}}.
 
 A query whose steps compute or carry a \code{float64} has a second reading,
 in the namespace \code{Exact}: the same structures, steps and \code{query} with
 \code{float64} read as exact rationals (\code{Rat}), and beside it \code{exactRow1},
 ..., which read an input row exactly through the axiom
-\code{ZuProof.float64_exact}. It is what \code{\link[=check]{check()}} proves claims about
+\code{ZuProof.float64_exact}. It is what \code{\link[=proof_check]{proof_check()}} proves claims about
 \code{float64} values on. It has no \code{sqrt()}, \code{exp()}, \code{log()} or \code{^}, and no
 constant that is not finite: a query with one has no exact reading, and
 a comment in the file says why.
@@ -61,7 +61,7 @@ a comment in the file says why.
 
 An \code{r()} node calls R code, read as \code{\link[=lean_as]{lean_as()}} describes: a function
 \code{\link[=lean_as]{lean_as()}} translates is its Lean definition (the file then needs the
-modules that define it, which \code{\link[=check]{check()}} imports); a function whose body
+modules that define it, which \code{\link[=proof_check]{proof_check()}} imports); a function whose body
 is one expression of \code{zutable}'s vocabulary is that expression; any
 other is an \code{axiom}, a function of the whole columns the node reads
 (and of the group's key, inside an aggregate), one per call, and the
@@ -79,7 +79,7 @@ and anti, with each \code{multiple} and \code{na_equal}), over columns of type
 joining by any of them, and every vocabulary function on those types.
 A join with \code{multiple = "error"} has no result in \code{run} where a row has
 several matches, as \code{zutable} raises \code{zutable_multiple_error} there.
-The rest is refused with an error of class \code{zuproof_unsupported_error},
+The rest is refused with an error of class \code{zutable_proof_unsupported_error},
 which names what was refused: a window (\code{over()}), an \code{r()} node not
 translated where no column holds it (a \code{by} key, a \code{having}, a sort
 key), a column of another type, \code{cast()} of a \code{float64} to
@@ -87,8 +87,8 @@ key), a column of another type, \code{cast()} of a \code{float64} to
 does not), a \code{date_trunc()} unit other than \code{"year"}, \code{"quarter"},
 \code{"month"}, \code{"week"} and \code{"day"}, and \code{upper()} or \code{lower()} of a
 constant that is not ASCII, which \code{zutable} maps as the platform does.
-A plan of a version zuproof does not know is refused with class
-\code{zuproof_plan_error}. Errors in the query itself are \code{zutable}'s own,
+A plan of a version zutable does not know is refused with class
+\code{zutable_proof_plan_error}. Errors in the query itself are \code{zutable}'s own,
 raised by \code{\link[=zt_plan]{zt_plan()}}.
 
 Where \code{zutable} follows the platform, the Lean source leaves the value

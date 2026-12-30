@@ -6,16 +6,16 @@
 #
 # Needs `lake` on the PATH, or in ~/.elan/bin. Writes only under tempdir().
 #
-# The project is what `check()` will write (design §5.8): a Lake package
+# The project is what `proof_check()` will write (design §5.8): a Lake package
 # that requires ZuProof, with one generated query and one claim, closed by
 # the automatic script. ZuProof is copied without its .lake, so the cold
 # build compiles it, and resolves Plausible from GitHub, as a user's first
-# check() would.
+# proof_check() would.
 #
 #   cold:  first `lake build`: resolve and clone Plausible, build ZuProof
 #          and the query.
 #   warm:  the query file edited (a new claim), then `lake build`: what each
-#          later check() of a changed query costs.
+#          later proof_check() of a changed query costs.
 #   no-op: `lake build` with nothing changed.
 
 args <- commandArgs(trailingOnly = TRUE)

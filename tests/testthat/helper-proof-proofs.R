@@ -7,7 +7,7 @@ risk_schema <- function() {
   zutable::schema(desk = string, pnl_base = float64, pnl_stress = float64)
 }
 
-# The user's directory of Lean modules, as check(lean = ) takes it, under a
+# The user's directory of Lean modules, as proof_check(lean = ) takes it, under a
 # path with a space and, in a UTF-8 session, a letter beyond ASCII: a copy
 # of tests/testthat/fixtures/proofs (Proofs/loss_by_desk.lean, the hand
 # proof of "no desk is NA"), or, given `proofs`, a directory whose

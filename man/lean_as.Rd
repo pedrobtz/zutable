@@ -25,27 +25,27 @@ the same function name replaces the first.
 \description{
 A query's \code{r()} node calls R code that \code{zutable}'s vocabulary does not
 cover. \code{lean_as()} says that the R function \code{f} computes the Lean
-definition \code{name}, which \code{\link[=check]{check()}} reads from the directory of Lean
+definition \code{name}, which \code{\link[=proof_check]{proof_check()}} reads from the directory of Lean
 modules it is given as \code{lean}. A claim about the query can then be
 proven with that definition in place of \code{f}.
 }
 \details{
 The proof rests on the translation, so it is an axiom in Lean,
 \verb{<query>.R.<f>_eq}, and the report lists it beside each proof that uses
-it. Before any proof, \code{\link[=check]{check()}} tests it: Lean evaluates the definition
+it. Before any proof, \code{\link[=proof_check]{proof_check()}} tests it: Lean evaluates the definition
 on 10000 inputs, an edge grid (\code{NA}, \code{NaN}, both infinities, both zeros,
 \verb{±1}, the \code{int32} limits, subnormals, the empty string and text beyond
 ASCII, crossed between the arguments) and then random bit patterns, and
 \code{f} runs on the same inputs through \code{zutable}'s own \code{r()}, once in order
 and once reversed, to catch a function that is not row-wise. The outputs
 are compared bit for bit: every \code{NaN} equals every other, \code{NA} is not
-\code{NaN}, and \code{-0} is not \code{0}. A difference stops \code{\link[=check]{check()}} with an error
-of class \code{zuproof_translation_error}, which names the first input that
+\code{NaN}, and \code{-0} is not \code{0}. A difference stops \code{\link[=proof_check]{proof_check()}} with an error
+of class \code{zutable_proof_translation_error}, which names the first input that
 differs and both outputs.
 }
 \section{How an r() node is read}{
 
-\code{\link[=check]{check()}} and \code{\link[=lean_source]{lean_source()}} read an \code{r()} node \code{r(g(a1, a2), type)}
+\code{\link[=proof_check]{proof_check()}} and \code{\link[=lean_source]{lean_source()}} read an \code{r()} node \code{r(g(a1, a2), type)}
 in one of three ways (design §5.6):
 \enumerate{
 \item \strong{Opaque.} By default, the node is an axiom: a function of the
@@ -71,9 +71,9 @@ is, since R's own functions are not \code{zutable}'s (`.Machine$integer.max
 \section{The Lean definition}{
 
 It takes one \code{Option} per argument and gives an \code{Option} (\code{none} is
-\code{NA}), of the Lean types of zuproof's model: \code{Int} for \code{int32}, \code{String},
+\code{NA}), of the Lean types of the Lean model: \code{Int} for \code{int32}, \code{String},
 \code{Bool}, \code{ZuProof.Date}, and for \code{float64} a type \code{phi} the definition is
-generic over, as \verb{\{phi : Type\} [ZuProof.F64 phi]}: \code{\link[=check]{check()}} uses it at
+generic over, as \verb{\{phi : Type\} [ZuProof.F64 phi]}: \code{\link[=proof_check]{proof_check()}} uses it at
 \code{Float}, what R computes, and at \code{Rat}, the exact reading its proofs of
 \code{float64} values use.
 }
@@ -83,6 +83,6 @@ loss <- function(base, stress) ifelse(stress - base > 0, stress - base, 0)
 lean_as(loss, "Risk.loss", type = float64(float64, float64))
 }
 \seealso{
-\code{\link[=check]{check()}}, whose \code{lean} argument is the directory with the
+\code{\link[=proof_check]{proof_check()}}, whose \code{lean} argument is the directory with the
 definition.
 }
