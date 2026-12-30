@@ -38,6 +38,8 @@ test_that("elan_asset() picks the pinned archive for each platform", {
 })
 
 test_that("install_elan() asks for the pinned URL and checksum of this platform", {
+  asset <- tryCatch(elan_asset(), zuproof_install_error = function(e) NULL)
+  skip_if(is.null(asset), "elan has no release for this platform")
   local_install_root()
   seen <- NULL
   local_mocked_bindings(elan_install = function(dir, url, file, sha256, ...) {
@@ -59,6 +61,7 @@ test_that("install_elan() refuses a force that is not TRUE or FALSE", {
 })
 
 test_that("elan_install() installs under the cache only, and uninstall_elan() leaves nothing", {
+  skip_without_sha256()
   skip_on_os("windows")
   root <- local_install_root()
   fx <- elan_fixture(withr::local_tempdir())
@@ -94,6 +97,7 @@ test_that("elan_install() installs under the cache only, and uninstall_elan() le
 })
 
 test_that("elan_install() runs elan-init with ELAN_HOME set, on every OS", {
+  skip_without_sha256()
   root <- local_install_root()
   withr::local_envvar(ELAN_HOME = "user's")
   dir <- withr::local_tempdir()
@@ -193,6 +197,7 @@ test_that("cmd_line() quotes the program and each argument for cmd /s /c", {
 })
 
 test_that("a download whose checksum differs is refused, and nothing is installed", {
+  skip_without_sha256()
   skip_on_os("windows")
   root <- local_install_root()
   fx <- elan_fixture(withr::local_tempdir())
@@ -218,6 +223,7 @@ test_that("a download whose checksum differs is refused, and nothing is installe
 })
 
 test_that("a failed download and a failing elan-init install nothing", {
+  skip_without_sha256()
   skip_on_os("windows")
   local_install_root()
   dir <- withr::local_tempdir()
@@ -242,6 +248,7 @@ test_that("a failed download and a failing elan-init install nothing", {
 })
 
 test_that("an archive without elan-init is refused", {
+  skip_without_sha256()
   skip_on_os("windows")
   local_install_root()
   dir <- withr::local_tempdir()

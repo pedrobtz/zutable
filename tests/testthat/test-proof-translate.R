@@ -823,7 +823,11 @@ test_that("strings are written as ASCII Lean literals, whatever their encoding",
   bytes <- "caf\xe9"
   Encoding(bytes) <- "bytes"
   expect_error(lean_string(bytes), class = "zuproof_unsupported_error")
-  expect_error(lean_string("\xff\xfe"), class = "zuproof_unsupported_error")
+  # Not valid UTF-8 in any locale: "\xff\xfe" read in a single-byte locale
+  # is latin1 text; on the R 4.2 Linux leg it was not refused (#148).
+  invalid <- rawToChar(as.raw(c(0xff, 0xfe)))
+  Encoding(invalid) <- "UTF-8"
+  expect_error(lean_string(invalid), class = "zuproof_unsupported_error")
 })
 
 test_that("the Lean source is the same in any locale and under any options", {

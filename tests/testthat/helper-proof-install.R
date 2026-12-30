@@ -14,6 +14,15 @@ local_install_root <- function(env = parent.frame()) {
   root
 }
 
+# install_elan() checks its download with tools::sha256sum(), new in R
+# 4.5.0, and refuses to install without it; zutable runs on R 4.2.
+skip_without_sha256 <- function() {
+  testthat::skip_if_not(
+    exists("sha256sum", envir = asNamespace("tools"), inherits = FALSE),
+    "tools::sha256sum() is new in R 4.5.0"
+  )
+}
+
 # An archive like elan's, holding an elan-init that writes ELAN_HOME/bin/lake
 # and records its arguments; its file name and SHA-256.
 elan_fixture <- function(dir, status = 0L) {

@@ -686,7 +686,7 @@ test_that("a table Lean prints is refused where a column has the other class tha
   got <- check_read_test(plausible_output(table(dates, "c(1, 2)")), 3L, tr)
   expect_identical(
     got$counterexample,
-    data.frame(d = as.Date(c(1, NA)), f = c(1, 2))
+    data.frame(d = structure(c(1, NA), class = "Date"), f = c(1, 2))
   )
   # The same doubles, the date without its class, or the float64 with it.
   expect_error(
