@@ -1,0 +1,40 @@
+# Caller for pedrobtz/r-actions, copied from its examples/platforms.yml.
+# Runs tools/ci/platform.sh, the package's own per-OS checks: on macOS and
+# Windows, install_elan() and the Lean tests from R, because check() runs
+# `lake` as a subprocess (roadmap Stage 4, design §5.8).
+on:
+  # No `push:`. A pull request already checks its merge with main, and the
+  # schedule checks main (r-actions README, "Pushes to main").
+  # `labeled`/`unlabeled` so that adding or removing a CI label reruns it.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+  schedule:
+    - cron: "53 4 * * 1"
+
+name: platforms
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  platforms:
+    # Full profile only: a schedule, a dispatch, or a `full-ci` pull request.
+    # A quick pull request starts no runner here; lean.yaml runs the same
+    # Lean tests on Linux on every pull request.
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    uses: pedrobtz/r-actions/.github/workflows/platforms.yml@v1
+    with:
+      profile: auto
+      # The script installs zuproof, which needs zutable (Remotes:), and runs
+      # its tests, which need testthat and withr.
+      r-dependencies: true
+      # The toolchain's download and the first build of ZuProof and
+      # Plausible take most of it.
+      timeout-minutes: 60
