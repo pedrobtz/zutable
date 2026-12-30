@@ -1105,9 +1105,13 @@ file, with Lean and without, equal the sum of the two before (design §21
 records the counts). `test-proof-toolchain.R` checks the pin in
 `lean.yaml`'s full clone.
 
-**Exit criteria.** `devtools::check()` 0/0/0 apart from the development
-version; the full set green on the pull request, every job inside ten
-minutes; merged with a merge commit.
+**Exit criteria.** `devtools::check()` 0/0/0; the full set green on the
+pull request, every job inside ten minutes; merged with a merge commit.
+
+**Deviation (2026-12-30).** No `0.1.0.9000`: the header's
+`ZUTABLE_VERSION` must equal `Version`, so the bump would change
+`inst/include/`, which the move must not (design §21, decision 5).
+`Version` stays 0.1.0 until P6.
 
 ### Stage P3 — Names
 

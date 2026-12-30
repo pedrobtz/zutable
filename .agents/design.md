@@ -1537,7 +1537,11 @@ From the merge's design, by the maintainer on 2026-12-30:
 3. No deprecation: neither package is on CRAN, so the old names go.
 4. RFC 0096, a dplyr translator, is not part of the merge.
 5. The target is 0.2.0, a minor release: nine exports and a field of
-   work join. Work starts at 0.1.0.9000 under #139.
+   work join, under #139. `Version` stays 0.1.0 until P6 sets 0.2.0,
+   not 0.1.0.9000 as the merge's design had it: `ZUTABLE_VERSION` in
+   `inst/include/zutable/version.h` must equal `Version`
+   (`test-info.R`), so a `.9000` bump would change the header, which the
+   move must not. P6 sets both to 0.2.0.
 6. `lean/` keeps its path at the package root, outside the tarball
    (`^lean$` in `.Rbuildignore`), so the Lean history keeps its paths and
    `check()`'s lakefile keeps `subDir = "lean"`.
