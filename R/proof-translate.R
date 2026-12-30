@@ -1193,7 +1193,7 @@ lean_limit <- function(node, from) {
   body <- if (is.infinite(n)) {
     "  ZuProof.limitAll t"
   } else {
-    sprintf("  ZuProof.limit %s t", sprintf("%.0f", n))
+    sprintf("  ZuProof.limit %s t", zt_c_format(n, "%.0f"))
   }
   list(
     row = row,

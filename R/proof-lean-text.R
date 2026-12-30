@@ -676,7 +676,7 @@ lean_float_bits <- function(x) {
 
 # A whole number as Lean writes it: decimal, negative in parentheses.
 lean_whole <- function(x) {
-  s <- sprintf("%.0f", abs(x))
+  s <- zt_c_format(abs(x), "%.0f")
   if (x < 0) paste0("(-", s, ")") else s
 }
 
@@ -728,13 +728,15 @@ lean_rat <- function(x) {
     m <- m / 2
     e <- e + 1L
   }
+  # Every number written through C's snprintf(), not sprintf(), whose
+  # digits past about the 16th are wrong on Windows arm64 (zutable#137).
   if (e >= 0L && abs(x) <= 2^53) {
-    return(sprintf("(%s%.0f : Rat)", sign, abs(x)))
+    return(sprintf("(%s%s : Rat)", sign, zt_c_format(abs(x), "%.0f")))
   }
   sprintf(
-    "((%s%.0f : Rat) %s 2 ^ %d)",
+    "((%s%s : Rat) %s 2 ^ %d)",
     sign,
-    m,
+    zt_c_format(m, "%.0f"),
     if (e >= 0L) "*" else "/",
     abs(e)
   )
