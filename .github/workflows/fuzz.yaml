@@ -50,6 +50,9 @@ jobs:
       # floor 70%, run by platforms.yaml on macOS (#73).
       reach-floor: 97
       max-total-time: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3600 || 300 }}
+      # 5.5 minutes with the 300 s run on PR #135; 15 on a pull request, to
+      # fail rather than hang.
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 75 }}
       # The long run keeps going after a finding and reports every distinct
       # one; a pull request stops at the first, for a fast red.
       keep-going: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
