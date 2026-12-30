@@ -80,7 +80,7 @@ recording_lake <- function(dir) {
   lake
 }
 
-# A stand-in for lake that runs past a time limit (#22): given the
+# A stand-in for lake that runs past a time limit (zuproof#22): given the
 # arguments `<seconds> <marker> <status>`, it prints "started", runs a child
 # process that sleeps `seconds` and then writes the file `marker`, prints
 # "finished" and exits with `status`. A marker missing after the sleep
@@ -120,7 +120,7 @@ sleeping_lake <- function(dir) {
   lake
 }
 
-# A stand-in for lake that check() runs (#22), in `dir`/bin where the
+# A stand-in for lake that check() runs (zuproof#22), in `dir`/bin where the
 # option zuproof.elan_home finds it: per call, the first of `rules` whose
 # name, a shell pattern, matches its arguments joined by spaces: a list of
 # `sleep` (seconds), `output` (lines, printed as they are, quotes

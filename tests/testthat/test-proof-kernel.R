@@ -1,7 +1,7 @@
 # What Lean's kernel says about a proof (design §5.7, D34 to D37):
 # check() reads zuproof_kernel's answer alone, in its own grammar, names in
 # hex both ways (kernel_read(), kernel_name(), kernel_key()), and accepts a
-# proof only on the axioms kernel_allowed() lists (#59).
+# proof only on the axioms kernel_allowed() lists (zuproof#59).
 
 test_that("names travel as the hex of their UTF-8 bytes, per component", {
   expect_identical(

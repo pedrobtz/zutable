@@ -4,7 +4,7 @@ Status: draft 2026-12-10. Implements [design.md](design.md).
 Target: v0.1.0, the first release: on r-universe only, since `zutable` is
 not on CRAN and `Remotes:` stays; CRAN once `zutable` is there (see
 [Stage 10](#stage-10--v010-readiness)).
-Tracking: [v0.1.0 (#1)](https://github.com/pedrobtz/zuproof/issues/1), with
+Tracking: [v0.1.0 (zuproof#1)](https://github.com/pedrobtz/zuproof/issues/1), with
 one sub-issue per stage.
 
 ## Stages
@@ -217,7 +217,7 @@ both of `zutable`'s executors.
   Stage 1 pull request to 2m21s. `nosuggests: true` and `nold: true` turn
   on the two legs the full profile skipped until now; `nosuggests` is this
   stage's reason for `full`.
-- Five disagreements were found and filed in `zutable` (#117 to #121);
+- Five disagreements were found and filed in `zutable` (zutable#117 to zutable#121);
   their cases are skipped, naming the issue, by a test that fails once
   the issue is fixed (design §7).
 
@@ -241,7 +241,7 @@ that compiles and computes what `zutable` computes.
   [pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116) and
   merged into `zutable`. The stage starts when it is on `zutable`'s default
   branch. Met 2026-12-10: `zutable::zt_plan(x, schema)`, `zutable` D65,
-  merged by its PR #122.
+  merged by its PR zutable#122.
 - The translator: a fold over the plan with one model function per node
   and one `Zt` name per vocabulary call; `lean_source()` (§5.2).
 - Golden plans from Stages 1 and 2 now translated, not written by hand.
@@ -266,7 +266,7 @@ that compiles and computes what `zutable` computes.
 - `having` is translated, as the brief for this stage asked, which the
   Work list did not name: `ZuProof.aggregateHaving` and
   `aggregateAllHaving` in the model, following `zutable` D52 as amended
-  for its #123 (PR #125), with goldens `having`, `having_all`,
+  for its zutable#123 (PR zutable#125), with goldens `having`, `having_all`,
   `group_overflow`, `chain` and `keys`. The DuckDB test helper composes
   chained brackets and `having` (design §7).
 - Refused besides the nodes of Stage 6: windows and `r()` expressions,
@@ -736,7 +736,7 @@ vignette runs what it can without a toolchain.
   an R error is reported on, a new Limits row); a primitive under
   `lean_as()`; the table reader's refusals; `assume()` on two tables.
   Each was seen to fail with the code it guards broken.
-- The PDF manual (#29): `lean_as()`'s type variable `φ` became `phi`,
+- The PDF manual (zuproof#29): `lean_as()`'s type variable `φ` became `phi`,
   and `tests/testthat/test-manual.R` holds the Rd sources to Latin-1,
   since `devtools::check()` builds no manual.
 - Coverage is read with the Lean tests run in place
@@ -880,14 +880,14 @@ vignette runs what it can without a toolchain.
 several pull requests, not one: their fixes are large and independent
 (the model and claims, the axiom reading and hand-proof modules, the
 rest), and each needed its own maintainer decision first. The model and
-claims pull request closes #35, #42, #58, #60 and #61 and records D29 to
+claims pull request closes zuproof#35, zuproof#42, zuproof#58, zuproof#60 and zuproof#61 and records D29 to
 D33. The user's Lean as untrusted input (the axiom reading and
-hand-proof modules) closes #37, #38 and #59 and records D34 to D37.
+hand-proof modules) closes zuproof#37, zuproof#38 and zuproof#59 and records D34 to D37.
 
-**Deviation (2026-12-23).** The last of them, #74, waited for `zutable`
-0.1.0, which gave dates a finite range (zutable#128). It closes #36
+**Deviation (2026-12-23).** The last of them, zuproof#74, waited for `zutable`
+0.1.0, which gave dates a finite range (zutable#128). It closes zuproof#36
 (D38), drops the known disagreements that release fixed, and carries the
-CRAN review's fixes. As the stage's own pull request it closes #13 too,
+CRAN review's fixes. As the stage's own pull request it closes zuproof#13 too,
 and the full run on `main` after its merge is the stage's last check.
 
 ## After 0.1.0

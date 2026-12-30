@@ -745,7 +745,7 @@ test_that("int32, bool and date values are written exactly", {
   )) {
     expect_error(lean_value(d, "date"), class = "zuproof_unsupported_error")
   }
-  # zutable's dates, 2^31 - 2 days either side of the epoch (#36).
+  # zutable's dates, 2^31 - 2 days either side of the epoch (zuproof#36).
   expect_identical(
     lean_value(structure(2147483646, class = "Date"), "date"),
     "(ZuProof.Date.mk 2147483646)"

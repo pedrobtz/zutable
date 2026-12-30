@@ -9,13 +9,13 @@
 # collect the axioms it rests on, through zuproof_kernel (kernel_read(),
 # D35); a proof on the exact reading is lifted to every input by LiftN.lean.
 # A hand proof Lean does not accept, that rests on an axiom check() does
-# not accept (#59), or whose modules Lean's kernel does not accept when it
+# not accept (zuproof#59), or whose modules Lean's kernel does not accept when it
 # replays them (leanchecker, D36), is broken.
 
 # The longest query name that can have hand proofs, in bytes: Lake names
 # the build files of `Checks/<name>.lean` and `Proofs/<name>.lean` after
 # the module, the longest `<name>.olean.private.hash` (Lake of Lean
-# v4.36.0), and a file name has at most 255 bytes (#39).
+# v4.36.0), and a file name has at most 255 bytes (zuproof#39).
 hand_name_max <- 255L - nchar(".olean.private.hash")
 
 # Whether `name` is a plain Lean identifier: ASCII letters, digits and `_`,

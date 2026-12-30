@@ -47,7 +47,7 @@ local_proofs <- function(
   dir
 }
 
-# A module of the user's that overrides `<` on Int (#37): every pair
+# A module of the user's that overrides `<` on Int (zuproof#37): every pair
 # compares as less, decidably so.
 int_lt_override <- function() {
   c(

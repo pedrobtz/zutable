@@ -347,7 +347,7 @@ claim_text <- function(expr) {
 
 # A claim or assumption: its form (`all`, `any` or `unique`) and arguments,
 # checked against the forms of design D15. A name `..x` reads the variable
-# `x` of `env`, the caller's, as zutable's `..x` does, once, now (#61): its
+# `x` of `env`, the caller's, as zutable's `..x` does, once, now (zuproof#61): its
 # value is recorded in `values`, named `..x`, and bound, as `x` and `..x`,
 # in the environment zutable evaluates the claim in.
 claim_new <- function(query, description, expr, env, call) {
@@ -432,7 +432,7 @@ claim_symbols <- function(e) {
 # Refuses a bare name of the claim or assumption `cl` that is not one of
 # `columns`, the result's (an input's): zutable would read it as a variable
 # of the session at check() time, and a misspelled column would become a
-# constant (#61). `..x` names the variable, and `Inf` and `NaN`, which R
+# constant (zuproof#61). `..x` names the variable, and `Inf` and `NaN`, which R
 # spells as names, are the numbers.
 claim_check_symbols <- function(cl, columns, what) {
   for (a in cl$args) {
@@ -675,7 +675,7 @@ claim_typed <- function(cl, q, schema, plan, target) {
     inner <- as.name(args[[1L]])
     sch <- schema
   }
-  # A bare name is a column of the target (#61).
+  # A bare name is a column of the target (zuproof#61).
   target_node <- if (identical(target, "result")) {
     plan$nodes[[length(plan$nodes)]]
   } else {
@@ -1061,7 +1061,7 @@ pair_lean <- function(cl, sd, vars, mapped, exact, refusal) {
     },
     ""
   )
-  # The second query gives a result wherever the first does (#26): said
+  # The second query gives a result wherever the first does (zuproof#26): said
   # only when its run has a check that can fail, else it always does.
   ok <- if (isTRUE(sd[[2L]]$tr$checks)) {
     sprintf("(%s).isOk = true \u2192 (%s).isOk = true", runs[[1L]], runs[[2L]])

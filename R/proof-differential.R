@@ -41,7 +41,7 @@ diff_lean_text <- function(recs, lib, seed) {
     ),
     "import ZuProof",
     # The user's modules only for a lean_as() node, whose definition is in
-    # them (#37).
+    # them (zuproof#37).
     if (!is.null(lib) && any(vapply(recs, function(r) r$level == 2L, NA))) {
       sprintf("import %s", lib$modules)
     },

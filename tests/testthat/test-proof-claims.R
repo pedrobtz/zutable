@@ -155,7 +155,7 @@ test_that("zutable types a claim's arguments: a condition is bool, a float64 key
   expect_null(l$exact)
   expect_s3_class(l$exact_refusal, "zuproof_unsupported_error")
   expect_identical(l$exact_refusal$fn, "sqrt")
-  # A column the result does not have is refused (#61), whatever the
+  # A column the result does not have is refused (zuproof#61), whatever the
   # environment holds: here one where `f` is a variable.
   fresh <- new.env(parent = baseenv())
   fresh$f <- TRUE
@@ -319,7 +319,7 @@ test_that("sum() and mean() of numbers are not modelled: tier 2 runs in R (#35)"
     c("Query.lean", "Claims.lean", "Sample.lean", "Proof1.lean", "Exact1.lean")
   )
   # Which tier 2 must find: zutable's mean is not the sum over the count
-  # on z = c(0.1, 0.2, 0.4) (#35).
+  # on z = c(0.1, 0.2, 0.4) (zuproof#35).
   x <- zutable::as_zutable(
     data.frame(g = "a", z = c(0.1, 0.2, 0.4), v = 1L),
     schema = s
@@ -362,7 +362,7 @@ test_that("check() refuses a query not passed by name, and bad tests, seed or ti
   for (b in Filter(function(x) !identical(x, 0), bad)) {
     expect_error(check(q, s, seed = b), class = "zuproof_type_error")
   }
-  # A time limit is whole seconds from 1, or Inf for none (#22).
+  # A time limit is whole seconds from 1, or Inf for none (zuproof#22).
   for (b in c(Filter(function(x) !identical(x, Inf), bad), list(-Inf, NULL))) {
     expect_error(check(q, s, timeout = b), class = "zuproof_type_error")
   }
@@ -619,7 +619,7 @@ test_that("check_read_test() reads Plausible's report and the counterexample", {
     class = "zuproof_lean_error"
   )
   # An NA in a NOT NULL column: not an input of the schema, which zutable
-  # would refuse outside the replay's handler (#40).
+  # would refuse outside the replay's handler (zuproof#40).
   na <- sub("c(TRUE, FALSE)", "c(TRUE, NA)", table, fixed = TRUE)
   expect_error(
     check_read_test(plausible_output(na), 3L, tr),

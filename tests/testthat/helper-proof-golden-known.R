@@ -14,8 +14,8 @@
 #        set = "vocab", plans = "math", engines = c("local", "duckdb"),
 #        columns = "a")
 #
-# Empty since zutable 0.1.0 fixed every one filed (zutable#117 to #121,
-# #127); the mechanism stays for the next.
+# Empty since zutable 0.1.0 fixed every one filed (zutable#117 to zutable#121,
+# zutable#127); the mechanism stays for the next.
 golden_known <- list()
 
 # Replaces golden_known until the calling test ends: the helpers' own
@@ -27,7 +27,7 @@ local_golden_known <- function(entries, env = parent.frame()) {
   withr::defer(assign("golden_known", old, envir = home), envir = env)
 }
 
-# For the helpers' own tests (test-helper-golden-known.R), two entries as zutable#117 and #119 were filed: columns on two engines,
+# For the helpers' own tests (test-helper-golden-known.R), two entries as zutable#117 and zutable#119 were filed: columns on two engines,
 # and whole cases on one.
 fixture_known <- function() {
   list(

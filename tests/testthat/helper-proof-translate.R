@@ -78,7 +78,7 @@ translate_plans <- function() {
       q = function(x) x[f, .(s = sum(v), n = count()), by = g],
       schema = s$core
     ),
-    # having (zutable D52, as amended by its #123): the bare `v` is the
+    # having (zutable D52, as amended by its zutable#123): the bare `v` is the
     # result's count, the `v` inside max() the input's.
     having = list(
       q = function(x) {

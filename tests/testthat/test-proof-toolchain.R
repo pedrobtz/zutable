@@ -293,7 +293,7 @@ test_that("check() runs in a cache directory with a space and letters beyond ASC
   )
 })
 
-# Time limits (#22) -------------------------------------------------------------
+# Time limits (zuproof#22) -------------------------------------------------------------
 
 test_that("lake_run() stops lake at the time limit, its children with it (#22)", {
   dir <- withr::local_tempdir()

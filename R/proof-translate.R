@@ -818,7 +818,7 @@ lean_key_access <- function(i, n) {
 }
 
 # select with aggregates, by and having (zutable D52, as amended by its
-# #123): ZuProof.aggregate and its siblings. A key is read on the input
+# zutable#123): ZuProof.aggregate and its siblings. A key is read on the input
 # rows, the result's other columns on a group (`k`, its key, and `grp`, its
 # rows), and having on the result row `o` and the group's rows.
 lean_aggregate_step <- function(node, from, st) {

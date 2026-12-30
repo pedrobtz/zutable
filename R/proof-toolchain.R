@@ -150,7 +150,7 @@ local_envvars <- function(vars, frame = parent.frame()) {
 # no limit): a list of `status`, `output`, its stdout and stderr lines as
 # UTF-8, and `timed_out`, whether it was stopped at the limit.
 #
-# The limit is system2()'s (#22): R stops the command and the processes it
+# The limit is system2()'s (zuproof#22): R stops the command and the processes it
 # started (on Unix SIGINT to its process group, then SIGTERM and SIGKILL;
 # on Windows its job object), keeps what it printed, and gives status 124.
 # A command can exit with 124 itself, so the status counts as the limit's

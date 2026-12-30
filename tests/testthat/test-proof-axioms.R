@@ -37,7 +37,7 @@ test_that("the axioms the kernel lists, names in guillemets and beyond ASCII inc
   claim(wq, "v is positive", all(v > 0L))
   # A proof the script would close, resting on axioms of the user's whose
   # names Lean writes in guillemets, with a comma, a bracket and a letter
-  # beyond ASCII: broken, each named as Lean names it (#59).
+  # beyond ASCII: broken, each named as Lean names it (zuproof#59).
   dir <- local_proofs(list(
     wq = proof_file(
       "wq",

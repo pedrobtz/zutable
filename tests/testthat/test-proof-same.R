@@ -257,7 +257,7 @@ test_that("same() of queries over sum() or mean() is tested in zutable: both run
   expect_identical(check_unmodelled(x$tr, x$sides, 1L), "sum")
   tab <- function(z) list(x = data.frame(z = z))
   # Equal on whole numbers; R's two-pass mean is not the sum over the count
-  # on #35's table.
+  # on zuproof#35's table.
   issue <- c(1 / 3, 0.5, 2 / 3, 0.5, 0.001, -1.5)
   got <- check_tier2_pair_r(
     sd,
@@ -407,7 +407,7 @@ test_that("same() tells NA from NaN and takes -0 for 0, as identical() does (Lea
   expect_true(any(is.nan(a) & is.na(b) & !is.nan(b)))
 })
 
-# Value errors (#26): same(q1, q2) means q2 gives a result wherever q1
+# Value errors (zuproof#26): same(q1, q2) means q2 gives a result wherever q1
 # does, with the same rows. The oracle of a false one is zutable: run on
 # the counterexample, it gives q1 a result and raises in q2.
 

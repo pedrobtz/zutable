@@ -383,7 +383,7 @@ test_that("check() tries a hand proof before the script, and reports it proven o
   expect_match(out[[at]], "proven by hand$")
   expect_identical(out[[at + 1L]], "    axioms: none beyond Lean's own")
   expect_match(out[[grep("one row per v", out, fixed = TRUE)]], "proven$")
-  # Broken, on sorryAx, which check() does not accept (#59): tier 2.
+  # Broken, on sorryAx, which check() does not accept (zuproof#59): tier 2.
   scripted_lake(
     dir,
     c(
@@ -919,7 +919,7 @@ test_that("a hand proof on the exact reading lists float64_exact; one on a sorry
     )))
   )
   expect_identical(axioms_beyond_lean(exact$axioms), "ZuProof.float64_exact")
-  # A sorry: not proven, the axiom named (#59).
+  # A sorry: not proven, the axiom named (zuproof#59).
   sorry <- r$claims[[2L]]
   expect_identical(sorry$hand$status, "broken")
   expect_identical(sorry$hand$reason, "axioms")
@@ -958,7 +958,7 @@ test_that("a query name at Lake's limit has hand proofs, one beyond it none, and
     ))
   }
   # At the limit: the hand proof is read and built, and broken because it
-  # rests on sorryAx (#59). Not on Windows, where a whole path has at most
+  # rests on sorryAx (zuproof#59). Not on Windows, where a whole path has at most
   # 260 characters and Lake's build files of so long a name pass it, so the
   # proof is broken there by its build, with Lean's output.
   r <- run(at, dir)
@@ -1029,7 +1029,7 @@ test_that("a broken hand proof of a claim that became false: the counterexample 
 
 test_that("a hand proof that mean() is the sum over the count no longer builds; the claim is tested in zutable (D29, #35, Lean)", {
   local_check_env()
-  # The proof of #35, which proved it of the model's row-order mean.
+  # The proof of zuproof#35, which proved it of the model's row-order mean.
   dir <- local_proofs(list(
     mean_q = proof_file(
       "mean_q",
@@ -1059,7 +1059,7 @@ test_that("a hand proof that mean() is the sum over the count no longer builds; 
   mean_q <- function(x) x[, .(m = mean(z))]
   mean_q2 <- function(x) x[, .(m = sum(z) / count(z))]
   same(mean_q, mean_q2)
-  # The oracle: zutable, on #35's table.
+  # The oracle: zutable, on zuproof#35's table.
   x <- zutable::as_zutable(
     data.frame(z = c(1 / 3, 0.5, 2 / 3, 0.5, 0.001, -1.5)),
     schema = s
@@ -1101,7 +1101,7 @@ test_that("a hand proof that mean() is the sum over the count no longer builds; 
   }
 })
 
-# User Lean is untrusted input (#37, #38, #59) ---------------------------------
+# User Lean is untrusted input (zuproof#37, zuproof#38, zuproof#59) ---------------------------------
 
 test_that("a user module that overrides `<` changes neither the claims nor their tests (#37, Lean)", {
   local_check_env()

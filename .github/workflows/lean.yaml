@@ -126,7 +126,7 @@ jobs:
       # broken by a change to the query, the user's directory unchanged.
       # ZUPROOF_LEAN_REQUIRED turns the tests' skip without Lean into a
       # failure, so the step cannot pass by skipping. test-runner.R reads
-      # tools/, which only a run from the source has (#44); test-manual.R
+      # tools/, which only a run from the source has (zuproof#44); test-manual.R
       # reads man/ here, and the installed Rd files under R CMD check.
       - name: Translated plans and claims run in Lean
         env:

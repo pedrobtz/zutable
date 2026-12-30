@@ -203,7 +203,7 @@ code outside a plan.
   LINQ-style operations (§8). `zutable` does not depend on `zuproof`.
 - **RFC 0084 (`zulinq`)** is superseded (D11). Its analysis of where
   SQL, R and lean-linq disagree informs §6; its requests Z1 to Z4 to
-  `zutable` (zutable#112 to #115) were about matching lean-linq's
+  `zutable` (zutable#112 to zutable#115) were about matching lean-linq's
   semantics and are now `zutable`'s own decision.
 - **`zusmt`** could check claims in linear arithmetic faster than Lean
   and without a toolchain. A second checker is Q2.
@@ -257,7 +257,7 @@ A Lean library, `ZuProof`, shipped in the package repository under
   `aggregateAllHaving` without `by`): `h` sees the group's result row and
   its input rows, so a bare name reads the result and a name inside an
   aggregate's argument the group's rows, as `zutable` D52, amended for
-  its #123 (PR #125), decides. `groups key t` lists the groups with their rows, for
+  its zutable#123 (PR zutable#125), decides. `groups key t` lists the groups with their rows, for
   the checks of a step that evaluates per group.
 - **Rows as data.** The class `ZuProof.Row` (`lean/ZuProof/Row.lean`)
   gives a row structure its columns (name, type, nullable) and its cells,
@@ -566,7 +566,7 @@ take the same arguments, and is recorded as it is when `same()` is called.
   `sum()` or `mean()` of numbers, tier 2 runs both in `zutable` on each
   random table (D29), and judges them as the replay does.
 
-Decided 2026-12-11 (D25, issue #26): `same(q1, q2)` is a refinement.
+Decided 2026-12-11 (D25, issue zuproof#26): `same(q1, q2)` is a refinement.
 `q2` gives a result wherever `q1` does, with the same rows; where `q1`
 raises a value error nothing is claimed. Equivalence is `same(q1, q2)`
 and `same(q2, q1)`. `same_total()` follows the same rule.
@@ -671,7 +671,7 @@ definition binds is stated for `Rat` alone, after the split on `Float`
 ran for minutes. `ZuProof.Sample.float64` draws from -1.5, both zeros,
 0.5, 1, 2, `NaN`, both infinities and ±1e300.
 
-Decided 2026-12-11 (D26, issue #22): every proof and test run has a
+Decided 2026-12-11 (D26, issue zuproof#22): every proof and test run has a
 wall-clock limit, `check(timeout = 120)`, in seconds.
 
 - A proof run (`ProofN` or `ExactN`) that reaches the limit is stopped
@@ -692,7 +692,7 @@ wall-clock limit, `check(timeout = 120)`, in seconds.
   that is not calibrated against the whole suite could fail proofs that
   pass now, and the limit already stops a run that does not end.
 
-Decided 2026-12-11 (D31, issue #58): a claim proven on the exact reading,
+Decided 2026-12-11 (D31, issue zuproof#58): a claim proven on the exact reading,
 by the script or by hand, goes through tier 2 too. A counterexample that
 `zutable` replays as one makes it `false`, noted "proven on the exact
 reading only"; otherwise it stays `proven`, and the report prints what
@@ -886,7 +886,7 @@ hold no `float64` (the query computes one from `int32`) has no
 line: "exact reading: float64 read as exact rationals: no rounding, NaN
 or infinities".
 
-Changed 2026-12-11 (D34 to D37, issues #37, #38, #59): no file prints
+Changed 2026-12-11 (D34 to D37, issues zuproof#37, zuproof#38, zuproof#59): no file prints
 what the report reads. `check()` builds the proof modules (`ProofN`,
 `ExactN`, `LiftN`, the user's `Proofs/<query>.lean`), then runs
 `zuproof_kernel` under the time limit, twice at most: once on the hand
@@ -993,7 +993,7 @@ until R exited; the Windows legs found it.
   proof rests on. Two exposures remain. A `lean_as()` query imports the
   user's modules into its generated ones, so an instance or notation
   there can change what a claim's statement means as Lean elaborates it
-  (#37's override of `<` on `Int`, through a `lean_as()` module). And
+  (zuproof#37's override of `<` on `Int`, through a `lean_as()` module). And
   Lean runs a module's own code while it builds it (`#eval`, `run_cmd`,
   the initializers of what it imports), with the user's rights: such code
   can rewrite the files Lean wrote, which `zuproof` then reads. `zuproof`
@@ -1102,7 +1102,7 @@ rest are unfiled.
 
 - **L0, a plan accessor.** Done 2026-12-10: `zutable::zt_plan(x, schema)`
   (`zutable` D65, [pedrobtz/zutable#116](https://github.com/pedrobtz/zutable/issues/116),
-  PR #122) returns the typed plan as a documented list, `version` (`1L`)
+  PR zutable#122) returns the typed plan as a documented list, `version` (`1L`)
   and `nodes`, for a query given as a function of its inputs. The
   translator (§5.2) reads it and refuses other versions. Asked for as
   `plan(x, schema)`; `zutable` named it.
@@ -1332,7 +1332,7 @@ has the measurements.
   a rewrite that overflows `int32`, or a join that raises on a second
   match, where the original gives rows was `tested`, and `same()` read
   as "same rows" promised what it did not check. Equivalence is the
-  claim both ways. Issue #26.
+  claim both ways. Issue zuproof#26.
 - **D26.** 2026-12-11. `check(timeout = 120)` limits each proof or test
   run, in wall-clock seconds, in `lake_run()` through `system2(timeout =
   )`. A proof stopped there is not proven, with the reason "stopped
@@ -1342,9 +1342,9 @@ has the measurements.
   compiles Plausible on a new machine, runs first with no limit, so the
   limit is the same on a cold cache and a warm one. `grind` is left
   unbounded. Reason: a `grind` that case-splits `Float` values ran for
-  minutes in Stage 5a, and `check()` waited for it. Issue #22.
+  minutes in Stage 5a, and `check()` waited for it. Issue zuproof#22.
 - **D27.** 2026-12-11. Proofs by hand (§5.5, tier 3), decided by the
-  maintainer when Stage 7 stopped before it was built (issue #9):
+  maintainer when Stage 7 stopped before it was built (issue zuproof#9):
   1. What a hand proof imports: `check()` also writes
      `Checks/<query>.lean`, which imports `Checks.Q<md5>.Claims`, when the
      query's name is a plain Lean identifier (ASCII letters, digits and
@@ -1408,7 +1408,7 @@ has the measurements.
   on arm64 macOS, and holds on the random tables with one); a hand
   proof showed `mean(z) == sum(z) / count(z)` of the model, which
   `zutable` violates, and Lean's tier 2 tested the model's arithmetic,
-  not R's (issue #35). Modelling R's algorithm would tie the model to one
+  not R's (issue zuproof#35). Modelling R's algorithm would tie the model to one
   platform. The goldens compare the code with `zutable` within their
   tolerance; where a partial sum overflows (`c(1e308, 1e308, -1e308)`:
   `Inf` in the model, `1e308` on x86_64) they differ, which no proof can
@@ -1421,7 +1421,7 @@ has the measurements.
   the group's result row. No purity detection. Reason: R code may give
   each call its own values (a counter, a random draw), and a group's rows
   alone need not decide its values, so one axiom per code proved that
-  two such calls agree, which `zutable` does not give (issue #42); whether
+  two such calls agree, which `zutable` does not give (issue zuproof#42); whether
   R code is pure cannot be decided from it. Stage 11.
 - **D31.** 2026-12-11. Tier 2 runs after a proof on the exact reading. A
   counterexample `zutable` replays as one makes the claim `false`, noted
@@ -1429,7 +1429,7 @@ has the measurements.
   what tier 2 found printed under its axioms. No new status. Reason: the
   exact reading leaves out rounding, `NaN` and the infinities, which
   `zutable` computes: `y - x == 1` for `y = x + 1` is proven on the
-  rationals and false at `x = 1e17` (issue #58). Stage 11.
+  rationals and false at `x = 1e17` (issue zuproof#58). Stage 11.
 - **D32.** 2026-12-11. A bare name in a claim must be a column of the
   result, in an assumption of the input, else `zuproof_claim_error`. A
   variable of the session is written `..x`, as in `zutable`: `claim()`
@@ -1437,7 +1437,7 @@ has the measurements.
   and the report prints its value under the claim. Reason: `zutable`
   reads a name that is not a column as the caller's variable, so a
   claim's meaning depended on the session at `check()` time, and a
-  misspelled column became a constant (issue #61). Stage 11.
+  misspelled column became a constant (issue zuproof#61). Stage 11.
 - **D33.** 2026-12-11. `upper()` and `lower()` map ASCII letters as
   before, and any other character through an `opaque` `Char → Char`
   (`ZuProof.Zt.localeUpper`, `localeLower`), whose code leaves it as it
@@ -1445,7 +1445,7 @@ has the measurements.
   closes a claim about an ASCII constant. Reason: `zutable` maps
   characters beyond ASCII as the locale does (`zutable` D45), and the
   model's `Char.toUpper` let a proof show that `upper()` leaves `é` as it
-  is (issue #60). `zutable`'s side, ASCII mapped the same in every
+  is (issue zuproof#60). `zutable`'s side, ASCII mapped the same in every
   locale, is [zutable#130](https://github.com/pedrobtz/zutable/issues/130).
   Stage 11.
 - **D34.** 2026-12-11. The user's Lean, the modules of `check(lean = )`
@@ -1456,7 +1456,7 @@ has the measurements.
   only the hand proofs' file imports what it chooses. Reason: a module of
   the user's imported into `Query` changed what the claims meant (an
   instance of `<` on `Int` that holds for every pair made a false claim
-  `proven by hand` and fooled Plausible into `tested`, issue #37). The
+  `proven by hand` and fooled Plausible into `tested`, issue zuproof#37). The
   `lean_as()` case remains, §6. Stage 11.
 - **D35.** 2026-12-11. Every verdict on a proof comes from Lean's kernel
   through `zuproof_kernel`, an executable of zuproof's Lean package
@@ -1480,7 +1480,7 @@ has the measurements.
   axioms", and can rewrite the per-module summaries of axioms Lean
   v4.36.0 stores in each `.olean`, which `#print axioms` and
   `collectAxioms` read for imported constants, with no option a proof
-  could be refused for (issue #38). With no extension loaded,
+  could be refused for (issue zuproof#38). With no extension loaded,
   `collectAxioms` walks every declaration a theorem reaches. Stage 11.
 - **D36.** 2026-12-11. Before a proof that rests on the user's modules
   counts, `lake env leanchecker`, which Lean ships, replays them through
@@ -1493,7 +1493,7 @@ has the measurements.
   under a proof by the script stops `check()` with `zuproof_lean_error`.
   Reason: `zuproof_kernel` trusts the declarations it imports, as Lean
   does, and a module can add one the kernel never checked
-  (`debug.skipKernelTC`, or `addDecl` from `run_cmd`), issue #38. About
+  (`debug.skipKernelTC`, or `addDecl` from `run_cmd`), issue zuproof#38. About
   2 s a run. Stage 11.
 - **D37.** 2026-12-11. A proof, by hand or by the script, counts only on
   the axioms Lean's own (`propext`, `Classical.choice`, `Quot.sound`),
@@ -1507,7 +1507,7 @@ has the measurements.
   exact reading is not tried after a `Float` proof that built. Reason:
   `proven` must mean that Lean proved the claim from axioms `zuproof`
   stands behind; with `sorryAx` or an axiom of the user's, any statement
-  has a proof (issue #59). Stage 11.
+  has a proof (issue zuproof#59). Stage 11.
 - **D38.** 2026-12-23. A `date` holds the days within `2^31 - 2` of
   1970-01-01 (`ZuProof.dateMin`, `dateMax`), as `zutable` does from its
   D66 (zutable#128), which refuses an infinite or farther date on entry.
@@ -1520,7 +1520,7 @@ has the measurements.
   `int32` check: within the range it lies between -5877641 and 5881580.
   Reason: claims hold for every input `zutable` accepts (§6), and before
   zutable#128 it accepted `as.Date(Inf)`, on which `d + 1L` and `d - d`
-  give what the model cannot (issue #36). Stage 11.
+  give what the model cannot (issue zuproof#36). Stage 11.
 
 ## 12. Open questions
 

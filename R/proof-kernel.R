@@ -2,7 +2,7 @@
 # takes every verdict on a proof from zuproof_kernel, the executable of
 # zuproof's Lean package (lean/ZuProof/Kernel.lean), and none from a
 # message a Lean file prints: a file of the user's can redefine any
-# command, `#print axioms` included (#38). zuproof_kernel imports the
+# command, `#print axioms` included (zuproof#38). zuproof_kernel imports the
 # modules check() built, running none of their code, and answers in lines
 # of its own, which name every Lean name in hex: nothing it prints is text
 # a user wrote.
@@ -151,7 +151,7 @@ kernel_read <- function(output, tags, kinds) {
 }
 
 # The keys of the axioms a proof about the query of translation `tr` may
-# rest on and be proven (D37, #59): Lean's own, which classical proofs use;
+# rest on and be proven (D37, zuproof#59): Lean's own, which classical proofs use;
 # `ZuProof.float64_exact`, the exact reading's; and the query's own, which
 # check() declares: per level-1 r() node, its axiom on each reading, per
 # lean_as() node, that R's function is its definition (D18, D30). The

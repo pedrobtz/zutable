@@ -233,7 +233,7 @@ lean_tokens <- c(
 # names from `_`), which no query's declaration takes. A query's namespace
 # takes its name; one of these would add the query's declarations to
 # Lean's (`StateT.run` is declared already) or change what its names
-# resolve to (`Task`), so such a name is refused (#41). A Lean test
+# resolve to (`Task`), so such a name is refused (zuproof#41). A Lean test
 # (test-translate-lean.R) reads the list again.
 lean_roots <- c(
   "Acc",
