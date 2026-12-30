@@ -1,14 +1,21 @@
 # zutable's vocabulary, as its ?vocabulary help page lists it (design
 # §5.3). zutable does not export `zt_vocab`; the page is generated from it
-# (zutable's design §7.1) and installed with the package, so it is read
-# here through tools::Rd_db(). Its limits: a type variable is written `T`,
+# (zutable's design §7.1). It is read from man/vocabulary.Rd where the
+# tests run from the source, as devtools::test() does since zuproof merged
+# into zutable (#141), and through tools::Rd_db() from the installed
+# package otherwise, as under R CMD check. Its limits: a type variable is written `T`,
 # without the types it ranges over, and the special forms (`%in%`, `case`,
 # `cast`) have no signatures.
 
 # One row per entry and signature: entry, args (as the page writes them,
 # "*" for an entry without signatures) and result.
 vocab_signatures <- function() {
-  rd <- tools::Rd_db("zutable")[["vocabulary.Rd"]]
+  man <- testthat::test_path("..", "..", "man", "vocabulary.Rd")
+  rd <- if (file.exists(man)) {
+    tools::parse_Rd(man, encoding = "UTF-8")
+  } else {
+    tools::Rd_db("zutable")[["vocabulary.Rd"]]
+  }
   if (is.null(rd)) {
     stop("zutable has no ?vocabulary page", call. = FALSE)
   }
