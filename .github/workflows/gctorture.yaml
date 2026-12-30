@@ -35,12 +35,15 @@ jobs:
     uses: pedrobtz/r-actions/.github/workflows/gctorture.yml@v1
     with:
       profile: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'quick' }}
-      # 4000, not the default 500. 500 became 2000 on 2026-11-17: at 500 the
+      # 8000, not the default 500. 500 became 2000 on 2026-11-17: at 500 the
       # suite took 580 s by Stage 5, typing alone 364 s; cost scales as about
       # 1/step. 2000 became 4000 on 2026-12-22: main took 9.5 minutes of the
       # 10-minute budget at 2000 (2026-12-11), and Stage 20's cast() and
-      # vocabulary tests took it past. The schedule still runs step 100.
-      quick-step: 4000
+      # vocabulary tests took it past. 4000 became 8000 on 2026-12-30: the
+      # tests joined from zuproof took 297 of the 464 s the suite had run
+      # when it passed the 8-minute budget (#148), proof-golden-duckdb 55,
+      # proof-claims 43. The schedule still runs step 100.
+      quick-step: 8000
       # Inverted, because `cond && 0 || 10` is always 10: an expression
       # treats 0 as false.
       # 8, so that the job, with its setup, finishes inside the ten minutes

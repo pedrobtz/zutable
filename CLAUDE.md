@@ -185,7 +185,7 @@ there is long double a double, #137), an Ubuntu R 4.2 row for the
 on Mondays 02:41 UTC), `native-checks.yaml` (sanitizers with ASan,
 valgrind, lto, rchk, analyzers, cran-special; valgrind reads
 `tools/valgrind.supp`, which suppresses only findings whose top frame is
-in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 4000 on pull requests since 2026-12-22, step 100 daily and on dispatch), `alloc-failure.yaml`
+in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 8000 on pull requests since 2026-12-30, step 100 daily and on dispatch), `alloc-failure.yaml`
 (weekly, through `tools/alloc-exercise.R`, which must reach every native
 routine; its floor is R with zutable attached, and crashes whose top frame
 is base R's regex or `gzfile()` are R's own, as are its errors that word
@@ -222,7 +222,7 @@ in the roadmap: 3, 6, 10, 11, 12, 18, 19, 20.
 included** (the maintainer's rule since zukomp#235), and has a 15-minute
 `timeout-minutes` there, so a slow one fails rather than hangs. The long
 budgets are the schedule's and a dispatch's. On a pull request, `full-ci`
-or not, gctorture runs at step 4000 under an 8-minute test budget,
+or not, gctorture runs at step 8000 under an 8-minute test budget,
 valgrind is skipped (123 minutes on PR #135; `valgrind.yml` takes no test
 subset, pedrobtz/r-actions#75 and #179) and ASan runs in clang's container
 alone. `full-ci` still adds the full R CMD check legs, the ASan container,
