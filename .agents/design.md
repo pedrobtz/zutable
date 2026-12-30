@@ -1408,6 +1408,16 @@ this RFC serves both, and they are not edited.
 - **Arrow-backed columns**, when `zuarrow` offers the class.
 - **A workspace of tables**, as RFC 0036 §12 described it.
 - **Threads**, if the family adopts a pool.
+- **A list aggregate, `unnest`, and ordered windows for proofs**:
+  `zuproof`'s requests L1 to L3 to `zutable` ([design-proof.md
+  §8](design-proof.md#8-requests-to-zutable)), which became `zutable`'s own
+  when the two merged (§21). L1 is `list(x)` as an aggregate, a typed
+  `list(T)` column per group, as DuckDB's `list()` and Spark's
+  `collect_list` (LINQ's `GroupBy` with the groups kept); L2 is `unnest`,
+  its inverse (LINQ's `SelectMany`); L3 is `row_number()` and `rank()` in
+  `over(..., order = )`, the ordered windows above, on which a top-N per
+  group depends. Each has a SQL spelling in DuckDB and Spark. L0, the plan
+  accessor, is `zt_plan()` (D65).
 
 ### 18.1 data.table's open requests, read against this design
 
@@ -1487,3 +1497,121 @@ each candidate spelling, choosing:
 The full vocabulary and its dialect spellings, the wording of messages
 beyond §13's shape, the layout of `explain()`, the internal form of
 plans and expression nodes, and the names of the stages.
+
+## 21. Proofs (joined from `zuproof`, 2026-12)
+
+`zuproof` 0.1.0 merged into `zutable` for 0.2.0, decided by the maintainer
+on 30 December 2026: [merge-zuproof-zutable.md](https://github.com/pedrobtz/packages/blob/main/rfcs/plans/merge-zuproof-zutable.md)
+(pedrobtz/packages#307), from the portfolio's `consolidation.md`.
+`zuproof` translated a `zutable` plan into Lean 4 and checked properties
+claimed of its result there, and its only input was `zt_plan()`'s list
+(D65). Neither package was on CRAN, and CRAN takes at most two new
+packages per maintainer in 30 days. The merge also ends a dependency
+across repositories: `zuproof`'s golden tests are an oracle for this
+package's two executors.
+
+What joined: the R code as `R/proof-*.R`, its tests as
+`tests/testthat/test-proof-*.R` and `helper-proof-*.R` with their
+snapshots, the goldens (`tests/testthat/golden/`) and fixtures
+(`fixtures/proofs/`), the Lean library at `lean/` (outside the tarball),
+the vignette as `vignettes/proofs.Rmd`, `tools/golden.sh`,
+`golden-plans.R`, `lake-timing.R`, `ci/lean-tests.R` and
+`ci/platform-lean.sh`, and the workflows `lean.yaml` and
+`cran-release.yaml`, all with their history (git filter-repo, then a merge
+with `--allow-unrelated-histories`; #141). Its design and roadmap are the
+appendices [design-proof.md](design-proof.md) and
+[roadmap-proof.md](roadmap-proof.md), each keeping its own section and
+decision numbers. Cite them as "design-proof.md §N" and "proof D21", since
+this design's decisions run to D69.
+
+### 21.1 Decisions of the merge
+
+From the merge's design, by the maintainer on 2026-12-30:
+
+1. The five general exports take the prefix `proof_`: `claim()`,
+   `assume()`, `check()`, `same()` and `same_total()` become
+   `proof_claim()`, `proof_assume()`, `proof_check()`, `proof_same()` and
+   `proof_same_total()`.
+2. `lean_as()`, `lean_source()`, `install_elan()` and `uninstall_elan()`
+   keep their names; none clashes with this package's exports.
+3. No deprecation: neither package is on CRAN, so the old names go.
+4. RFC 0096, a dplyr translator, is not part of the merge.
+5. The target is 0.2.0, a minor release: nine exports and a field of
+   work join, under #139. `Version` stays 0.1.0 until P6 sets 0.2.0,
+   not 0.1.0.9000 as the merge's design had it: `ZUTABLE_VERSION` in
+   `inst/include/zutable/version.h` must equal `Version`
+   (`test-info.R`), so a `.9000` bump would change the header, which the
+   move must not. P6 sets both to 0.2.0.
+6. `lean/` keeps its path at the package root, outside the tarball
+   (`^lean$` in `.Rbuildignore`), so the Lean history keeps its paths and
+   `check()`'s lakefile keeps `subDir = "lean"`.
+7. The Lean pin moves to this repository. `check()` fetches `ZuProof`
+   from `zuproof_lean_git` at `zuproof_lean_rev`, a commit whose `lean/` is
+   the `lean/` beside the R code, which `test-proof-toolchain.R` checks with
+   git in `lean.yaml`'s full clone. git filter-repo rewrote zuproof
+   0.1.0's pin `f69dae7` to `585d2e8`, whose `lean/` tree is the same, so
+   the pin is `https://github.com/pedrobtz/zutable` at `585d2e8`. This
+   repository merges with merge commits only, which keeps a pinned commit
+   on `main`. The archived `zuproof` repository keeps serving `zuproof`
+   0.1.0's pin.
+8. Condition classes become `zutable_proof_<kind>_error`, inheriting from
+   `zutable_proof_error` and then `zutable_error` (open question 1), so
+   §13's rule that every condition inherits from `zutable_error` holds.
+   The proof kinds do not join `zutable_error_kinds`: `zuproof`'s `type`
+   means an argument of the wrong kind, this package's an expression that
+   does not type. `zt_try()` in `R/proof-check.R` reads `zutable_error` as
+   the executor's own failure and every other error as R's, so it excludes
+   `zutable_proof_error`; otherwise a proof error raised while a
+   counterexample replays would be read as a model failure. A test checks
+   both (#142).
+9. S3 classes become `zutable_proof_claim`, `zutable_proof_report`,
+   `zutable_proof_lean_source` and `zutable_proof_lean_as`. Internal fields
+   and columns (`zuproof_at`, `zuproof_arg<n>`, `zuproof_r`) follow the
+   same rule where a user sees them in a report or a counterexample.
+10. Options, variables and the cache follow the package:
+    `zuproof.elan_home`, `zuproof.lean_path`, `ZUPROOF_ELAN_HOME`,
+    `ZUPROOF_LEAN_PATH` and `ZUPROOF_LEAN_REQUIRED` become `zutable.*` and
+    `ZUTABLE_*`, and the cache a `proof` directory under
+    `tools::R_user_dir("zutable", "cache")`. An elan that `zuproof`'s
+    `install_elan()` installed is not found again; `NEWS.md` says how to
+    remove it.
+11. No new dependency. `zuproof`'s `Suggests` were all in this package's
+    already. The outside packages in `Suggests` (`bit64`, `collapse`,
+    `DBI`, `dplyr`, `duckdb`, `stringi`) predate the merge and wait for
+    #146, after 0.2.0 (open question 3).
+12. Moved files take a `proof-` prefix under `R/` and `tests/testthat/`;
+    `golden/`, `fixtures/proofs/` and `lean/` keep their paths, which the
+    Lean golden writer and `tools/golden.sh` name.
+13. The design and roadmap are the appendices named above, with the
+    section map below.
+
+All of `zuproof`'s tests and goldens stay in the tarball (open question
+2): the goldens are the oracle for this package's executors wherever it
+is checked. Without a toolchain the Lean tests skip, and without `duckdb`
+the DuckDB tests, as this package's do. `zutable#1` closed as released on
+r-universe, and the First releases card follows #139 (open question 4).
+
+Every decision of `zuproof`, proof D1 to D38, still holds, with the
+names of decisions 1, 8, 9 and 10 above. The move (#141) changes no
+behaviour: until #142, the exports, classes, options and the cache keep
+their `zuproof` names.
+
+### 21.2 Section map of design-proof.md
+
+<!-- markdownlint-disable MD013 -->
+| § | Section | What it holds |
+| --- | --- | --- |
+| 1 | What zuproof is | the guarantee, the direction, uses, what it is not |
+| 2 | Prior art | provers and query checkers it borrows from |
+| 3 | Scope | the plan steps and types the model covers |
+| 4 | Position in the `zu*` family | before the merge; now this section |
+| 5 | Architecture | the Lean model, translator, claims, tiers, `r()`, report, running Lean |
+| 6 | Where the guarantee can fail | the trusted base |
+| 7 | Validating the model against zutable | the goldens, both executors |
+| 8 | Requests to zutable | L0 done (D65); L1 to L3 now in §18 |
+| 9 | Testing | the suite and the Lean tests |
+| 10 | Roadmap | pointer to roadmap-proof.md |
+| 11 | Decisions | proof D1 to D38 |
+| 12 | Open questions | as at `zuproof` 0.1.0 |
+| 13 | Sources and verification | references |
+<!-- markdownlint-enable MD013 -->

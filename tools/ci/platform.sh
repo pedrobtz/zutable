@@ -27,3 +27,11 @@ fi
 # A sibling's package builds against the installed header with LinkingTo
 # alone, and runs with zutable gone from the library.
 sh tools/ci/consumer.sh
+# The Lean part, joined from zuproof (tools/ci/platform-lean.sh): elan from
+# install_elan() and the Lean tests from R, on the schedule and a dispatch
+# only, since it alone takes longer than a pull request may.
+if [ "${R_ACTIONS_PROFILE:-full}" = full ] && [ "${GITHUB_EVENT_NAME:-}" != pull_request ]; then
+  bash tools/ci/platform-lean.sh "$os"
+else
+  echo "The Lean platform checks run on the schedule and a dispatch only."
+fi

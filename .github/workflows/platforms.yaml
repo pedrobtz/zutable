@@ -37,5 +37,8 @@ jobs:
       r-dependencies: true
       os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
       # 3.6 minutes at most on PR #135; 15 on a pull request, to fail rather
-      # than hang.
-      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 30 }}
+      # than hang, which skips the Lean part (tools/ci/platform-lean.sh).
+      # 60 on the schedule and a dispatch, as zuproof's had: the Lean part,
+      # the toolchain's download and the first build of ZuProof and
+      # Plausible, took Windows to 21.6 minutes.
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}

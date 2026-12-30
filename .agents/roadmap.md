@@ -2,7 +2,8 @@
 
 Status: draft 2026-11-17. Implements [design.md](design.md) and
 [design-kernel.md](design-kernel.md).
-Target: v0.1.0, the first CRAN release.
+Target: v0.1.0, the first CRAN release; then v0.2.0, in which `zuproof`
+joins ([v0.2.0 — Proofs join](#v020--proofs-join)).
 Tracking: [v0.1.0 (#1)](https://github.com/pedrobtz/zutable/issues/1), with
 one sub-issue per stage;
 [CRAN-submission (#23)](https://github.com/pedrobtz/zutable/issues/23).
@@ -1046,6 +1047,130 @@ for 7 hours, and no other kernel stage's was open for more than 5.
   the first stage.
 - Record the arm64 benchmark numbers that D15 asks for. They are still
   missing from `.agents/benchmarks.md`.
+
+## v0.2.0 — Proofs join
+
+Added 2026-12-30. `zuproof` 0.1.0 merges into `zutable` for 0.2.0
+([design §21](design.md#21-proofs-joined-from-zuproof-2026-12), the
+merge's design and plan in pedrobtz/packages#307). Tracking:
+[v0.2.0 (#139)][i139], with one sub-issue per stage; the stages of
+`zuproof`'s own path to 0.1.0 are in [roadmap-proof.md](roadmap-proof.md).
+
+| Stage | Title | CI | Issue | Pull request | Done |
+| --- | --- | --- | --- | --- | --- |
+| P1 | [Design](#stage-p1--design) | quick | [#140][i140] | with P2 | |
+| P2 | [Move](#stage-p2--move) | full | [#141][i141] | | |
+| P3 | [Names](#stage-p3--names) | quick | [#142][i142] | | |
+| P4 | [Assurance, issues](#stage-p4--assurance-and-issues) | quick | [#143][i143] | | |
+| P5 | [Retire zuproof](#stage-p5--retire-zuproof) | none | [#144][i144] | | |
+| P6 | [Review](#stage-p6--review) | full | [#145][i145] | | |
+
+Deferred: [#146][i146], the outside packages in `Suggests`, after 0.2.0.
+
+### Stage P1 — Design
+
+**Issue.** [#140][i140], sub-issue of [v0.2.0][i139].
+
+**CI.** `quick`. It rides in P2's pull request, because the appendices
+arrive through P2's history-keeping move.
+
+**Goal.** The merge is recorded in this package: design §21 with the
+merge's decisions and the maintainer's answers, `zuproof`'s requests L1
+to L3 in §18, the appendices `design-proof.md` and `roadmap-proof.md`,
+this section, and `CLAUDE.md`'s state and architecture.
+
+**Exit criteria.** The files above; Markdown lint clean on what changed.
+
+### Stage P2 — Move
+
+**Issue.** [#141][i141], sub-issue of [v0.2.0][i139].
+
+**CI.** `full`: a whole package's code and tests join, and Windows on ARM
+and R 4.2 run the proof tests for the first time.
+
+**Goal.** `zuproof`'s history, rewritten by git filter-repo to the paths
+of design §21 and merged with `--allow-unrelated-histories`, with no
+change in behaviour.
+
+**Work.** The joined files (`DESCRIPTION`, `NEWS.md`, `.Rbuildignore`,
+`_pkgdown.yml`, `inst/WORDLIST`, `tools/ci-binaries.R`,
+`tools/ci/platform.sh`); `check()`'s pin moved to the rewritten commit;
+the clashing `duck_connect()` helper and the DuckDB sweep kept to the
+proof suite; one `%||%`; `library(zuproof)` and `zuproof::` to
+`zutable`; bare `#N` in the moved comments and text to `zuproof#N`;
+`lean.yaml` and `cran-release.yaml`.
+
+**Tests.** The suites of both packages, moved: the expectations run per
+file, with Lean and without, equal the sum of the two before (design §21
+records the counts). `test-proof-toolchain.R` checks the pin in
+`lean.yaml`'s full clone.
+
+**Exit criteria.** `devtools::check()` 0/0/0; the full set green on the
+pull request, every job inside ten minutes; merged with a merge commit.
+
+**Deviation (2026-12-30).** No `0.1.0.9000`: the header's
+`ZUTABLE_VERSION` must equal `Version`, so the bump would change
+`inst/include/`, which the move must not (design §21, decision 5).
+`Version` stays 0.1.0 until P6.
+
+### Stage P3 — Names
+
+**Issue.** [#142][i142], sub-issue of [v0.2.0][i139].
+
+**CI.** `quick`.
+
+**Goal.** Design §21 decisions 1, 8, 9 and 10: the exports to `proof_*`,
+the S3 and condition classes to `zutable_proof_*`, `zt_try()` excluding
+`zutable_proof_error`, the options, variables and cache to `zutable`.
+
+**Tests.** Every condition the proof code raises inherits from
+`zutable_error`; `zt_try()` does not take a `zutable_proof_error` for the
+executor's, a test that fails without the change.
+
+**Exit criteria.** No `zuproof` name left that a user can see, but the
+Lean library's (design §21); `NEWS.md` says where an old elan is.
+
+### Stage P4 — Assurance and issues
+
+**Issue.** [#143][i143], sub-issue of [v0.2.0][i139].
+
+**CI.** `quick`.
+
+**Goal.** `zuproof`'s assurance rows in `.agents/assurance.md` (kinds
+`compiled` `lifecycle` `spec` `emits`, a Boundaries table, its limit
+rows), and its open issues transferred here with the label
+`from:zuproof`.
+
+**Exit criteria.** `assurance.yml` green; every `done` row of either
+package still `done`; `zuproof#1` closed as merged into #139.
+
+### Stage P5 — Retire zuproof
+
+**Issue.** [#144][i144], sub-issue of [v0.2.0][i139].
+
+**CI.** None in this repository.
+
+**Goal.** `zuproof`'s readme points here, its r-universe entry goes, its
+repository is archived (not deleted: `zuproof` 0.1.0's `check()` fetches
+its Lean library from it), and its First releases card closes.
+
+### Stage P6 — Review
+
+**Issue.** [#145][i145], sub-issue of [v0.2.0][i139].
+
+**CI.** `full — always`.
+
+**Goal.** `pkg-critical-review` on the diff since `v0.1.0`, its blocking
+and required findings fixed, `pkg-cran-review` clean, `Version: 0.2.0`.
+
+[i139]: https://github.com/pedrobtz/zutable/issues/139
+[i140]: https://github.com/pedrobtz/zutable/issues/140
+[i141]: https://github.com/pedrobtz/zutable/issues/141
+[i142]: https://github.com/pedrobtz/zutable/issues/142
+[i143]: https://github.com/pedrobtz/zutable/issues/143
+[i144]: https://github.com/pedrobtz/zutable/issues/144
+[i145]: https://github.com/pedrobtz/zutable/issues/145
+[i146]: https://github.com/pedrobtz/zutable/issues/146
 
 ## After 0.1.0
 

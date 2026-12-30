@@ -31,9 +31,15 @@ in `Suggests`. It deliberately does not invent an engine, add columns to
 an existing table, copy data.table's surface beyond the bracket and `:=`,
 use threads, or exceed 2³¹ − 1 rows.
 
+Since 0.2.0 it also holds what was `zuproof`: a query's plan translated
+into Lean 4, where properties claimed of its result are proven
+automatically, tested on random tables with Plausible, or proven by hand.
+
 The specification is [.agents/design.md](.agents/design.md) (from RFC 0074)
 with the kernel in [.agents/design-kernel.md](.agents/design-kernel.md)
-(from RFC 0037). They outrank this file: `CLAUDE.md` orients, the design
+(from RFC 0037) and the proofs in
+[.agents/design-proof.md](.agents/design-proof.md) (from RFC 0085, joined
+in design §21). They outrank this file: `CLAUDE.md` orients, the design
 decides. Decisions marked (C) there are the RFC's and may be overturned by
 the maintainer; (M) are the maintainer's.
 
@@ -51,12 +57,19 @@ the full set's fixes; Stage 19 (2026-11-26) `Version: 0.1.0`,
 `cran-comments.md` and the kernel retrospective; Stage 20 (2026-11-27)
 the critical review, its fixes (#104, which raised `Depends` to R 4.2)
 and the CRAN review (#105). The roadmap in `.agents/roadmap.md` takes it to
-v0.1.0; for now 0.1.0 includes the kernel (design D35).
+v0.1.0; for now 0.1.0 includes the kernel (design D35). 0.1.0 went to
+r-universe only (#1 closed 2026-12-30). v0.2.0 (#139) merges `zuproof`
+0.1.0 in (design §21, roadmap "v0.2.0 — Proofs join"): P2 (#141) moved its
+code, tests and Lean library with their history and no change in
+behaviour, so until P3 (#142) its exports, classes, options and cache keep
+their `zuproof` names. `zuproof`'s own stages are in
+`.agents/roadmap-proof.md`.
 
 ## Versions and dependents
 
 The current version's parent issue is
-[#1](https://github.com/pedrobtz/zutable/issues/1) for `v0.1.0`. Sibling packages that depend on
+[#139](https://github.com/pedrobtz/zutable/issues/139) for `v0.2.0`.
+Sibling packages that depend on
 this one before CRAN does: none. Planned header consumers (`zucsv`,
 `zuxlsx`, `zudedup`, `zulm`) are listed in design-kernel §3. zutable cannot
 reach CRAN before `zufast` (on CRAN since 2026-11-16) and needs `zuarrow`'s
@@ -73,6 +86,21 @@ R CMD INSTALL --preclean . && Rscript tools/run-benchmarks 1e7
 
 Benchmark only after `--preclean`: `load_all()` leaves `-O0` objects in
 `src/` that a plain `R CMD INSTALL` reuses.
+
+The proofs' Lean side needs `lake` (elan in `~/.elan`; prefix
+`PATH="$HOME/.elan/bin:$PATH"` when it is not on the `PATH`):
+
+```sh
+(cd lean && lake build)       # ZuProof, the golden generator, the Lean tests
+(cd lean && lake test)        # the Lean tests alone
+tools/golden.sh               # regenerate lean/Golden/Gen/ and the goldens
+Rscript tools/lake-timing.R   # cold and warm lake build of one query
+```
+
+A change to the model, the translator or a golden plan is followed by
+`tools/golden.sh`, and the regenerated files are committed with it;
+`lean.yaml` fails when they differ. The R tests find Lean as `check()`
+does (proof D14), `~/.elan` included, so they need nothing on the `PATH`.
 
 ## Architecture
 
@@ -94,6 +122,18 @@ loop over groups as their oracle, and the loop for an `r()` node. The
 kernel's header goes under
 `inst/include/` and `src/` stays a thin R translation over it
 (design-kernel §4).
+
+The proofs (design-proof.md §5) are R only, in `R/proof-*.R`, with no
+native code: `proof-vocabulary.R` maps `zt_vocab` entries to Lean names,
+`proof-translate.R` (`lean_source()`, `lean_translate()`) folds a
+`zt_plan()` plan into Lean, `proof-lean-text.R` spells values and names,
+`proof-rnode.R`, `proof-lean-as.R` and `proof-differential.R` translate
+`r()` nodes and test each translation, `proof-claims.R` records claims and
+writes their statements, `proof-check.R` writes the Lake project, runs
+`lake` and replays counterexamples through the executor, and
+`proof-toolchain.R` finds or installs elan. The Lean library `ZuProof`
+is at `lean/`, outside the tarball; its Lake package, library and
+executable keep the names `zuproof`, `ZuProof` and `zuproof_kernel`.
 
 ## Invariants that are easy to break
 
@@ -117,7 +157,19 @@ These are fixed by the design before any code exists:
 - **The kernel header compiles as C11 without R under `ZT_STANDALONE`**,
   and as C++17 (design-kernel §4, §8); nothing in `src/` is an algorithm.
 - **Errors are base-R conditions** under `zutable_error`; no `cli` or
-  `rlang`.
+  `rlang`. The proof code's are `zuproof_*` until #142 makes them
+  `zutable_proof_*` under `zutable_error` (design §21).
+- **`lean/` stays out of the tarball** (`^lean$`), and nothing in
+  `R CMD check` needs Lean or the network: Lean tests call
+  `skip_if_no_lean()`, `check()`'s examples are `\dontrun{}`.
+- **`zuproof_lean_rev`** (`R/proof-check.R`), the commit whose `ZuProof`
+  `check()` fetches, has the same `lean/` as the checkout
+  (`test-proof-toolchain.R` checks it in `lean.yaml`). A pull request that
+  changes `lean/` commits that change first, then moves the pin to that
+  commit in a later commit; merged with a merge commit, never squashed.
+- **The proof suite's helpers carry `proof`** where a name could clash
+  with this suite's (`proof_duck_connect()`): helpers load in file order,
+  and a namesake silently replaces the other.
 
 ## Testing
 
@@ -133,7 +185,7 @@ there is long double a double, #137), an Ubuntu R 4.2 row for the
 on Mondays 02:41 UTC), `native-checks.yaml` (sanitizers with ASan,
 valgrind, lto, rchk, analyzers, cran-special; valgrind reads
 `tools/valgrind.supp`, which suppresses only findings whose top frame is
-in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 4000 on pull requests since 2026-12-22, step 100 daily and on dispatch), `alloc-failure.yaml`
+in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 8000 on pull requests since 2026-12-30, step 100 daily and on dispatch), `alloc-failure.yaml`
 (weekly, through `tools/alloc-exercise.R`, which must reach every native
 routine; its floor is R with zutable attached, and crashes whose top frame
 is base R's regex or `gzfile()` are R's own, as are its errors that word
@@ -170,7 +222,7 @@ in the roadmap: 3, 6, 10, 11, 12, 18, 19, 20.
 included** (the maintainer's rule since zukomp#235), and has a 15-minute
 `timeout-minutes` there, so a slow one fails rather than hangs. The long
 budgets are the schedule's and a dispatch's. On a pull request, `full-ci`
-or not, gctorture runs at step 4000 under an 8-minute test budget,
+or not, gctorture runs at step 8000 under an 8-minute test budget,
 valgrind is skipped (123 minutes on PR #135; `valgrind.yml` takes no test
 subset, pedrobtz/r-actions#75 and #179) and ASan runs in clang's container
 alone. `full-ci` still adds the full R CMD check legs, the ASan container,
