@@ -36,3 +36,8 @@ jobs:
       # zufast's headers, which the kernel's include.
       r-dependencies: true
       os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      # 60 on the schedule and a dispatch, as zuproof's had: its Lean part
+      # (tools/ci/platform-lean.sh), the toolchain's download and the first
+      # build of ZuProof and Plausible, took Windows to 21.6 minutes. A pull
+      # request skips that part.
+      timeout-minutes: 60

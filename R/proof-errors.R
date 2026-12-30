@@ -38,5 +38,3 @@ zuproof_abort <- function(.kind, .message, ..., .call = NULL) {
   )
   stop(cnd)
 }
-
-`%||%` <- function(x, y) if (is.null(x)) y else x

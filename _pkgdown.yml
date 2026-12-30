@@ -3,7 +3,49 @@ template:
   bootstrap: 5
 
 
+reference:
+  - title: Tables
+    contents:
+      - zutable
+      - zutable_info
+      - schema
+      - conform
+      - na
+      - rbind.zutable
+      - register_extension_type
+  - title: Queries and updates
+    contents:
+      - zutable-bracket
+      - zutable-indexing
+      - zutable-update
+      - vocabulary
+      - join
+      - explain
+      - zt_plan
+  - title: Kernel
+    contents:
+      - grp
+      - grp_join
+      - grp_reduce
+      - key_order
+      - key_sort
+  - title: Proofs
+    desc: >
+      Translate a query into Lean 4 and check what is claimed of its result
+      (joined from zuproof).
+    contents:
+      - lean_source
+      - claim
+      - same
+      - check
+      - lean_as
+      - install_elan
+
 articles:
+  - title: Proofs
+    navbar: ~
+    contents:
+      - proofs
   - title: Concepts
     navbar: ~
     contents:
