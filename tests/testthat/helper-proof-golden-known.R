@@ -18,6 +18,23 @@
 # zutable#127); the mechanism stays for the next.
 golden_known <- list()
 
+# DuckDB 2.0.0's round_even() rounds the scaled double, 2.675 to 2.68 where
+# R and the model give 2.67; 2.0.1 agrees with R. The UBSan legs' cached
+# library held 2.0.0 (#148).
+if (
+  requireNamespace("duckdb", quietly = TRUE) &&
+    utils::packageVersion("duckdb") < "2.0.1"
+) {
+  golden_known <- list(list(
+    issue = 149L,
+    what = "round() of a float64 on DuckDB 2.0.0 is not R's round()",
+    set = "float64",
+    plans = "round",
+    engines = "duckdb",
+    columns = "r2"
+  ))
+}
+
 # Replaces golden_known until the calling test ends: the helpers' own
 # tests use entries of their own, whatever zutable has fixed.
 local_golden_known <- function(entries, env = parent.frame()) {
