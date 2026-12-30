@@ -391,7 +391,7 @@ check <- function(
   # `imports` (each a vector of name components), running none of their
   # code, and answers `requests`, of kinds `kinds`, tagged `tags`, which
   # check() writes to `file` in the query's directory. check() reads its
-  # answer alone, never a message a Lean file prints (#38). NULL when it
+  # answer alone, never a message a Lean file prints (zuproof#38). NULL when it
   # runs past the time limit (D26).
   kernel <- function(file, imports, kinds, tags, requests, what) {
     file <- paste("Checks", mod, file, sep = "/")
@@ -651,7 +651,7 @@ check <- function(
       }
     }
   }
-  # A proof counts on the axioms check() accepts alone (D37, #59): Lean's
+  # A proof counts on the axioms check() accepts alone (D37, zuproof#59): Lean's
   # own, the exact reading's and the query's (kernel_allowed()).
   for (i in seq_len(n)) {
     hd <- hands[[i]]
@@ -695,7 +695,7 @@ check <- function(
   }
   # Proven only where Lean's kernel, replaying each module of the user's
   # the proof rests on, accepts it (leanchecker, D36): a module's code can
-  # add a declaration the kernel never checked (#38). A proof by the script
+  # add a declaration the kernel never checked (zuproof#38). A proof by the script
   # rests on the user's modules only through a lean_as() node.
   by_hand <- which(vapply(
     hands,
@@ -805,7 +805,7 @@ check <- function(
         exact <- TRUE
       } else {
         # The script's proof rests on an axiom check() does not accept
-        # (#59): not proven, and tested.
+        # (zuproof#59): not proven, and tested.
         out$unaccepted <- t1$unaccepted
       }
     }
@@ -1217,13 +1217,17 @@ check_project <- function(lib = NULL) {
 }
 
 # Where the project gets ZuProof: a local copy (option zuproof.lean_path,
-# or ZUPROOF_LEAN_PATH), else zuproof's repository at the commit this
-# release pins (design §5.8): a commit whose lean/ is the lean/ beside this
-# R code, which a test checks with git. A change to lean/ is committed
-# first, and the pin moved to that commit in a later commit of the same
-# pull request, which a merge (not a squash) keeps on the default branch.
-zuproof_lean_git <- "https://github.com/pedrobtz/zuproof"
-zuproof_lean_rev <- "f69dae74d8a80c3c56b6dd7110e115733893aeb2"
+# or ZUPROOF_LEAN_PATH), else zutable's repository at the commit this
+# release pins (design-proof.md §5.8): a commit whose lean/ is the lean/
+# beside this R code, which a test checks with git. A change to lean/ is
+# committed first, and the pin moved to that commit in a later commit of
+# the same pull request, which a merge (not a squash) keeps on the default
+# branch. 585d2e8 is zuproof's f69dae7, the pin of zuproof 0.1.0, as
+# git filter-repo rewrote it when zuproof merged into zutable (#141); its
+# lean/ is the same tree. The archived zuproof repository keeps serving
+# zuproof 0.1.0's pin.
+zuproof_lean_git <- "https://github.com/pedrobtz/zutable"
+zuproof_lean_rev <- "585d2e819d7a262f1818b6d2ea7dc0921e01e4bc"
 
 lean_lakefile <- function(lib = NULL) {
   path <- getOption("zuproof.lean_path")
@@ -1444,7 +1448,7 @@ lean_module <- function(name) {
 # Lean does not model, D19, or a sum() or mean(), D29), one Sample.lean, the
 # random tables tier 2 runs in R. Query.lean imports the modules of the
 # user's directory `lib` (user_lean()) only where a lean_as() node needs
-# them (#37). With the hand proofs `hand`, LiftN.lean carries a hand proof
+# them (zuproof#37). With the hand proofs `hand`, LiftN.lean carries a hand proof
 # on the exact reading to every input (zuproof_kernel's `lift`). No file
 # prints what the report reads: Lean's kernel says it, through
 # zuproof_kernel (kernel_read()).
@@ -1937,7 +1941,7 @@ check_replay_pair <- function(sd, schema, tr, counterexample) {
 # type error of an r() node's column of the wrong length, which the model
 # reads as no result too, `ZuProof.rCell`), or, for any other error, R
 # code the query ran raising its own (an r() node's), wrapped as a
-# `zuproof_r_error` whose `parent` is that condition (#40). Never raised:
+# `zuproof_r_error` whose `parent` is that condition (zuproof#40). Never raised:
 # no result, on this input alone.
 zt_try <- function(expr) {
   tryCatch(
@@ -2426,7 +2430,7 @@ print.zuproof_report <- function(x, ...) {
     cat("  ", cl$description, pad, "   ", detail, "\n", sep = "")
     if (length(cl$values)) {
       # The session's values the claim reads as `..name`, as claim()
-      # recorded them (#61).
+      # recorded them (zuproof#61).
       cat("    with ", claim_values_text(cl$values), "\n", sep = "")
     }
     if (identical(cl$hand$status, "broken")) {
@@ -2464,7 +2468,7 @@ print.zuproof_report <- function(x, ...) {
       cat("    no proof: ", conditionMessage(cl$refused), "\n", sep = "")
     }
     if (!is.null(cl$unaccepted)) {
-      # The script's proof rests on an axiom check() does not accept (#59).
+      # The script's proof rests on an axiom check() does not accept (zuproof#59).
       cat(
         "    no proof: the script's proof rests on ",
         paste(cl$unaccepted, collapse = ", "),
