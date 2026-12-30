@@ -1,11 +1,19 @@
-# The Lean side of the package (roadmap Stages 1 to 7, design §7 and §9):
-# builds the ZuProof library under lean/ with its Lean tests, regenerates
-# the translated golden plans and the goldens and fails if they differ from
-# the committed ones, runs the translator's and the claims' Lean tests
-# (tests/testthat/test-translate-lean.R, test-claims.R, test-same.R,
-# test-axioms.R, test-lean-as.R, test-proofs.R, test-toolchain.R),
-# and times `lake build` of a
+# The Lean side of the proofs (roadmap-proof.md Stages 1 to 7,
+# design-proof.md §7 and §9), joined from zuproof (#141): builds the
+# ZuProof library under lean/ with its Lean tests, regenerates the
+# translated golden plans and the goldens and fails if they differ from the
+# committed ones, runs the translator's and the claims' Lean tests
+# (tests/testthat/test-proof-translate-lean.R, test-proof-claims.R,
+# test-proof-same.R, test-proof-axioms.R, test-proof-lean-as.R,
+# test-proof-proofs.R, test-proof-toolchain.R), and times `lake build` of a
 # one-query project from R (tools/lake-timing.R).
+#
+# Three jobs, each building ZuProof from the Lake cache and running a part
+# of the R tests, so that each finishes inside the ten minutes a pull
+# request may take: in zuproof the one job took 10.7 to 11.6 minutes, 9 of
+# them the R tests (2026-12-23 and 28). The parts are by the files' time
+# with Lean (test-proof-axioms.R about a third of it). Part 1 also checks
+# the goldens are fresh, runs the Lean tests and times lake build.
 #
 # Gated by r-actions' changes.yml, as the shared ci.md rules ask of a
 # package's own workflow: skipped on documentation-only changes and by the
@@ -45,7 +53,19 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.docs-only != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 15 on a pull request, to fail rather than hang; 30 otherwise.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 30 }}
+    name: lean (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: 1
+            tests: "^proof-(axioms|helper-lean|runner|manual)$"
+          - part: 2
+            tests: "^proof-(proofs|claims|toolchain)$"
+          - part: 3
+            tests: "^proof-(lean-as|translate-lean|same)$"
     steps:
       # The whole history: test-toolchain.R finds the commit check() pins
       # ZuProof at and compares its lean/ with this one (design §5.8).
@@ -88,6 +108,7 @@ jobs:
 
       # Lean tests: lean/Test/*.lean, which pass when they build.
       - name: Lean tests
+        if: matrix.part == 1
         working-directory: lean
         run: lake test
 
@@ -105,6 +126,7 @@ jobs:
       # The translated golden plans (lean/Golden/Gen/) and the goldens the
       # model computes from them.
       - name: Goldens are fresh
+        if: matrix.part == 1
         run: |
           tools/golden.sh
           git status --porcelain -- lean/Golden/Gen tests/testthat/golden
@@ -125,16 +147,19 @@ jobs:
       # hand (D27): the risk example through all three tiers, a proof
       # broken by a change to the query, the user's directory unchanged.
       # ZUPROOF_LEAN_REQUIRED turns the tests' skip without Lean into a
-      # failure, so the step cannot pass by skipping. test-runner.R reads
-      # tools/, which only a run from the source has (zuproof#44); test-manual.R
-      # reads man/ here, and the installed Rd files under R CMD check.
+      # failure, so the step cannot pass by skipping. test-proof-runner.R
+      # reads tools/, which only a run from the source has (zuproof#44);
+      # test-proof-manual.R reads man/ here, and the installed Rd files
+      # under R CMD check. The three parts' filters together are zuproof's
+      # one filter, each name anchored to a test-proof-*.R file.
       - name: Translated plans and claims run in Lean
         env:
           ZUPROOF_LEAN_REQUIRED: "true"
+          TESTS: ${{ matrix.tests }}
         run: >-
-          Rscript -e 'testthat::test_local(filter =
-          "translate-lean|claims|same|axioms|lean-as|proofs|toolchain|helper-lean|runner|manual",
+          Rscript -e 'testthat::test_local(filter = Sys.getenv("TESTS"),
           stop_on_failure = TRUE)'
 
       - name: Time lake build from R
+        if: matrix.part == 1
         run: Rscript tools/lake-timing.R --reps 3
