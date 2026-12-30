@@ -1,5 +1,152 @@
 # Changelog
 
+## zutable (development version)
+
+### Proofs, joined from zuproof
+
+zuproof 0.1.0 merged into zutable
+([\#141](https://github.com/pedrobtz/zutable/issues/141)), which now
+holds its translator, claims, checks and Lean library. Its functions
+keep their zuproof names for now; the `proof_` prefix comes with
+[\#142](https://github.com/pedrobtz/zutable/issues/142). The entries
+below are zuproof 0.1.0’s.
+
+zuproof translates a `zutable` query into Lean 4 and checks the
+properties you claim about its result there.
+
+#### Translating queries
+
+- [`lean_source()`](https://pedrobtz.github.io/zutable/reference/lean_source.md)
+  writes the Lean source of a `zutable` query, from the plan
+  [`zutable::zt_plan()`](https://pedrobtz.github.io/zutable/reference/zt_plan.md)
+  builds for the input’s schema. It needs no Lean toolchain. The model
+  covers `where`, `select`, aggregating `select` (with `by` and
+  `having`), `distinct`, `order`, `limit` and
+  [`zutable::join()`](https://pedrobtz.github.io/zutable/reference/join.md)
+  (inner, left, right, full, semi and anti, with `multiple` and
+  `na_equal`), on `bool`, `int32`, `float64`, `string` and `date`
+  columns and the whole of `zutable`’s vocabulary on them. A date is one
+  `zutable` holds, within 2^31 - 2 days of 1970-01-01: date arithmetic
+  and `date_trunc()` that leave that range are a value error, as `int32`
+  overflow is. Each step and function is checked against both of
+  `zutable`’s executors, local and DuckDB, on golden tables. Steps the
+  model does not have are refused with a `zuproof_unsupported_error`,
+  and so is a query named after a namespace Lean already has (`Id`,
+  `StateT`, `Task`, …), which would not compile.
+- Where `zutable` follows the platform, the model leaves the value
+  unknown, so a proof holds on every platform:
+  [`sum()`](https://rdrr.io/r/base/sum.html) and
+  [`mean()`](https://rdrr.io/r/base/mean.html) of numbers, which R adds
+  in `long double` where it has one, and `upper()` and `lower()` of
+  characters beyond ASCII, which follow the locale.
+- [`r()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
+  nodes, which call R code, are by default an axiom, a function of the
+  columns they read: each call its own, and inside an aggregate a
+  function of the group’s key too, so two calls of the same code need
+  not agree. A function whose body is one expression of `zutable`’s
+  vocabulary is translated as that expression, and
+  `lean_as(f, "Risk.loss", type = ...)` says that an R function computes
+  a definition in your own Lean modules. Either translation is tested
+  against R on 10000 inputs, edge cases first, before any proof; a
+  difference stops
+  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
+  with a `zuproof_translation_error`. Where an
+  [`r()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
+  node’s R code raises an error, or returns a column of the wrong
+  length, `zutable` gives no result, and
+  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
+  counts that input as it counts a value error, keeping R’s first error
+  in the report instead of stopping.
+
+#### Claims
+
+- [`claim()`](https://pedrobtz.github.io/zutable/reference/claim.md)
+  states a property of a query’s result: `all(p)`, `any(p)`,
+  `!anyDuplicated(k)` or `all_unique(k1, k2, ...)`, meaning
+  [`isTRUE()`](https://rdrr.io/r/base/Logic.html) of it.
+  [`assume()`](https://pedrobtz.github.io/zutable/reference/claim.md)
+  states one of its input, which every claim takes as a hypothesis; it
+  is for a query of one input table, and refuses one of several when
+  called, with a `zuproof_unsupported_error`. Other forms are refused
+  with a `zuproof_claim_error`.
+- A bare name in a claim is a column of the result (of the input, in
+  [`assume()`](https://pedrobtz.github.io/zutable/reference/claim.md)),
+  and any other is refused with a `zuproof_claim_error`. A variable of
+  your session is written `..x`, as in `zutable`:
+  [`claim()`](https://pedrobtz.github.io/zutable/reference/claim.md)
+  reads it when called, and the report prints its value.
+- `same(q1, q2)` claims that `q2` gives a result wherever `q1` does,
+  with the same rows in the same order, compared as
+  [`identical()`](https://rdrr.io/r/base/identical.html) compares them;
+  `same_total(q1, q2, col)` that it gives the same total of `col`. An
+  input on which `q2` raises an error and `q1` does not makes the claim
+  false. Equivalence is the claim both ways.
+
+#### Checking
+
+- [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
+  writes a Lake project in zuproof’s cache directory and checks each
+  claim there: proven by an automatic tactic script, tested on random
+  tables with Plausible, or false, with the counterexample as a data
+  frame replayed through `zutable`. A tested claim is never reported as
+  proven.
+- The report lists the axioms each proof rests on, as Lean’s kernel
+  collects them. A proof counts only on Lean’s own axioms,
+  `ZuProof.float64_exact` and the query’s own: one that rests on
+  `sorry`, `native_decide` or an `axiom` of yours is not proven, and the
+  report names the axiom. A claim about `float64` values is proven over
+  exact rationals under the named axiom `ZuProof.float64_exact`; one
+  that needs [`sqrt()`](https://rdrr.io/r/base/MathFun.html),
+  [`exp()`](https://rdrr.io/r/base/Log.html),
+  [`log()`](https://rdrr.io/r/base/Log.html) or `^` is tested instead,
+  on tables with `NaN`, both infinities and `-0`. A claim proven on the
+  exact rationals is tested too: when `zutable` confirms a
+  counterexample, it is `false`, “proven on the exact reading only”.
+- A query that calls [`sum()`](https://rdrr.io/r/base/sum.html) or
+  [`mean()`](https://rdrr.io/r/base/mean.html) of numbers, or R code
+  through an
+  [`r()`](https://pedrobtz.github.io/zutable/reference/vocabulary.md)
+  axiom, is tested in `zutable` on the random tables, not in Lean.
+- A claim can be proven by hand: `check(lean = )` reads the theorem
+  `Proof.«description»` from `Proofs/<q>.lean` in your directory,
+  writing nothing there. A proof Lean no longer accepts, because the
+  query or an assumption changed, is reported `broken`, and the claim is
+  tested instead. Proofs by hand are for a query whose name is a plain
+  Lean identifier of at most 236 characters;
+  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
+  checks a query of a longer name too, without them.
+- Your Lean modules are input
+  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
+  does not trust. What a proof proves and the axioms it rests on come
+  from Lean’s kernel, through an executable of zuproof’s Lean package
+  that runs none of their code, never from a message a Lean file prints;
+  and before a proof that rests on your modules counts, Lean’s kernel
+  checks them again (`leanchecker`). The query and its claims import
+  your modules only for a
+  [`lean_as()`](https://pedrobtz.github.io/zutable/reference/lean_as.md)
+  node.
+- `check(timeout = )` limits each proof and each test, in seconds. A
+  proof stopped there is not proven and the claim is tested; a test
+  stopped there gives `unknown`.
+- The first
+  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
+  fetches `ZuProof`, zuproof’s Lean model, from zuproof’s GitHub
+  repository at the commit this version pins.
+
+#### Lean toolchain
+
+- A Lean toolchain is optional: without one,
+  [`check()`](https://pedrobtz.github.io/zutable/reference/check.md)
+  stops with a `zuproof_toolchain_error` and
+  [`lean_source()`](https://pedrobtz.github.io/zutable/reference/lean_source.md)
+  still works.
+- [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
+  installs a pinned elan release, checked against its SHA-256, and the
+  Lean release zuproof needs into zuproof’s cache directory, without
+  changing the `PATH`;
+  [`uninstall_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
+  removes it. Nothing installs unless you call it.
+
 ## zutable 0.1.0
 
 - Initial CRAN submission.

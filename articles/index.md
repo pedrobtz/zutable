@@ -1,5 +1,12 @@
 # Articles
 
+### Proofs
+
+- [Proofs of
+  queries](https://pedrobtz.github.io/zutable/articles/proofs.md):
+
+  State properties of a zutable query in R and have Lean check them.
+
 ### Concepts
 
 - [Joins without
