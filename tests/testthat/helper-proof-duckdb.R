@@ -85,8 +85,10 @@ duckdb_skip_child <- function(hide = NULL) {
 
 # An in-memory DuckDB connection, closed when `env` ends. Where duckdb
 # can, it keeps its extension and secret store in a temporary directory,
-# not in the user's home.
-duck_connect <- function(env = parent.frame()) {
+# not in the user's home. proof_, because zutable's helper-vocabulary.R
+# has a duck_connect() of its own, without `env`, which loads after this
+# file and would replace it.
+proof_duck_connect <- function(env = parent.frame()) {
   drv <- if ("shared_home" %in% names(formals(duckdb::duckdb))) {
     duckdb::duckdb(shared_home = FALSE)
   } else {
@@ -134,7 +136,7 @@ duck_node <- function(e, carried = NULL) {
 
 # having's expression with each column it reads from the aggregate's own
 # result (`input`, the aggregate's node: zutable D52 as amended by its
-# #123) replaced by that column's expression, so it can be emitted in the
+# zuproof#123) replaced by that column's expression, so it can be emitted in the
 # step's SELECT.
 duck_having <- function(e, node) {
   if (identical(e$kind, "column") && identical(as.integer(e$input), node$id)) {

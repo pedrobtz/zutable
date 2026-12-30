@@ -1,4 +1,4 @@
-# The DuckDB tests skip cleanly without their Suggests (#47). No CI leg
+# The DuckDB tests skip cleanly without their Suggests (zuproof#47). No CI leg
 # runs the suite without duckdb or DBI: the nosuggests leg has no testthat
 # either. So a child R, whose library path starts with a directory that
 # hides one of them (a `duckdb` or `DBI` that is not an installed package),
@@ -18,8 +18,14 @@ test_that("skip_if_no_duckdb() skips without duckdb or without DBI", {
 })
 
 test_that("every test that reaches DuckDB calls skip_if_no_duckdb() first", {
-  files <- list.files(test_path(), pattern = "^test-.*[.]R$", full.names = TRUE)
-  files <- files[basename(files) != "test-helper-duckdb.R"]
+  # The proof suite's files only: zutable's own DuckDB tests skip with
+  # skip_if_not_installed("duckdb") (helper-vocabulary.R).
+  files <- list.files(
+    test_path(),
+    pattern = "^test-proof-.*[.]R$",
+    full.names = TRUE
+  )
+  files <- files[basename(files) != "test-proof-helper-duckdb.R"]
   reaches <- function(e) {
     any(grepl("duck_connect\\(|duckdb::|DBI::", deparse(e)))
   }

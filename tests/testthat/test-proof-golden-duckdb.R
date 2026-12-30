@@ -8,7 +8,7 @@
 test_that("DuckDB gives the model's rows on every golden case", {
   skip_if_no_duckdb()
   emit <- duck_emitter()
-  con <- duck_connect()
+  con <- proof_duck_connect()
   for (set in c("core", "vocab", "float64")) {
     compared <- 0L
     for (path in golden_files(set)) {
@@ -51,7 +51,7 @@ for (k in Filter(function(k) "duckdb" %in% k$engines, golden_known)) {
       {
         skip_if_no_duckdb()
         emit <- duck_emitter()
-        con <- duck_connect()
+        con <- proof_duck_connect()
         expect_known_disagreement(k, "duckdb", con, emit)
       }
     )
@@ -61,7 +61,7 @@ for (k in Filter(function(k) "duckdb" %in% k$engines, golden_known)) {
 test_that("duck_plan_sql() keeps zutable's row order: input order, groups by first row", {
   skip_if_no_duckdb()
   emit <- duck_emitter()
-  con <- duck_connect()
+  con <- proof_duck_connect()
   case <- golden_case("core", "sum_count_by_g", "duplicate_keys")
   run <- golden_run("duckdb", golden_plans$core$sum_count_by_g, case, con, emit)
   # The keys in order of first appearance, NA one group: a, b, NA, c.

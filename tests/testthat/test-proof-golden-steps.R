@@ -43,7 +43,7 @@ test_that("zutable's local executor gives the model's rows on every steps case",
 test_that("DuckDB gives the model's rows on every steps case", {
   skip_if_no_duckdb()
   emit <- duck_emitter()
-  con <- duck_connect()
+  con <- proof_duck_connect()
   expect_gt(golden_compare_set("steps", "duckdb", con, emit), 0L)
 })
 

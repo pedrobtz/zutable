@@ -4,9 +4,6 @@
 # test-golden-vocab.R check each plan's R text equals the golden's `query`,
 # and run the plan in zutable. A new plan goes here, then tools/golden.sh.
 
-# zutable's join(), which the steps plans call as a query would: the suite
-# does not attach zutable.
-join <- zutable::join
 
 golden_plans <- list(
   core = list(
@@ -106,7 +103,7 @@ golden_plans <- list(
       )]
     },
     # One unit each, at the earliest date whose truncation zutable holds
-    # (#36).
+    # (zuproof#36).
     date_trunc_year = function(x) x[, .(r = date_trunc("year", d))],
     date_trunc_quarter = function(x) x[, .(r = date_trunc("quarter", d))],
     date_trunc_month = function(x) x[, .(r = date_trunc("month", d))],
@@ -185,7 +182,7 @@ golden_plans <- list(
         nd = count_distinct(s)
       )]
     },
-    # having (zutable D52, as amended by its #123): the bare `i` is the
+    # having (zutable D52, as amended by its zuproof#123): the bare `i` is the
     # result's count, the `i` inside max() the input's.
     having = function(x) {
       x[, .(i = count()), by = b, having = i > 2L & max(i) > 5L]
