@@ -43,10 +43,14 @@ jobs:
       quick-step: 4000
       # Inverted, because `cond && 0 || 10` is always 10: an expression
       # treats 0 as false.
-      test-timeout-minutes: ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && 10 || 0 }}
+      # 8, so that the job, with its setup, finishes inside the ten minutes
+      # a pull request may take (zukomp#235); past it, widen quick-step
+      # rather than raise the budget. The job took 4.2 minutes on PR #135.
+      test-timeout-minutes: ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && 8 || 0 }}
       # 360, GitHub's limit for a hosted job (2026-11-27): Stage 20's review
       # tests took step 20 past 240 minutes even lightened, about 275 now.
-      timeout-minutes: 360
+      # 15 on a pull request, to fail rather than hang.
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 360 }}
       # Every run lightens the tests that repeat pure-R work or one native
       # path at many sizes, and skips the DuckDB conformance tests, which
       # torture the oracle rather than zutable's C (helper-0-torture.R). The

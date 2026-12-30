@@ -14,6 +14,18 @@ if (R.version$status != "Under development (unstable)" ||
 os <- readLines("/etc/os-release")
 codename <- sub(".*=", "", grep("^VERSION_CODENAME=", os, value = TRUE))
 if (!length(codename) || !nzchar(codename)) quit(save = "no")
+# Since r-actions v1.59.0 the container jobs that cache their dependencies
+# install them into ~/r-actions-deps (R_LIBS), set only after this command
+# runs, and pak counts what is installed there alone: a binary in the user
+# library was ignored, and duckdb built from source for 40 minutes on
+# clang23 and 89 on clang-asan (2026-12-30, pedrobtz/r-actions#182). So
+# install into that library too; a job without it never reads it.
+libs <- .libPaths()[[1]]
+if (nzchar(Sys.getenv("R_ACTIONS_WORKFLOW"))) {
+  cached <- file.path(Sys.getenv("HOME"), "r-actions-deps")
+  dir.create(cached, recursive = TRUE, showWarnings = FALSE)
+  libs <- c(libs, cached)
+}
 major <- as.integer(R.version$major)
 minor <- as.integer(sub("[.].*", "", R.version$minor))
 for (m in c(minor, minor - 1L)) {
@@ -25,7 +37,7 @@ for (m in c(minor, minor - 1L)) {
   built <- ap["duckdb", "Built"]
   if (is.na(built) || !startsWith(built, "R ")) next
   cat("duckdb binary from", repo, "(built", built, ")\n")
-  utils::install.packages("duckdb", repos = repo)
+  for (lib in libs) utils::install.packages("duckdb", repos = repo, lib = lib)
   quit(save = "no")
 }
 cat("no duckdb binary for this R; leaving it to the dependency install\n")
