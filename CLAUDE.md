@@ -222,11 +222,12 @@ oracle; the kernel's reach is `reach.sh`'s). Stages marked `full`
 in the roadmap: 3, 6, 10, 11, 12, 18, 19, 20.
 
 **A push to a pull request is lean** (`R_ACTIONS_PR_CI` is `lean`, since
-2026-12-31; `ci.md`, Lean PRs): one Ubuntu R CMD check, pkgdown and the
+2026-12-31; `ci.md`, Lean PRs): one Ubuntu R CMD check and the
 assurance check. Everything else waits for `full-ci`, which runs once: add
 it after the last push, because the next push goes back to the lean check
-with the label still on. Coverage never runs on a pull request; it is
-weekly on main, so a drop below its floor shows there.
+with the label still on. Coverage and pkgdown never run on a pull
+request: coverage is weekly on main, so a drop below its floor shows there,
+and the site is built by the push after a merge.
 
 **Every job a pull request runs finishes inside ten minutes, `full-ci`
 included** (the maintainer's rule since zukomp#235), and has a 15-minute
