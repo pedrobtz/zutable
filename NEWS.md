@@ -1,5 +1,8 @@
 # zutable (development version)
 
+* The help of `proof_check()`, `install_elan()` and `lean_source()` names
+  zutable's repository and cache, where it still named zuproof's (#179).
+
 ## Proofs, joined from zuproof
 
 zuproof 0.1.0 merged into zutable (#141), which now holds its translator,

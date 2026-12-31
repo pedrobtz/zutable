@@ -251,15 +251,15 @@ lake_run <- function(tc, dir, args, timeout = 0) {
   run_command(tc$lake, args, dir, timeout = timeout)
 }
 
-#' Install and remove the Lean toolchain zuproof manages
+#' Install and remove the Lean toolchain for proofs
 #'
 #' [proof_check()] needs `lake`, Lean's build tool, which elan, Lean's toolchain
 #' manager, installs. `install_elan()` installs elan and the Lean release
-#' the Lean model needs into zuproof's cache directory,
+#' the Lean model needs into zutable's cache directory,
 #' `proof` under `tools::R_user_dir("zutable", "cache")`, and nowhere else: it does not
 #' touch your shell profile or `PATH`. `uninstall_elan()` removes it again.
 #'
-#' Nothing in zuproof installs a toolchain unless you call
+#' Nothing in zutable installs a toolchain unless you call
 #' `install_elan()`. Without one, [lean_source()] still works.
 #'
 #' @section Where proof_check() finds Lean:
@@ -275,10 +275,10 @@ lake_run <- function(tc, dir, args, timeout = 0) {
 #'
 #' @section What is downloaded:
 #' elan `r elan_release$version`, the archive for your platform from
-#' elan's GitHub releases, checked against the SHA-256 zuproof records for
+#' elan's GitHub releases, checked against the SHA-256 zutable records for
 #' it before anything runs, then its installer, `elan-init`, with
-#' `--no-modify-path`. The installer downloads the Lean release zuproof
-#' needs (`r lean_toolchain_pin`), a few hundred megabytes. Platforms:
+#' `--no-modify-path`. The installer downloads the Lean release the
+#' model needs (`r lean_toolchain_pin`), a few hundred megabytes. Platforms:
 #' macOS and Linux on x86_64 and ARM64, and Windows on x86_64.
 #'
 #' @param force Whether to install again over an elan `install_elan()`

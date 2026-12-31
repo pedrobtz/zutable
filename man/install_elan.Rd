@@ -3,7 +3,7 @@
 \name{install_elan}
 \alias{install_elan}
 \alias{uninstall_elan}
-\title{Install and remove the Lean toolchain zuproof manages}
+\title{Install and remove the Lean toolchain for proofs}
 \usage{
 install_elan(force = FALSE)
 
@@ -20,12 +20,12 @@ installed before.}
 \description{
 \code{\link[=proof_check]{proof_check()}} needs \code{lake}, Lean's build tool, which elan, Lean's toolchain
 manager, installs. \code{install_elan()} installs elan and the Lean release
-the Lean model needs into zuproof's cache directory,
+the Lean model needs into zutable's cache directory,
 \code{proof} under \code{tools::R_user_dir("zutable", "cache")}, and nowhere else: it does not
 touch your shell profile or \code{PATH}. \code{uninstall_elan()} removes it again.
 }
 \details{
-Nothing in zuproof installs a toolchain unless you call
+Nothing in zutable installs a toolchain unless you call
 \code{install_elan()}. Without one, \code{\link[=lean_source]{lean_source()}} still works.
 }
 \section{Where proof_check() finds Lean}{
@@ -45,10 +45,10 @@ often does not have on its \code{PATH};
 \section{What is downloaded}{
 
 elan v4.4.0, the archive for your platform from
-elan's GitHub releases, checked against the SHA-256 zuproof records for
+elan's GitHub releases, checked against the SHA-256 zutable records for
 it before anything runs, then its installer, \code{elan-init}, with
-\code{--no-modify-path}. The installer downloads the Lean release zuproof
-needs (leanprover/lean4:v4.36.0), a few hundred megabytes. Platforms:
+\code{--no-modify-path}. The installer downloads the Lean release the
+model needs (leanprover/lean4:v4.36.0), a few hundred megabytes. Platforms:
 macOS and Linux on x86_64 and ARM64, and Windows on x86_64.
 }
 

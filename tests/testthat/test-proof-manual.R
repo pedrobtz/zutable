@@ -24,3 +24,20 @@ test_that("the Rd files hold no character the PDF manual cannot set", {
   }
   expect_identical(bad, character())
 })
+
+# Since the merge (#141) the help is zutable's: it fetches the Lean model
+# from zutable's repository and keeps elan in zutable's cache, and a page
+# that said zuproof's sent a reader to the archived repository (#179).
+# `ZuProof`, the Lean library, and the Lean-side names (`zuproof_kernel`)
+# keep theirs (design §21.1).
+test_that("no help page names zuproof as the package (#179)", {
+  rd <- rd_texts()
+  expect_gt(length(rd), 0L)
+  bad <- character()
+  for (name in names(rd)) {
+    lines <- strsplit(rd[[name]], "\n", fixed = TRUE)[[1L]]
+    hit <- grepl("\\bzuproof(?![_#[:alnum:]])", lines, perl = TRUE)
+    bad <- c(bad, sprintf("%s:%d: %s", name, which(hit), lines[hit]))
+  }
+  expect_identical(bad, character())
+})
