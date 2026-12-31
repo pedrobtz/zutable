@@ -1,52 +1,60 @@
-# zutable (development version)
+# zutable 0.2.0
 
-## Proofs, joined from zuproof
+zuproof 0.1.0 has merged into zutable (#141): a query's plan can now be
+translated into Lean 4, where the properties you claim of its result are
+proven automatically, tested on random tables with Plausible, or proven
+by hand. `vignette("proofs")` shows how.
 
-zuproof 0.1.0 merged into zutable (#141), which now holds its translator,
-claims, checks and Lean library. The entries under the headings below
-are zuproof 0.1.0's, in its names; in zutable these are (#142):
+## Breaking changes
 
-* `claim()`, `assume()`, `check()`, `same()` and `same_total()` are
-  `proof_claim()`, `proof_assume()`, `proof_check()`, `proof_same()` and
-  `proof_same_total()`. `lean_source()`, `lean_as()`, `install_elan()` and
-  `uninstall_elan()` keep their names. The old names are gone, with no
-  deprecation.
+These concern code written for zuproof 0.1.0; nothing of zutable 0.1.0
+changes.
+
+* zuproof's `claim()`, `assume()`, `check()`, `same()` and `same_total()`
+  are `proof_claim()`, `proof_assume()`, `proof_check()`, `proof_same()`
+  and `proof_same_total()`, with no deprecation (#142). `lean_source()`,
+  `lean_as()`, `install_elan()` and `uninstall_elan()` keep their names.
 * Errors are `zutable_proof_<kind>_error`, then `zutable_proof_error` and
   `zutable_error`, where zuproof's were `zuproof_<kind>_error` and
   `zuproof_error`. The S3 classes are `zutable_proof_claim`,
   `zutable_proof_report`, `zutable_proof_lean_source` and
-  `zutable_proof_lean_as`.
+  `zutable_proof_lean_as` (#142).
 * The options `zuproof.elan_home` and `zuproof.lean_path` are
   `zutable.elan_home` and `zutable.lean_path`, and the environment
   variables `ZUPROOF_ELAN_HOME`, `ZUPROOF_LEAN_PATH` and
   `ZUPROOF_LEAN_REQUIRED` are `ZUTABLE_ELAN_HOME`, `ZUTABLE_LEAN_PATH` and
-  `ZUTABLE_LEAN_REQUIRED`.
+  `ZUTABLE_LEAN_REQUIRED` (#142).
 * The cache, where `install_elan()` puts elan and `proof_check()` builds
-  its Lean projects, is `proof` under `tools::R_user_dir("zutable",
-  "cache")`. An elan that zuproof's `install_elan()` installed is not found
-  there: install it again with `install_elan()`, and remove the old one,
-  with zuproof's projects, by deleting `tools::R_user_dir("zuproof",
-  "cache")`.
+  its Lean projects, is `proof` under
+  `tools::R_user_dir("zutable", "cache")`. An elan that zuproof's
+  `install_elan()` installed is not found there: install it again with
+  `install_elan()`, and remove the old one, with zuproof's projects, by
+  deleting `tools::R_user_dir("zuproof", "cache")` (#142).
+* `proof_check()` fetches `ZuProof`, the Lean model, from the `lean`
+  directory of zutable's GitHub repository
+  (<https://github.com/pedrobtz/zutable>), at the commit this version
+  pins, not from zuproof's repository. A copy named by `zutable.lean_path`
+  or `ZUTABLE_LEAN_PATH` is a copy of that directory (#180).
 
-zuproof translates a `zutable` query into Lean 4 and checks the
-properties you claim about its result there.
+## New features
 
 ### Translating queries
 
 * `lean_source()` writes the Lean source of a `zutable` query, from the
-  plan `zutable::zt_plan()` builds for the input's schema. It needs no Lean
-  toolchain. The model covers `where`, `select`, aggregating `select` (with
-  `by` and `having`), `distinct`, `order`, `limit` and `zutable::join()`
-  (inner, left, right, full, semi and anti, with `multiple` and
-  `na_equal`), on `bool`, `int32`, `float64`, `string` and `date` columns
-  and the whole of `zutable`'s vocabulary on them. A date is one `zutable`
-  holds, within 2^31 - 2 days of 1970-01-01: date arithmetic and
-  `date_trunc()` that leave that range are a value error, as `int32`
-  overflow is. Each step and function
-  is checked against both of `zutable`'s executors, local and DuckDB, on
-  golden tables. Steps the model does not have are refused with a
-  `zuproof_unsupported_error`, and so is a query named after a namespace
-  Lean already has (`Id`, `StateT`, `Task`, ...), which would not compile.
+  plan `zt_plan()` builds for the input's schema. It needs no
+  Lean toolchain. The model covers `where`, `select`, aggregating `select`
+  (with `by` and `having`), `distinct`, `order`, `limit` and
+  `join()` (inner, left, right, full, semi and anti, with
+  `multiple` and `na_equal`), on `bool`, `int32`, `float64`, `string` and
+  `date` columns and the whole of `zutable`'s vocabulary on them. A date
+  is one `zutable` holds, within 2^31 - 2 days of 1970-01-01: date
+  arithmetic and `date_trunc()` that leave that range are a value error,
+  as `int32` overflow is. Each step and function is checked against both
+  of `zutable`'s executors, local and DuckDB, on golden tables. Steps the
+  model does not have are refused with a
+  `zutable_proof_unsupported_error`, and so is a query named after a
+  namespace Lean already has (`Id`, `StateT`, `Task`, ...), which would
+  not compile.
 * Where `zutable` follows the platform, the model leaves the value
   unknown, so a proof holds on every platform: `sum()` and `mean()` of
   numbers, which R adds in `long double` where it has one, and `upper()`
@@ -54,40 +62,43 @@ properties you claim about its result there.
 * `r()` nodes, which call R code, are by default an axiom, a function of
   the columns they read: each call its own, and inside an aggregate a
   function of the group's key too, so two calls of the same code need not
-  agree. A function whose body is one expression of
-  `zutable`'s vocabulary is translated as that expression, and
-  `lean_as(f, "Risk.loss", type = ...)` says that an R function computes a
-  definition in your own Lean modules. Either translation is tested against
-  R on 10000 inputs, edge cases first, before any proof; a difference stops
-  `check()` with a `zuproof_translation_error`. Where an `r()` node's R
-  code raises an error, or returns a column of the wrong length, `zutable`
-  gives no result, and `check()` counts that input as it counts a value
+  agree. A function whose body is one expression of `zutable`'s vocabulary
+  is translated as that expression, and `lean_as(f, "Risk.loss", type =
+  ...)` says that an R function computes a definition in your own Lean
+  modules. Either translation is tested against R on 10000 inputs, edge
+  cases first, before any proof; a difference stops `proof_check()` with a
+  `zutable_proof_translation_error`. Where an `r()` node's R code raises
+  an error, or returns a column of the wrong length, `zutable` gives no
+  result, and `proof_check()` counts that input as it counts a value
   error, keeping R's first error in the report instead of stopping.
 
 ### Claims
 
-* `claim()` states a property of a query's result: `all(p)`, `any(p)`,
-  `!anyDuplicated(k)` or `all_unique(k1, k2, ...)`, meaning `isTRUE()` of
-  it. `assume()` states one of its input, which every claim takes as a
-  hypothesis; it is for a query of one input table, and refuses one of
-  several when called, with a `zuproof_unsupported_error`. Other forms are
-  refused with a `zuproof_claim_error`.
+* `proof_claim()` states a property of a query's result: `all(p)`,
+  `any(p)`, `!anyDuplicated(k)` or `all_unique(k1, k2, ...)`, meaning
+  `isTRUE()` of it. `proof_assume()` states one of its input, which every
+  claim takes as a hypothesis; it is for a query of one input table, and
+  refuses one of several when called, with a
+  `zutable_proof_unsupported_error`. Other forms are refused with a
+  `zutable_proof_claim_error`.
 * A bare name in a claim is a column of the result (of the input, in
-  `assume()`), and any other is refused with a `zuproof_claim_error`. A
-  variable of your session is written `..x`, as in `zutable`: `claim()`
-  reads it when called, and the report prints its value.
-* `same(q1, q2)` claims that `q2` gives a result wherever `q1` does, with
-  the same rows in the same order, compared as `identical()` compares
-  them; `same_total(q1, q2, col)` that it gives the same total of `col`.
-  An input on which `q2` raises an error and `q1` does not makes the claim
-  false. Equivalence is the claim both ways.
+  `proof_assume()`), and any other is refused with a
+  `zutable_proof_claim_error`. A variable of your session is written
+  `..x`, as in `zutable`: `proof_claim()` reads it when called, and the
+  report prints its value.
+* `proof_same(q1, q2)` claims that `q2` gives a result wherever `q1` does,
+  with the same rows in the same order, compared as `identical()` compares
+  them; `proof_same_total(q1, q2, col)` that it gives the same total of
+  `col`. An input on which `q2` raises an error and `q1` does not makes
+  the claim false. Equivalence is the claim both ways.
 
 ### Checking
 
-* `check()` writes a Lake project in zuproof's cache directory and checks
-  each claim there: proven by an automatic tactic script, tested on random
-  tables with Plausible, or false, with the counterexample as a data frame
-  replayed through `zutable`. A tested claim is never reported as proven.
+* `proof_check()` writes a Lake project in zutable's cache directory and
+  checks each claim there: proven by an automatic tactic script, tested on
+  random tables with Plausible, or false, with the counterexample as a
+  data frame replayed through `zutable`. A tested claim is never reported
+  as proven.
 * The report lists the axioms each proof rests on, as Lean's kernel
   collects them. A proof counts only on Lean's own axioms,
   `ZuProof.float64_exact` and the query's own: one that rests on `sorry`,
@@ -100,37 +111,48 @@ properties you claim about its result there.
   "proven on the exact reading only".
 * A query that calls `sum()` or `mean()` of numbers, or R code through an
   `r()` axiom, is tested in `zutable` on the random tables, not in Lean.
-* A claim can be proven by hand: `check(lean = )` reads the theorem
+* A claim can be proven by hand: `proof_check(lean = )` reads the theorem
   `Proof.«description»` from `Proofs/<q>.lean` in your directory, writing
   nothing there. A proof Lean no longer accepts, because the query or an
   assumption changed, is reported `broken`, and the claim is tested
   instead. Proofs by hand are for a query whose name is a plain Lean
-  identifier of at most 236 characters; `check()` checks a query of a
-  longer name too, without them.
-* Your Lean modules are input `check()` does not trust. What a proof
+  identifier of at most 236 characters; `proof_check()` checks a query of
+  a longer name too, without them.
+* Your Lean modules are input `proof_check()` does not trust. What a proof
   proves and the axioms it rests on come from Lean's kernel, through an
-  executable of zuproof's Lean package that runs none of their code, never
-  from a message a Lean file prints; and before a proof that rests on your
-  modules counts, Lean's kernel checks them again (`leanchecker`). The
-  query and its claims import your modules only for a `lean_as()` node.
-* `check(timeout = )` limits each proof and each test, in seconds. A proof
-  stopped there is not proven and the claim is tested; a test stopped there
-  gives `unknown`.
-* The first `check()` fetches `ZuProof`, zuproof's Lean model, from
-  zuproof's GitHub repository at the commit this version pins.
+  executable of the Lean model's package that runs none of their code,
+  never from a message a Lean file prints; and before a proof that rests
+  on your modules counts, Lean's kernel checks them again (`leanchecker`).
+  The query and its claims import your modules only for a `lean_as()`
+  node.
+* `proof_check(timeout = )` limits each proof and each test, in seconds. A
+  proof stopped there is not proven and the claim is tested; a test
+  stopped there gives `unknown`.
+* The first `proof_check()` fetches `ZuProof`, the Lean model, and with it
+  Plausible, so it needs the network once.
 
 ### Lean toolchain
 
-* A Lean toolchain is optional: without one, `check()` stops with a
-  `zuproof_toolchain_error` and `lean_source()` still works.
+* A Lean toolchain is optional: without one, `proof_check()` stops with a
+  `zutable_proof_toolchain_error` and `lean_source()` still works.
 * `install_elan()` installs a pinned elan release, checked against its
-  SHA-256, and the Lean release zuproof needs into zuproof's cache
+  SHA-256, and the Lean release the model needs into zutable's cache
   directory, without changing the `PATH`; `uninstall_elan()` removes it.
   Nothing installs unless you call it.
 
+## Other changes
+
+* The help of `proof_check()`, `install_elan()` and `lean_source()` names
+  zutable's repository and cache, where it still named zuproof's (#179).
+* The proof tests and goldens run with the rest of the suite. The DuckDB
+  goldens are an oracle for zutable's SQL emitter, and fail rather than
+  skip when it is missing (#181). The Lean tests run shuffled with their
+  seed printed (#166), and the platform legs hand them the elan
+  `install_elan()` installed (#178).
+
 # zutable 0.1.0
 
-* Initial CRAN submission.
+* Initial release, on r-universe.
 * A `float64` constant in DuckDB SQL is written with all 17 significant
   digits on Windows arm64 too, where R's `sprintf()` lost those past about
   the 16th (`0.1` became `CAST(0.1 AS DOUBLE)`, `2^53 - 1` read back as

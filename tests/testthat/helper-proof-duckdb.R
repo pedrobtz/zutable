@@ -2,10 +2,10 @@
 # emitter on DuckDB, compared with the rows the Lean model computed.
 #
 # zutable exports no entry point to its emitter yet (its design §11.4, After
-# 0.1.0), so these helpers call its internal zt_sql_expr() through
-# getFromNamespace(), by the maintainer's choice of 2026-12-10, until it
-# does; a zutable refactor can break them, and then the DuckDB tests skip
-# naming the function. Only the tests use it, never R/.
+# 0.1.0), so these helpers call its internal zt_sql_expr(), by the
+# maintainer's choice of 2026-12-10, until it does. Since the merge it is
+# this package's own code, so a refactor that loses it fails the DuckDB
+# tests rather than skipping them (#181). Only the tests use it, never R/.
 #
 # zt_sql_expr() spells one typed expression of a plan. zt_plan()'s plan
 # gives the nodes; duck_plan_sql() turns each expression back into the node
@@ -18,23 +18,11 @@
 # order (y's for a right join). Until Stage 6 the helper read the plan
 # record (zutable's "plan" attribute, D51), which a join does not keep.
 
-# zutable's internal emitter, or a skip naming it when zutable has none.
-duck_emitter <- function(name = "zt_sql_expr", ns = "zutable") {
-  emit <- tryCatch(
-    utils::getFromNamespace(name, ns),
-    error = function(e) NULL
-  )
-  if (!is.function(emit)) {
-    testthat::skip(sprintf(
-      paste(
-        "%s has no internal %s() any more; the DuckDB comparison calls it",
-        "until zutable exports an emitter (design §7)"
-      ),
-      ns,
-      name
-    ))
-  }
-  emit
+# zutable's internal emitter. Since the merge (#141) it is this package's
+# own code, so a missing one stops the DuckDB goldens with an error rather
+# than skipping them: the comparison exists to catch that regression (#181).
+duck_emitter <- function(name = "zt_sql_expr") {
+  get(name, envir = asNamespace("zutable"), mode = "function", inherits = FALSE)
 }
 
 skip_if_no_duckdb <- function() {

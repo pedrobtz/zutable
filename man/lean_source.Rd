@@ -20,7 +20,7 @@ prints as the file. It is UTF-8: write it with
 }
 \description{
 \code{lean_source()} translates a \code{zutable} query into Lean 4, the definition
-zuproof checks claims about. It builds the query's plan from the schemas
+\code{\link[=proof_check]{proof_check()}} checks claims about. It builds the query's plan from the schemas
 of its inputs alone, with \code{\link[=zt_plan]{zt_plan()}}, before any data exists,
 and writes one function of the Lean model per plan step and one
 definition of the model's vocabulary, \code{ZuProof.Zt}, per vocabulary call.

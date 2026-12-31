@@ -29,7 +29,7 @@ there; the build output stays in the project. A query with a
 \verb{Proofs/}, the proofs by hand; any other imports none. Each module's
 path outside \verb{Proofs/} must be ASCII Lean identifiers, none \verb{_} alone
 (\code{Risk/Loss.lean} is \code{Risk.Loss}), and its first part none of the
-roots Lean, Plausible and zuproof's project take: \code{Lean}, \code{Init},
+roots Lean, Plausible and the Lean model's project take: \code{Lean}, \code{Init},
 \code{Std}, \code{Lake}, \code{Plausible}, \code{ZuProof}, \code{Checks}, \code{Golden}, \code{Test} and
 \code{GenGolden}.}
 
@@ -86,7 +86,7 @@ reports how far each one got:
 }
 \details{
 \itemize{
-\item \strong{proven}: zuproof's automatic script, a fixed sequence of Lean
+\item \strong{proven}: \code{proof_check()}'s automatic script, a fixed sequence of Lean
 tactics, proved it for every input table of the schema (tier 1). The
 report lists the axioms the proof rests on beyond Lean's own, as
 Lean's kernel collects them. A proof counts only on Lean's own
@@ -159,7 +159,7 @@ proven.
 
 Your Lean modules are input \code{proof_check()} does not trust. It never reads a
 message they print: what a proof proves and the axioms it rests on come
-from Lean's kernel, through an executable of zuproof's Lean package that
+from Lean's kernel, through an executable of the Lean model's package that
 runs none of their code. The query and its claims import them only for
 a \code{\link[=lean_as]{lean_as()}} node, whose definition is there: an instance or notation
 in them can then change what a claim's statement means. Lean runs a
@@ -190,12 +190,13 @@ It needs a Lean toolchain: see \code{\link[=install_elan]{install_elan()}} for w
 for how to install one. Without one it stops with an error of class
 \code{zutable_proof_toolchain_error}; \code{\link[=lean_source]{lean_source()}} needs none.
 
-The first \code{proof_check()} fetches \code{ZuProof}, the Lean model, from
-zuproof's GitHub repository, at the commit this version of zuproof pins,
-and with it Plausible, so it needs the network once. The option
-\code{zutable.lean_path} (or the environment variable \code{ZUTABLE_LEAN_PATH}),
-the \code{lean} directory of a copy of zuproof's repository, makes the project
-use that copy of \code{ZuProof} instead.
+The first \code{proof_check()} fetches \code{ZuProof}, the Lean model, from the
+\code{lean} directory of zutable's GitHub repository
+(\url{https://github.com/pedrobtz/zutable}), at the commit this version of
+zutable pins, and with it Plausible, so it needs the network once. The
+option \code{zutable.lean_path} (or the environment variable
+\code{ZUTABLE_LEAN_PATH}), the \code{lean} directory of a copy of that repository,
+makes the project use that copy of \code{ZuProof} instead.
 }
 
 \section{float64}{
@@ -268,7 +269,7 @@ or raises an error in the second query where the first gives a result.
 
 \examples{
 # Not run: proof_check() needs a Lean toolchain (see install_elan()), fetches
-# zuproof's Lean package on its first run, and takes minutes.
+# the Lean model on its first run, and takes minutes.
 \dontrun{
 library(zutable)
 by_desk <- function(positions) {
