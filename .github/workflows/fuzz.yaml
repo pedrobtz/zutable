@@ -1,12 +1,16 @@
 # The kernel's fuzz target (design-kernel section 8): random key tables
 # through groups, sort, join and reduce, each result held to its invariant
 # (tools/fuzz/invariants.c). Built without R under ZT_STANDALONE, against
-# zufast's headers. A pull request fuzzes for 30 seconds (profile quick);
+# zufast's headers. A `full-ci` pull request fuzzes for 5 minutes;
 # the weekly run and a dispatch for an hour, which is the run Stage 15's
 # exit criterion asks for: `gh workflow run fuzz.yaml --ref <branch>`.
 on:
+  # On a pull request, only `full-ci` runs this, once; the next push does not
+  # (ci.md, Lean PRs). A push still starts the workflow, with every job
+  # skipped and no runner taken, so that it cancels a full run of the commit
+  # it replaces.
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [synchronize, labeled]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -24,10 +28,8 @@ jobs:
   fuzz:
     if: >-
       github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'full-ci')
-      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
-        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
-        || contains(github.event.pull_request.labels.*.name, 'skip-ci:fuzz'))
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/fuzz.yml@v1
     with:
       # The kernel is R-free; the R glue in src/ is not fuzzed, so it reads

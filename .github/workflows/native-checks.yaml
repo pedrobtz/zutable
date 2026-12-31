@@ -3,8 +3,12 @@ on:
   # push after merge would check the same tree again, in every package at
   # once. Main is checked by the schedule below, which skips a commit it has
   # already checked (README, "Pushes to main").
+  # On a pull request, only `full-ci` runs this, once; the next push does not
+  # (ci.md, Lean PRs). A push still starts the workflow, with every job
+  # skipped and no runner taken, so that it cancels a full run of the commit
+  # it replaces.
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [synchronize, labeled]
   # The full set runs weekly and on demand:
   # `gh workflow run native-checks.yaml --ref main`.
   schedule:
@@ -17,11 +21,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# `profile` goes to the three workflows it changes: quick skips the asan
-# containers, valgrind and cran-special. lto, rchk and analyzers take minutes
-# either way and run on every push. gctorture has its own caller,
-# gctorture.yaml, with step 100 on a schedule. Each job is skipped without a
-# runner under the CI labels (ci.md, Labels).
+# None of this runs on a push to a pull request. gctorture has its own
+# caller, gctorture.yaml, with step 100 on a schedule.
 #
 # Every job a pull request runs finishes inside ten minutes, `full-ci`
 # included, and has a 15-minute limit there, so a slow one fails rather
@@ -36,10 +37,8 @@ jobs:
   sanitizers:
     if: >-
       github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'full-ci')
-      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
-        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
-        || contains(github.event.pull_request.labels.*.name, 'skip-ci:sanitizers'))
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/sanitizers.yml@v1
     with:
       asan: true
@@ -58,19 +57,13 @@ jobs:
       asan-containers: ${{ github.event_name == 'pull_request' && '["clang-asan"]' || '["clang-asan", "gcc-asan"]' }}
 
   valgrind:
-    if: >-
-      github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'full-ci')
-      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
-        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
-        || contains(github.event.pull_request.labels.*.name, 'skip-ci:valgrind'))
+    # Never on a pull request, `full-ci` included: the suite under valgrind
+    # took 123 minutes on PR #135 and no input can shorten it
+    # (pedrobtz/r-actions#75, #179).
+    if: github.event_name != 'pull_request'
     uses: pedrobtz/r-actions/.github/workflows/valgrind.yml@v1
     with:
-      # quick, which skips the job, on every pull request, `full-ci`
-      # included: the suite under valgrind took 123 minutes on PR #135 and
-      # no input can shorten it (pedrobtz/r-actions#75, #179). Full on the
-      # weekly schedule and a dispatch.
-      profile: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
+      profile: full
       # Findings inside DuckDB, the test oracle, only; see the file.
       suppressions: tools/valgrind.supp
       # 180, not the default 60 (Stage 18): a cold cache spends 20 minutes
@@ -81,10 +74,8 @@ jobs:
   lto:
     if: >-
       github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'full-ci')
-      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
-        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
-        || contains(github.event.pull_request.labels.*.name, 'skip-ci:lto'))
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/lto.yml@v1
     with:
       timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 30 }}
@@ -92,10 +83,8 @@ jobs:
   rchk:
     if: >-
       github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'full-ci')
-      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
-        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
-        || contains(github.event.pull_request.labels.*.name, 'skip-ci:rchk'))
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/rchk.yml@v1
     with:
       timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
@@ -103,10 +92,8 @@ jobs:
   analyzers:
     if: >-
       github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'full-ci')
-      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
-        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
-        || contains(github.event.pull_request.labels.*.name, 'skip-ci:analyzers'))
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/analyzers.yml@v1
     with:
       timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 45 }}
@@ -114,10 +101,8 @@ jobs:
   cran-special:
     if: >-
       github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'full-ci')
-      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
-        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
-        || contains(github.event.pull_request.labels.*.name, 'skip-ci:cran-special'))
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/cran-special.yml@v1
     with:
       # rcnst, the longest, took 7.1 minutes on PR #135 under `full-ci`.
