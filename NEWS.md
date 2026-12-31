@@ -1,5 +1,11 @@
 # zutable (development version)
 
+* The first `proof_check()` fetches `ZuProof`, the Lean model, from the
+  `lean` directory of zutable's GitHub repository
+  (<https://github.com/pedrobtz/zutable>), at the commit this version
+  pins, where zuproof fetched it from zuproof's repository. A copy named
+  by `zutable.lean_path` or `ZUTABLE_LEAN_PATH` is a copy of that
+  directory (#180).
 * The help of `proof_check()`, `install_elan()` and `lean_source()` names
   zutable's repository and cache, where it still named zuproof's (#179).
 
@@ -120,7 +126,8 @@ properties you claim about its result there.
   stopped there is not proven and the claim is tested; a test stopped there
   gives `unknown`.
 * The first `check()` fetches `ZuProof`, zuproof's Lean model, from
-  zuproof's GitHub repository at the commit this version pins.
+  zuproof's GitHub repository at the commit this version pins. (In
+  zutable, from zutable's repository: see the first bullet above.)
 
 ### Lean toolchain
 
