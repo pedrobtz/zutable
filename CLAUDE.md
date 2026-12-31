@@ -236,9 +236,10 @@ a red scheduled run files an issue (`valgrind`, `sanitizers`,
 its branch before merge (`gh workflow run native-checks.yaml --ref
 <branch>`, likewise `gctorture.yaml`).
 
-Tests run shuffled everywhere: `tests/testthat.R` and
-`tools/ci-run-tests.R` print their seed, and `ZUTABLE_TEST_SEED` replays
-an order.
+Tests run shuffled everywhere: `tests/testthat.R`,
+`tools/ci-run-tests.R` and the Lean runs (`lean.yaml`,
+`tools/ci/lean-tests.R`, #166) print their seed, and `ZUTABLE_TEST_SEED`
+replays an order.
 
 ## Vendored native code
 
