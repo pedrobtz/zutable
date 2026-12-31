@@ -1037,7 +1037,11 @@ The model is executable, so it is also an oracle:
   the tests, by the maintainer's choice, until zutable exports an entry
   point; a zutable refactor can break it. `zt_sql_expr()` is reached with
   `utils::getFromNamespace()` in `tests/testthat/helper-duckdb.R` only, and
-  the tests skip naming the function if `zutable` no longer has it. The
+  the tests skip naming the function if `zutable` no longer has it. Since
+  the merge (2026-12-31, #181) the emitter is this package's own code, so
+  `tests/testthat/helper-proof-duckdb.R` takes it from the namespace with
+  `get()` and a missing one is an error, not a skip: losing it is the
+  regression the comparison exists to catch. The
   emitter spells expressions; the helper puts them into one `SELECT` per
   step of the plan record, with `GROUP BY` for `by` and the input row's
   position for `zutable`'s row order (D22). Since 2026-12-11 (Stage 6)

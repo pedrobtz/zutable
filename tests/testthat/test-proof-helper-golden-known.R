@@ -1,11 +1,18 @@
 # The helpers that decide what the golden tests compare: a wrong one would
 # turn a disagreement into a pass or a skip.
 
-test_that("duck_emitter() skips naming the function when zutable lacks it", {
-  cnd <- tryCatch(duck_emitter("no_such_emitter"), skip = function(e) e)
-  expect_s3_class(cnd, "skip")
-  expect_match(conditionMessage(cnd), "no_such_emitter()", fixed = TRUE)
-  expect_identical(duck_emitter("paste", ns = "base"), paste)
+# Since the merge (#141) the emitter is zutable's own code, so a missing
+# one is the regression the DuckDB goldens exist to catch: an error there,
+# never a skip (#181).
+test_that("duck_emitter() is zutable's emitter, and a missing one is an error (#181)", {
+  expect_identical(duck_emitter(), zt_sql_expr)
+  cnd <- tryCatch(
+    duck_emitter("no_such_emitter"),
+    skip = function(e) e,
+    error = function(e) e
+  )
+  expect_false(inherits(cnd, "skip"))
+  expect_s3_class(cnd, "error")
 })
 
 test_that("golden_columns() leaves out only what a known issue covers", {
