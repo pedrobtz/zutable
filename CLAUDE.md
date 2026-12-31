@@ -188,7 +188,7 @@ there is long double a double, #137), an Ubuntu R 4.2 row for the
 on Mondays 02:41 UTC), `native-checks.yaml` (sanitizers with ASan,
 valgrind, lto, rchk, analyzers, cran-special; valgrind reads
 `tools/valgrind.supp`, which suppresses only findings whose top frame is
-in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 8000 on pull requests since 2026-12-30, step 100 weekly and on dispatch), `alloc-failure.yaml`
+in DuckDB, the test oracle, and has 180 minutes for a cold cache), `gctorture.yaml` (step 8000 under `full-ci` since 2026-12-30, step 100 weekly and on dispatch), `alloc-failure.yaml`
 (weekly, through `tools/alloc-exercise.R`, which must reach every native
 routine; its floor is R with zutable attached, and crashes whose top frame
 is base R's regex or `gzfile()` are R's own, as are its errors that word
@@ -216,20 +216,27 @@ kernel headers on macOS
 (`tools/ci/consumer.sh`, which builds `tools/zutabletest` against the
 installed header and runs it with zutable gone from the library).
 `fuzz.yaml` runs the kernel's fuzz target (`tools/fuzz/`, without R) for
-30 seconds on a pull request and an hour weekly and on dispatch, seeded
+5 minutes under `full-ci` and an hour weekly and on dispatch, seeded
 from the committed corpus, with `reach-floor: 97` (over the harness's
 oracle; the kernel's reach is `reach.sh`'s). Stages marked `full`
 in the roadmap: 3, 6, 10, 11, 12, 18, 19, 20.
 
+**A push to a pull request is lean** (`R_ACTIONS_PR_CI` is `lean`, since
+2026-12-31; `ci.md`, Lean PRs): one Ubuntu R CMD check, pkgdown and the
+assurance check. Everything else waits for `full-ci`, which runs once: add
+it after the last push, because the next push goes back to the lean check
+with the label still on. Coverage never runs on a pull request; it is
+weekly on main, so a drop below its floor shows there.
+
 **Every job a pull request runs finishes inside ten minutes, `full-ci`
 included** (the maintainer's rule since zukomp#235), and has a 15-minute
 `timeout-minutes` there, so a slow one fails rather than hangs. The long
-budgets are the schedule's and a dispatch's. On a pull request, `full-ci`
-or not, gctorture runs at step 8000 under an 8-minute test budget,
+budgets are the schedule's and a dispatch's. Under `full-ci`
+gctorture runs at step 8000 under an 8-minute test budget,
 valgrind is skipped (123 minutes on PR #135; `valgrind.yml` takes no test
 subset, pedrobtz/r-actions#75 and #179) and ASan runs in clang's container
-alone. `full-ci` still adds the full R CMD check legs, the ASan container,
-cran-special and the other full-profile extras. The weekly schedule and a
+alone, beside the full R CMD check legs, cran-special and the other
+full-profile extras. The weekly schedule and a
 dispatch run valgrind, both ASan containers and gctorture at step 100, and
 a red scheduled run files an issue (`valgrind`, `sanitizers`,
 `gctorture`, `fuzz`). So a release commit, or a pull request that changes

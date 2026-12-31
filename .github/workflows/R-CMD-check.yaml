@@ -34,8 +34,9 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:r-cmd-check'))
     uses: pedrobtz/r-actions/.github/workflows/r-cmd-check.yml@v1
     with:
-      # Quick on pull requests. Full on the weekly schedule, on a manual
-      # dispatch, and on a pull request labelled `full-ci`.
+      # Quick on pull requests: Ubuntu R-release alone, since the repository
+      # variable R_ACTIONS_PR_CI is `lean`. Full on the weekly schedule, on a
+      # manual dispatch, and on a pull request labelled `full-ci`.
       profile: auto
       # CRAN's noSuggests and noLD flavours, in the full profile: nothing
       # in Suggests installed, and no long double (the vocabulary's

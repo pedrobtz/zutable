@@ -1,7 +1,7 @@
 on:
-  pull_request:
-  # Weekly on main rather than on every push to it, and on demand; the
-  # badge follows (README, "Pushes to main").
+  # Main only: coverage describes main, so no pull request runs it
+  # (maintainer, 2026-12-31). Weekly rather than on every push, and on
+  # demand; the badge follows (r-actions README, "Pushes to main").
   schedule:
     - cron: "29 2 * * 6"
   workflow_dispatch:
@@ -9,16 +9,15 @@ on:
 name: coverage
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: true
 
 jobs:
   coverage:
     uses: pedrobtz/r-actions/.github/workflows/coverage.yml@v1
     with:
-      # 7.7 minutes for the native job on PR #135; 15 on a pull request, to
-      # fail rather than hang.
-      timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
+      # 7.7 minutes for the native job on PR #135.
+      timeout-minutes: 60
       badge-branch: gh-pages
       badge-path: badges/coverage.svg
       # Just under the 90.8% of main's run of 2026-11-21 (#92), so a change
