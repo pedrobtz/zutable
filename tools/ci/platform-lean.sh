@@ -10,7 +10,7 @@
 # proof_check() runs `lake` as a subprocess (roadmap Stage 4, design §5.8, D14),
 # and paths and process handling differ on macOS and Windows. On each OS:
 # install zutable, install elan with install_elan() (the real download,
-# checked against the SHA-256 the package records, into zuproof's cache
+# checked against the SHA-256 the package records, into zutable's cache
 # and nowhere else), then run the Lean tests from R with that toolchain,
 # a missing one made a failure. The tests build lean/, run proof_check() in a
 # cache directory with a space and letters beyond ASCII, and run the
@@ -39,9 +39,11 @@ if ! ZUTABLE_INIT_LOG="$init_log" Rscript -e 'tryCatch(zutable::install_elan(), 
   fi
   exit 1
 fi
-elan_home="$(Rscript -e 'cat(normalizePath(file.path(tools::R_user_dir("zuproof", "cache"), "elan"), winslash = "/"))')"
+# Where install_elan() put it, from the package itself, so the path cannot
+# drift from install_elan()'s (#178).
+elan_home="$(Rscript -e 'cat(normalizePath(zutable:::elan_dir(), winslash = "/", mustWork = TRUE))')"
 echo "elan home: $elan_home"
-# It wrote under zuproof's cache only: elan's default home is untouched.
+# It wrote under zutable's cache only: elan's default home is untouched.
 test ! -e "$HOME/.elan"
 echo "::endgroup::"
 
