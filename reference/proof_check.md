@@ -50,8 +50,8 @@ proof_check(q, schema, tests = 100L, seed = NULL, lean = NULL, timeout = 120)
   by hand; any other imports none. Each module's path outside `Proofs/`
   must be ASCII Lean identifiers, none `_` alone (`Risk/Loss.lean` is
   `Risk.Loss`), and its first part none of the roots Lean, Plausible and
-  zuproof's project take: `Lean`, `Init`, `Std`, `Lake`, `Plausible`,
-  `ZuProof`, `Checks`, `Golden`, `Test` and `GenGolden`.
+  the Lean model's project take: `Lean`, `Init`, `Std`, `Lake`,
+  `Plausible`, `ZuProof`, `Checks`, `Golden`, `Test` and `GenGolden`.
 
 - timeout:
 
@@ -108,9 +108,9 @@ hand, its `file`, `module`, `dir` (the directory `lean`), whether it
 
 ## Details
 
-- **proven**: zuproof's automatic script, a fixed sequence of Lean
-  tactics, proved it for every input table of the schema (tier 1). The
-  report lists the axioms the proof rests on beyond Lean's own, as
+- **proven**: `proof_check()`'s automatic script, a fixed sequence of
+  Lean tactics, proved it for every input table of the schema (tier 1).
+  The report lists the axioms the proof rests on beyond Lean's own, as
   Lean's kernel collects them. A proof counts only on Lean's own axioms,
   `ZuProof.float64_exact` and the query's own: one that rests on another
   (`sorry`, `native_decide`, an `axiom` of yours) is not proven, and the
@@ -184,7 +184,7 @@ proven.
 
 Your Lean modules are input `proof_check()` does not trust. It never
 reads a message they print: what a proof proves and the axioms it rests
-on come from Lean's kernel, through an executable of zuproof's Lean
+on come from Lean's kernel, through an executable of the Lean model's
 package that runs none of their code. The query and its claims import
 them only for a
 [`lean_as()`](https://pedrobtz.github.io/zutable/reference/lean_as.md)
@@ -220,12 +220,13 @@ with an error of class `zutable_proof_toolchain_error`;
 [`lean_source()`](https://pedrobtz.github.io/zutable/reference/lean_source.md)
 needs none.
 
-The first `proof_check()` fetches `ZuProof`, the Lean model, from
-zuproof's GitHub repository, at the commit this version of zuproof pins,
-and with it Plausible, so it needs the network once. The option
-`zutable.lean_path` (or the environment variable `ZUTABLE_LEAN_PATH`),
-the `lean` directory of a copy of zuproof's repository, makes the
-project use that copy of `ZuProof` instead.
+The first `proof_check()` fetches `ZuProof`, the Lean model, from the
+`lean` directory of zutable's GitHub repository
+(<https://github.com/pedrobtz/zutable>), at the commit this version of
+zutable pins, and with it Plausible, so it needs the network once. The
+option `zutable.lean_path` (or the environment variable
+`ZUTABLE_LEAN_PATH`), the `lean` directory of a copy of that repository,
+makes the project use that copy of `ZuProof` instead.
 
 ## float64
 
@@ -319,7 +320,7 @@ to compare two queries.
 
 ``` r
 # Not run: proof_check() needs a Lean toolchain (see install_elan()), fetches
-# zuproof's Lean package on its first run, and takes minutes.
+# the Lean model on its first run, and takes minutes.
 if (FALSE) { # \dontrun{
 library(zutable)
 by_desk <- function(positions) {

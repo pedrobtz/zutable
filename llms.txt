@@ -159,7 +159,7 @@ Translate a query into Lean 4 and check what is claimed of its result
   : Say which Lean definition an R function computes
 - [`install_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
   [`uninstall_elan()`](https://pedrobtz.github.io/zutable/reference/install_elan.md)
-  : Install and remove the Lean toolchain zuproof manages
+  : Install and remove the Lean toolchain for proofs
 
 # Articles
 

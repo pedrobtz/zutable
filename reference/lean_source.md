@@ -1,8 +1,9 @@
 # The Lean source of a query
 
 `lean_source()` translates a `zutable` query into Lean 4, the definition
-zuproof checks claims about. It builds the query's plan from the schemas
-of its inputs alone, with
+[`proof_check()`](https://pedrobtz.github.io/zutable/reference/proof_check.md)
+checks claims about. It builds the query's plan from the schemas of its
+inputs alone, with
 [`zt_plan()`](https://pedrobtz.github.io/zutable/reference/zt_plan.md),
 before any data exists, and writes one function of the Lean model per
 plan step and one definition of the model's vocabulary, `ZuProof.Zt`,

@@ -67,7 +67,9 @@ kernel (design D35). 0.1.0 went to r-universe only (#1 closed
 roadmap “v0.2.0 — Proofs join”): P2 (#141) moved its code, tests and
 Lean library with their history and no change in behaviour, so until P3
 (#142) its exports, classes, options and cache keep their `zuproof`
-names. `zuproof`’s own stages are in `.agents/roadmap-proof.md`.
+names. `zuproof`’s own stages are in `.agents/roadmap-proof.md`. P6
+(#145) reviewed the merge, fixed its findings and set `Version: 0.2.0`
+with the header’s `ZUTABLE_VERSION`.
 
 ## Versions and dependents
 
@@ -216,7 +218,7 @@ UTC), `native-checks.yaml` (sanitizers with ASan, valgrind, lto, rchk,
 analyzers, cran-special; valgrind reads `tools/valgrind.supp`, which
 suppresses only findings whose top frame is in DuckDB, the test oracle,
 and has 180 minutes for a cold cache), `gctorture.yaml` (step 8000 on
-pull requests since 2026-12-30, step 100 daily and on dispatch),
+pull requests since 2026-12-30, step 100 weekly and on dispatch),
 `alloc-failure.yaml` (weekly, through `tools/alloc-exercise.R`, which
 must reach every native routine; its floor is R with zutable attached,
 and crashes whose top frame is base R’s regex or
@@ -270,9 +272,10 @@ gets a dispatched full run on its branch before merge
 (`gh workflow run native-checks.yaml --ref <branch>`, likewise
 `gctorture.yaml`).
 
-Tests run shuffled everywhere: `tests/testthat.R` and
-`tools/ci-run-tests.R` print their seed, and `ZUTABLE_TEST_SEED` replays
-an order.
+Tests run shuffled everywhere: `tests/testthat.R`,
+`tools/ci-run-tests.R` and the Lean runs (`lean.yaml`,
+`tools/ci/lean-tests.R`, \#166) print their seed, and
+`ZUTABLE_TEST_SEED` replays an order.
 
 ## Vendored native code
 
